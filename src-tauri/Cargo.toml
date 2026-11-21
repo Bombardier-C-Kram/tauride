@@ -34,6 +34,8 @@ rustls-native-certs = "0.8.4"
 x509-parser = "0.18.1"
 russh = { version = "0.64.1", default-features = false, features = ["ring", "rsa", "flate2"] }
 socket2 = "0.6"
+fontdb = "0.24.0"
+ttf-parser = "0.25.1"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 tauri-plugin-single-instance = "2"
