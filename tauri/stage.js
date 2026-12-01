@@ -5,6 +5,7 @@
 // are rewritten to match.
 const fs = require('fs');
 const path = require('path');
+const { stripSourceMap } = require('./sourcemap');
 
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '_', 'tauri-dist');
@@ -37,7 +38,8 @@ function copy(rel) {
   } else {
     const dst = path.join(out, rel.replace(/^node_modules\//, 'vendor/'));
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(src, dst);
+    if (/\.(js|css)$/.test(rel)) fs.writeFileSync(dst, stripSourceMap(fs.readFileSync(src, 'utf8')));
+    else fs.copyFileSync(src, dst);
   }
 }
 
