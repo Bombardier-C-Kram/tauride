@@ -33,7 +33,9 @@ D.installMenu = function Menu(mx) {
           ? () => D.runFocusedCommand(x.cmd) : x.action,
         rideCommand: x.cmd,
         accelerator: x.cmd && k[x.cmd] ? k[x.cmd].replace(/-(.)/g, '+$1') : null,
-        enabled: !x.isEnabled || x.isEnabled(),
+        // A =SILEX item checks readiness when clicked: the native menu only
+        // refreshes the enabled state of items it knows by command code.
+        enabled: !!x.silex || !x.isEnabled || x.isEnabled(),
       };
       if (x.group) {
         h.type = 'radio';
@@ -57,14 +59,14 @@ D.installMenu = function Menu(mx) {
       };
       const r = x.cmd
         ? { CT: 'cut', CP: 'copy', PT: 'paste' }[x.cmd]
-        : x[''].replace(/[& ]/g, '').toLowerCase();
+        : !x.silex && x[''].replace(/[& ]/g, '').toLowerCase();
       if (r in roles) h.role = roles[r] || r;
       if (x.items) {
         h.submenu = new D.el.Menu();
         x.items.forEach((y) => { h.submenu.append(render(y)); });
       }
       mi = new D.el.MenuItem(h);
-      if (x.isEnabled) updates.push(() => { mi.enabled = !!x.isEnabled(); });
+      if (x.isEnabled && !x.silex) updates.push(() => { mi.enabled = !!x.isEnabled(); });
       return mi;
     };
     const m = new D.el.Menu();

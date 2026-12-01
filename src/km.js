@@ -150,6 +150,29 @@
     TPL() {
       openURI(D.hlp.THIRDPARTY);
     },
+    // Link a folder into # (#185).
+    async LNK() {
+      if (!D.el || !D.silex || !D.isLocalInterpreter) return;
+      const options = { title: 'Link folder into #', properties: ['openDirectory', 'createDirectory'] };
+      const x = (await D.el.dialog.showOpenDialog(D.wm.main().native, options)).filePaths;
+      if (!x || !x.length) return;
+      D.silex(`⎕SE.Link.Create # '${x[0].replace(/'/g, "''")}'`)
+        .then((r) => toastr.info(Array.isArray(r) ? r.join('\n') : String(r == null ? '' : r), 'Link'))
+        .catch((e) => toastr.error(e.message, 'Link'));
+    },
+    // Open the editor on a new item of a chosen kind (#185).
+    NWI() {
+      if (!D.silex) return;
+      const kinds = [['Function/Operator', '∇'], ['Character vector', '→'], ['Vector of character vectors', '∊'],
+        ['Character matrix', '-'], ['Array notation', '⋄'], ['Namespace', '⍟'], ['Class', '○']];
+      D.util.stringDialog({ title: 'New item', text: 'Name:', token: `nwi-name-${Date.now()}` }, (name) => {
+        if (!name || !/^[\w∆⍙#.⎕]+$/.test(name)) return;
+        D.util.optionsDialog({ title: 'New item', text: `Kind of ${name}:`, token: `nwi-kind-${Date.now()}`, options: kinds.map((k) => k[0]).concat('Cancel') }, (i) => {
+          if (!(i >= 0 && i < kinds.length)) return;
+          D.silex(`'${kinds[i][1]}'⎕ED'${name}'`).catch((e) => toastr.error(e.message, 'New item'));
+        });
+      });
+    },
     async OWS() {
       if (D.el && D.ide.floating) {
         D.ipc.of.ride_master.emit('OWS');

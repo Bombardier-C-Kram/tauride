@@ -228,7 +228,8 @@
         }
         dlgCb[request.x.token] = request.f;
         D.ipc.server.emit(helper.socket, 'show', request.x);
-        helper.win.show();
+        // Tauride's dialog shows itself once it has its size (dialog.html).
+        if (!window.__RIDE__) helper.win.show();
       }).catch((error) => {
         if (activeHelperDialog !== request) return;
         activeHelperDialog = null;

@@ -77,7 +77,7 @@ test('early interpreter string dialogs wait for the helper and retain callbacks'
   assert.equal(emitted[0][0], 'dialog');
   assert.equal(emitted[0][1], 'show');
   assert.equal(emitted[0][2].token, 17);
-  assert.deepEqual(shown, ['dialog']);
+  assert.deepEqual(shown, [], 'Tauride\'s dialog shows itself once sized');
   D.util.replyDialog(17, { index: 'Alice' });
   assert.deepEqual(replies, ['Alice']);
   await tick();

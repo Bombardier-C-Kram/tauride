@@ -1,0 +1,109 @@
+// npm run test:unit
+// Silent execute core (src/silex.js) over fake protocol traffic.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const silex = require('../src/silex');
+
+const fake = (prompt = 1) => {
+  const sent = [];
+  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => prompt, tag: () => 'T1-RIDE:' });
+  return { s, sent };
+};
+
+test('wraps the expression and doubles its quotes', () => {
+  assert.equal(silex.wrap('T:', "⍴'a'"), "{⍞←'T:',({0::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'⍴''a'''");
+});
+
+test('swallows the echo, output and busy prompt and resolves the value', async () => {
+  const { s, sent } = fake();
+  const p = s.run('⎕XSI');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], 'Execute');
+  assert.ok(s.filter('AppendSessionOutput', { result: `      ${sent[0][1].text}`, type: 14 }));
+  assert.ok(s.filter('SetPromptType', { type: 0 }));
+  assert.ok(s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,["#.f"]]\n', type: 2 }));
+  assert.ok(s.filter('SetPromptType', { type: 1 }));
+  assert.deepEqual(await p, ['#.f']);
+  assert.equal(s.filter('AppendSessionOutput', { result: 'later\n' }), false);
+});
+
+test('rejects with the APL error', async () => {
+  const { s } = fake();
+  const p = s.run('1÷0');
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[1,"DOMAIN ERROR","Divide by zero"]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  await assert.rejects(p, /DOMAIN ERROR: Divide by zero/);
+});
+
+test('no result resolves undefined', async () => {
+  const { s } = fake();
+  const p = s.run("⎕EX'x'");
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[2]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.equal(await p, undefined);
+});
+
+test('waits for a ready prompt and runs one at a time', async () => {
+  const { s, sent } = fake(0);
+  const a = s.run('1');
+  const b = s.run('2');
+  assert.equal(sent.length, 0);
+  assert.equal(s.filter('SetPromptType', { type: 1 }), false); // the user's prompt
+  assert.equal(sent.length, 1);
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.equal(sent.length, 2);
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,2]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.deepEqual([await a, await b], [1, 2]);
+});
+
+test('lets other messages through', () => {
+  const { s } = fake();
+  s.run("⎕ED'f'");
+  assert.equal(s.filter('OpenWindow', {}), false);
+});
+
+test('refuses multi-line expressions', async () => {
+  const { s, sent } = fake();
+  await assert.rejects(s.run('1\n2'), /one line/);
+  assert.equal(sent.length, 0);
+});
+
+test("the user's Execute waits for a silent execute in flight", async () => {
+  const { s, sent } = fake();
+  const p = s.run('1');
+  s.send('Execute', { text: '      2+2\n', trace: 0 });
+  assert.equal(sent.length, 1); // held
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+  assert.ok(s.filter('SetPromptType', { type: 1 }));
+  assert.equal(await p, 1);
+  assert.equal(sent[1][1].text, '      2+2\n');
+  assert.equal(s.filter('AppendSessionOutput', { result: '4\n' }), false);
+});
+
+test('a silent execute waits for the prompt after the user\'s Execute', () => {
+  const { s, sent } = fake();
+  s.send('Execute', { text: '      ⎕DL 1\n', trace: 0 });
+  s.run('1');
+  assert.equal(sent.length, 1); // the interpreter is busy with the user's line
+  assert.equal(s.filter('SetPromptType', { type: 0 }), false);
+  assert.equal(s.filter('AppendSessionOutput', { result: '1.0\n' }), false);
+  assert.equal(s.filter('SetPromptType', { type: 1 }), false);
+  assert.equal(sent.length, 2);
+});
+
+test('non-resuming sends pass straight through when idle', () => {
+  const { s, sent } = fake();
+  s.send('GetSIStack', {});
+  assert.deepEqual(sent, [['GetSIStack', {}]]);
+});
+
+test('rejoins a reply the session folded', async () => {
+  const { s } = fake();
+  const p = s.run('⍳30');
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,[1,2,3,4,\n' });
+  s.filter('AppendSessionOutput', { result: '5,6]]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.deepEqual(await p, [1, 2, 3, 4, 5, 6]);
+});

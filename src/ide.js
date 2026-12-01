@@ -26,6 +26,7 @@ D.IDE = function IDE(opts = {}) {
   ide.pasteStarts = new Map();
   if (!ide.floating) {
     const send = D.send.sessionSend || D.send;
+    ide.rawSend = send;
     D.send = (name, payload) => {
       if (name === 'Execute') {
         if (ide.promptType === 0) return;
@@ -179,6 +180,27 @@ D.IDE = function IDE(opts = {}) {
   // Creating a floating window can only be done asynchronously and it's possible that a message
   // for it comes in before the window is ready.
   const mq = []; // mq:message queue
+  // Our Execute bypasses the IDE's send, whose bookkeeping (inputOperation,
+  // pending lines) belongs to the user's input; the user's sends go through
+  // silex so they wait while a silent execute is in flight.
+  const ideSend = D.send;
+  const silex = D.silexCore ? D.silexCore.create({
+    send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
+  }) : { run: null, filter: () => false, busy: () => false };
+  if (!ide.floating && silex.run) {
+    D.send = silex.send;
+    if (ideSend.sessionSend) D.send.sessionSend = ideSend.sessionSend;
+  }
+  // Run an APL expression without trace in the session; resolves its value
+  // (as ⎕JSON sees it), rejects with the APL error (#185).
+  D.silex = silex.run;
+  // A menu's =SILEX(expr): floating editors hand it to the main window,
+  // which owns the session traffic.
+  D.runSilex = (expr) => {
+    if (ide.floating) { D.ipc.of.ride_master.emit('runSilex', expr); return; }
+    if (!silex.run) return;
+    silex.run(expr).catch((e) => toastr.error(e.message, expr));
+  };
   let blk = 0; // blk:blocked?
   let tid = 0; // tid:timeout id
   let last = 0; // last:when last rundown finished
@@ -208,12 +230,13 @@ D.IDE = function IDE(opts = {}) {
     try {
       while (mq.length && !blk) {
         const a = mq.shift(); // a[0]:command name, a[1]:command args
+        if (silex.filter(a[0], a[1])) continue;
         if (a[0] === 'AppendSessionOutput') { // special case: batch sequences of AppendSessionOutput together
           const so = a[1];
           const s = [{ text: so.result, group: so.group || 0, type: so.type || 0 }];
           const nq = Math.min(mq.length, 256);
           let i;
-          for (i = 0; i < nq && mq[i][0] === 'AppendSessionOutput'; i++) {
+          for (i = 0; i < nq && mq[i][0] === 'AppendSessionOutput' && !silex.busy(); i++) {
             const r = mq[i][1];
             s.push({ text: r.result, group: r.group || 0, type: r.type || 0 });
           }

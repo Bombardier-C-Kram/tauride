@@ -1,0 +1,107 @@
+// Silent execute (#185): run an APL expression through the ordinary Execute
+// message and keep everything it produces out of the session. The expression
+// runs inside an anonymous dfn that writes one line with ⍞← (so ]box and
+// ]rows leave it alone), `<tag>[0,value]`,
+// `<tag>[1,EM,Message]` or `<tag>[2]` (no result). The session folds the
+// line at its width; the JSON has no raw newlines, so dropping them rejoins it. Between the Execute and the next non-zero prompt the
+// echo, output, errors and busy prompt are swallowed; other messages (e.g.
+// OpenWindow from ⎕ED) pass through. Loads as a plain script (D.silexCore)
+// and as a node module.
+(function silexModule(root) {
+  const wrap = (tag, expr) => `{⍞←'${tag}',({0::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'${expr.replace(/'/g, "''")}'`;
+
+  // Messages that make the interpreter run code and so end in a new prompt.
+  const RESUME = new Set(['Execute', 'RunCurrentLine', 'StepInto', 'TracePrimitive', 'TraceBackward', 'TraceForward', 'Continue', 'ContinueTrace', 'RestartThreads', 'Cutback', 'SetThread', 'SetSIStack']);
+
+  const randomTag = () => `${Math.random().toString(36).slice(2, 10)}-RIDE:`;
+
+  // io: { send(name, args) for our Execute, forward(name, args) for the IDE's
+  // own sends (defaults to send), prompt() -> current prompt type, tag?() }
+  function create(io) {
+    const queue = [];
+    const held = []; // the IDE's own sends made while a silent execute runs
+    let cur = null; // { tag, resolve, reject, result }
+    let prompt = io.prompt ? io.prompt() : 0;
+    const forward = io.forward || io.send;
+
+    const pump = () => {
+      if (cur) return;
+      if (held.length) { // the user went first: theirs run before ours
+        while (held.length) {
+          const [n, a] = held.shift();
+          forward(n, a);
+          if (RESUME.has(n)) { prompt = 0; return; }
+        }
+      }
+      if (!queue.length || prompt !== 1) return;
+      cur = queue.shift();
+      io.send('Execute', { trace: 0, text: `      ${wrap(cur.tag, cur.expr)}\n` });
+    };
+
+    const finish = () => {
+      const c = cur;
+      cur = null;
+      if (c.text != null) {
+        try { c.result = JSON.parse(c.text.replace(/\n/g, '')); } catch (e) { c.result = [1, 'silex', e.message]; }
+      }
+      if (!c.result) { c.reject(new Error('silex: no result')); return; }
+      const [kind, a, b] = c.result;
+      if (kind === 1) {
+        const e = new Error(b ? `${a}: ${b}` : a);
+        e.apl = { EM: a, Message: b };
+        c.reject(e);
+      } else c.resolve(kind === 0 ? a : undefined);
+    };
+
+    // Returns true when the message belongs to a silent execute and must not
+    // reach the IDE.
+    function filter(name, args) {
+      if (name === 'SetPromptType') {
+        const t = args.type;
+        prompt = t;
+        if (!cur) { pump(); return false; }
+        if (t === 0) return true;
+        finish();
+        // ⍞/⎕ input asked for by the expression: let the user see the prompt.
+        if (t !== 1) return false;
+        pump();
+        return true;
+      }
+      if (!cur) return false;
+      if (name === 'EchoInput' || name === 'HadError') return true;
+      if (name === 'AppendSessionOutput') {
+        const s = args.result || '';
+        if (cur.text != null) cur.text += s;
+        else if (s.startsWith(cur.tag)) cur.text = s.slice(cur.tag.length);
+        return true;
+      }
+      return false;
+    }
+
+    // The IDE's sends go through here. While a silent execute is in flight
+    // a resuming message waits, or its output would be taken for ours; once
+    // one is sent the interpreter counts as busy until its next prompt.
+    function send(name, args) {
+      if ((cur || held.length) && RESUME.has(name)) { held.push([name, args]); return; }
+      if (RESUME.has(name)) prompt = 0;
+      forward(name, args);
+    }
+
+    function run(expr) {
+      if (/[\r\n]/.test(expr)) return Promise.reject(new Error('silex: expression must be one line'));
+      return new Promise((resolve, reject) => {
+        queue.push({ tag: (io.tag || randomTag)(), expr, resolve, reject });
+        pump();
+      });
+    }
+
+    return { run, filter, send, busy: () => !!cur || queue.length > 0 };
+  }
+
+  const api = { create, wrap };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else {
+    root.silexCore = api;
+    if (root.D) root.D.silexCore = api;
+  }
+}(typeof window !== 'undefined' ? window : {}));

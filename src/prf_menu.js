@@ -89,6 +89,10 @@
     };
     for (let i = 0; i < lines.length; i++) {
       let s = lines[i];
+      // =SILEX(expr) runs expr silently (#185). It is taken first: APL uses
+      // # and braces, which the rest of the line syntax treats specially.
+      let silex = null;
+      s = s.replace(/=SILEX\((.*)\)(\s*(?:\{[^{}]*\})?\s*)$/, (_, x, rest) => { silex = x; return rest; });
       if (/^\s*$/.test(s = s.replace(/#.*/, ''))) continue;
       let cond = ''; s = s.replace(/\{(.*)\}/,  (_, x) => { cond = x; return ''; });
       let url = ''; s = s.replace(/\=(https?:\/\/\S+)/, (_, x) => { url = x; return ''; });
@@ -100,7 +104,11 @@
       }
       stk.length !== 1 || h.items || (h.items = []); // force top-level items to be menus
       stk.push(h);
-      if (cmd) {
+      if (silex) {
+        h.isEnabled = () => !!(D.ide && D.ide.canRunOutputCommand && D.ide.canRunOutputCommand());
+        h.silex = silex;
+        h.action = () => { if (h.isEnabled()) D.runSilex(silex); };
+      } else if (cmd) {
         h.cmd = cmd;
         h.action = cb(cmd);
       } else if (url) {
