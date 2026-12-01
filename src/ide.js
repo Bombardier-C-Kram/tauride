@@ -186,7 +186,9 @@ D.IDE = function IDE(opts = {}) {
   const ideSend = D.send;
   const silex = D.silexCore ? D.silexCore.create({
     send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
-  }) : { run: null, filter: () => false, busy: () => false };
+    changed: () => ide.updateInputState(),
+  }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
+  ide.silex = silex;
   if (!ide.floating && silex.run) {
     D.send = silex.send;
     if (ideSend.sessionSend) D.send.sessionSend = ideSend.sessionSend;
@@ -1214,7 +1216,7 @@ D.IDE.prototype = {
     let text = 'Interpreter unavailable';
     if (ide.dead) text = 'Disconnected';
     else if (ide.connected && ide.promptReceived) {
-      text = ['Busy', 'Ready', 'Enter expression (⎕)', 'Multiline input',
+      text = ide.silex && ide.silex.busy() ? 'Busy' : ['Busy', 'Ready', 'Enter expression (⎕)', 'Multiline input',
         'Enter text (⍞)', 'Awaiting input'][ide.promptType] || 'Input status unknown';
     }
     I.sb_input_state.textContent = text;
@@ -1254,6 +1256,7 @@ D.IDE.prototype = {
     const ide = this;
     if (ide.dead) return;
     ide.dead = 1;
+    ide.silex && ide.silex.cancel('disconnected');
     D.util && D.util.cancelDialogs && D.util.cancelDialogs(ide);
     ide.connected = 0;
     ide.threadId = undefined;

@@ -6,12 +6,14 @@ const silex = require('../src/silex');
 
 const fake = (prompt = 1) => {
   const sent = [];
-  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => prompt, tag: () => 'T1-RIDE:' });
-  return { s, sent };
+  const busy = [];
+  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => prompt, tag: () => 'T1-RIDE:',
+    changed: b => busy.push(b) });
+  return { s, sent, busy };
 };
 
 test('wraps the expression and doubles its quotes', () => {
-  assert.equal(silex.wrap('T:', "⍴'a'"), "{⍞←'T:',({0::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'⍴''a'''");
+  assert.equal(silex.wrap('T:', "⍴'a'"), "{⍞←'T:',({0 1000::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'⍴''a'''");
 });
 
 test('swallows the echo, output and busy prompt and resolves the value', async () => {
@@ -106,4 +108,41 @@ test('rejoins a reply the session folded', async () => {
   s.filter('AppendSessionOutput', { result: '5,6]]\n' });
   s.filter('SetPromptType', { type: 1 });
   assert.deepEqual(await p, [1, 2, 3, 4, 5, 6]);
+});
+
+test('cancel rejects the query in flight and those queued, and drops held sends', async () => {
+  const { s, sent } = fake();
+  const a = s.run('⎕DL 9');
+  const b = s.run('2');
+  s.send('Execute', { text: '      3\n', trace: 0 });
+  s.cancel('disconnected');
+  await assert.rejects(a, /disconnected/);
+  await assert.rejects(b, /disconnected/);
+  assert.equal(s.busy(), false);
+  s.filter('SetPromptType', { type: 1 });
+  assert.equal(sent.length, 1);
+});
+
+test('reports when it starts and stops being busy', async () => {
+  const { s, busy } = fake();
+  const p = s.run('1');
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  await p;
+  assert.deepEqual(busy, [true, false]);
+});
+
+test('interrupts pass straight through to a query in flight', () => {
+  const { s, sent } = fake();
+  s.run('⎕DL 9');
+  s.send('WeakInterrupt', {});
+  assert.deepEqual(sent[1], ['WeakInterrupt', {}]);
+});
+
+test('a query interrupted before it answers rejects as interrupted', async () => {
+  const { s } = fake();
+  const p = s.run('⎕DL 9');
+  s.send('WeakInterrupt', {});
+  s.filter('SetPromptType', { type: 1 });
+  await assert.rejects(p, /interrupted/);
 });

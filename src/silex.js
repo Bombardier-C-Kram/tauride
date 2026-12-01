@@ -8,7 +8,7 @@
 // OpenWindow from ⎕ED) pass through. Loads as a plain script (D.silexCore)
 // and as a node module.
 (function silexModule(root) {
-  const wrap = (tag, expr) => `{⍞←'${tag}',({0::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'${expr.replace(/'/g, "''")}'`;
+  const wrap = (tag, expr) => `{⍞←'${tag}',({0 1000::⎕JSON 1 ⎕DMX.EM ⎕DMX.Message⋄85::⎕JSON,2⋄⎕JSON⍠'HighRank' 'Split'⊢0(1(85⌶)⍵)}⍵),⎕UCS 10}'${expr.replace(/'/g, "''")}'`;
 
   // Messages that make the interpreter run code and so end in a new prompt.
   const RESUME = new Set(['Execute', 'RunCurrentLine', 'StepInto', 'TracePrimitive', 'TraceBackward', 'TraceForward', 'Continue', 'ContinueTrace', 'RestartThreads', 'Cutback', 'SetThread', 'SetSIStack']);
@@ -23,6 +23,9 @@
     let cur = null; // { tag, resolve, reject, result }
     let prompt = io.prompt ? io.prompt() : 0;
     const forward = io.forward || io.send;
+    const changed = io.changed || (() => {});
+    let was = false;
+    const report = () => { const b = !!cur || queue.length > 0; if (b !== was) { was = b; changed(b); } };
 
     const pump = () => {
       if (cur) return;
@@ -36,6 +39,7 @@
       if (!queue.length || prompt !== 1) return;
       cur = queue.shift();
       io.send('Execute', { trace: 0, text: `      ${wrap(cur.tag, cur.expr)}\n` });
+      report();
     };
 
     const finish = () => {
@@ -44,7 +48,8 @@
       if (c.text != null) {
         try { c.result = JSON.parse(c.text.replace(/\n/g, '')); } catch (e) { c.result = [1, 'silex', e.message]; }
       }
-      if (!c.result) { c.reject(new Error('silex: no result')); return; }
+      report();
+      if (!c.result) { c.reject(new Error(c.interrupted ? 'silex: interrupted' : 'silex: no result')); return; }
       const [kind, a, b] = c.result;
       if (kind === 1) {
         const e = new Error(b ? `${a}: ${b}` : a);
@@ -82,6 +87,7 @@
     // a resuming message waits, or its output would be taken for ours; once
     // one is sent the interpreter counts as busy until its next prompt.
     function send(name, args) {
+      if (cur && /Interrupt$/.test(name)) cur.interrupted = true;
       if ((cur || held.length) && RESUME.has(name)) { held.push([name, args]); return; }
       if (RESUME.has(name)) prompt = 0;
       forward(name, args);
@@ -91,11 +97,22 @@
       if (/[\r\n]/.test(expr)) return Promise.reject(new Error('silex: expression must be one line'));
       return new Promise((resolve, reject) => {
         queue.push({ tag: (io.tag || randomTag)(), expr, resolve, reject });
+        report();
         pump();
       });
     }
 
-    return { run, filter, send, busy: () => !!cur || queue.length > 0 };
+    // The interpreter has gone: nothing in flight or waiting will finish.
+    function cancel(reason) {
+      const e = new Error(`silex: ${reason}`);
+      const all = (cur ? [cur] : []).concat(queue.splice(0));
+      cur = null;
+      held.length = 0;
+      all.forEach((c) => c.reject(e));
+      report();
+    }
+
+    return { run, filter, send, cancel, busy: () => !!cur || queue.length > 0 };
   }
 
   const api = { create, wrap };
