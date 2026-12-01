@@ -25,7 +25,10 @@
     const forward = io.forward || io.send;
     const changed = io.changed || (() => {});
     let was = false;
+    let sending = false; // inside our own io.send
     const report = () => { const b = !!cur || queue.length > 0; if (b !== was) { was = b; changed(b); } };
+
+    const own = (f) => { sending = true; try { f(); } finally { sending = false; } };
 
     const pump = () => {
       if (cur) return;
@@ -38,7 +41,7 @@
       }
       if (!queue.length || prompt !== 1) return;
       cur = queue.shift();
-      io.send('Execute', { trace: 0, text: `      ${wrap(cur.tag, cur.expr)}\n` });
+      own(() => io.send('Execute', { trace: 0, text: `      ${wrap(cur.tag, cur.expr)}\n` }));
       report();
     };
 
@@ -73,7 +76,7 @@
         if (t === 0) return true;
         if (t !== 1) { // ⍞ or ⎕ input: a silent query cannot have any
           cur.askedInput = true;
-          io.send('StrongInterrupt', {}); // a weak one does not end ⍞ input
+          own(() => io.send('StrongInterrupt', {})); // a weak one does not end ⍞ input
           return true;
         }
         finish();
@@ -110,6 +113,13 @@
       });
     }
 
+    // Whether a message belongs to a silent execute, for observers that see
+    // traffic before filter() does (the agent tap). It changes nothing.
+    function claims(direction, name) {
+      if (direction === 'send') return sending;
+      return !!cur && ['SetPromptType', 'EchoInput', 'HadError', 'AppendSessionOutput'].includes(name);
+    }
+
     // The interpreter has gone: nothing in flight or waiting will finish.
     function cancel(reason) {
       const e = new Error(`silex: ${reason}`);
@@ -120,7 +130,7 @@
       report();
     }
 
-    return { run, filter, send, cancel, busy: () => !!cur || queue.length > 0 };
+    return { run, filter, send, cancel, claims, busy: () => !!cur || queue.length > 0 };
   }
 
   const api = { create, wrap };

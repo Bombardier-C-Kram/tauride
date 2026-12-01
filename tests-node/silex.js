@@ -157,3 +157,22 @@ test('a query that asks for input is interrupted and rejects', async () => {
   assert.ok(s.filter('SetPromptType', { type: 1 }));
   await assert.rejects(p, /asked for input/);
 });
+
+test('claims its own traffic for other observers without changing state', async () => {
+  const sent = [];
+  let s;
+  const claimedSends = [];
+  s = silex.create({ send: (n, a) => { claimedSends.push(s.claims('send', n, a)); sent.push([n, a]); },
+    prompt: () => 1, tag: () => 'T1-RIDE:' });
+  assert.equal(s.claims('recv', 'AppendSessionOutput', { result: 'x\n' }), false);
+  const p = s.run('1');
+  assert.deepEqual(claimedSends, [true]);
+  assert.equal(s.claims('recv', 'AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' }), true);
+  assert.equal(s.claims('recv', 'SetPromptType', { type: 1 }), true);
+  assert.equal(s.claims('recv', 'OpenWindow', {}), false);
+  assert.equal(s.claims('send', 'GetSIStack', {}), false);
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.equal(await p, 1);
+  assert.equal(s.claims('recv', 'SetPromptType', { type: 1 }), false);
+});

@@ -189,6 +189,7 @@ D.IDE = function IDE(opts = {}) {
     changed: () => ide.updateInputState(),
   }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
   ide.silex = silex;
+  if (!ide.floating && silex.run) D.silexClaims = silex.claims;
   if (!ide.floating && silex.run) {
     D.send = silex.send;
     if (ideSend.sessionSend) D.send.sessionSend = ideSend.sessionSend;
