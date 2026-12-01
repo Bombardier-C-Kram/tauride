@@ -305,7 +305,7 @@ pub fn run() {
             #[cfg(feature = "ui-tests")]
             ui_tests::guard_parent(app.handle().clone());
             let main = win::session_window(app, "main")?;
-            if app.state::<winstate::WinState>().get()["devTools"].as_bool().unwrap_or(false) {
+            if winstate::devtools_requested(std::env::var("RIDE_DEVTOOLS").ok().as_deref()) {
                 main.open_devtools();
             }
             // A signal ends the app without the quit prompt; exiting through

@@ -34,8 +34,8 @@ browser-only Ride.
 - Useful environment: `RIDE_SPAWN=/usr/local/bin/dyalog` starts a session without the
   connect screen, `RIDE_TAURI_DEBUG=1` logs window and menu traffic, `RIDE_LOG`,
   `RIDE_CONNECT=host:port`. Webview `console.error`/`warn` and uncaught errors are
-  printed on stderr as `[webview ...]`. `"devTools": true` in
-  `~/.config/Ride-4.8/winstate.json` opens devtools on the main window.
+  printed on stderr as `[webview ...]`. `RIDE_DEVTOOLS=1` opens devtools on
+  the main window at launch.
 - `npm test` builds and runs the Tauri UI suite (AVA/WebdriverIO). It needs a
   Dyalog interpreter on PATH or `RIDE_TEST_DYALOG`, plus an unlocked desktop for
   native input. See `tauri/README.md` for test setup and focused runs.

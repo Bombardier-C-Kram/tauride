@@ -22,22 +22,38 @@ fn file() -> PathBuf {
     crate::user_data_dir().join(format!("{name}.json"))
 }
 
+/// Fills in missing defaults. Whether DevTools are open is not window state:
+/// a stored `devTools` key is dropped so it cannot reopen them at launch.
+fn normalise(mut db: Value) -> Value {
+    if let Some(o) = db.as_object_mut() {
+        o.remove("devTools");
+    }
+    if db.get("theme").is_none() {
+        db["theme"] = json!("light");
+    }
+    if db.get("launchWin").is_none() {
+        db["launchWin"] = json!({ "expandedWidth": 900, "width": 400, "height": 400, "expanded": false });
+    }
+    if db.get("mainWin").is_none() {
+        db["mainWin"] = json!({ "width": 800, "height": 600 });
+    }
+    db
+}
+
+/// DevTools open on the main window at launch only when `RIDE_DEVTOOLS=1`.
+pub fn devtools_requested(value: Option<&str>) -> bool {
+    value == Some("1")
+}
+
 impl WinState {
     pub fn load() -> Self {
-        let mut db: Value = std::fs::read_to_string(file())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .filter(Value::is_object)
-            .unwrap_or_else(|| json!({}));
-        if db.get("theme").is_none() {
-            db["theme"] = json!("light");
-        }
-        if db.get("launchWin").is_none() {
-            db["launchWin"] = json!({ "expandedWidth": 900, "width": 400, "height": 400, "expanded": false });
-        }
-        if db.get("mainWin").is_none() {
-            db["mainWin"] = json!({ "width": 800, "height": 600 });
-        }
+        let db = normalise(
+            std::fs::read_to_string(file())
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .filter(Value::is_object)
+                .unwrap_or_else(|| json!({})),
+        );
         WinState { db: Mutex::new(db), on_launch_page: Mutex::default(), save_pending: Mutex::default() }
     }
 
@@ -121,7 +137,6 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
         }
         win["height"] = json!(size.height);
         win["maximized"] = json!(w.is_maximized().unwrap_or(false));
-        db["devTools"] = json!(w.is_devtools_open());
     }
     ws.write();
 }
@@ -155,5 +170,33 @@ pub fn save_win<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, on_laun
         if ws.get()["mainWin"].get("maximized").and_then(Value::as_bool).unwrap_or(false) {
             let _ = window.maximize();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalise_drops_saved_devtools_flag() {
+        let db = normalise(json!({ "devTools": true, "theme": "dark" }));
+        assert!(db.get("devTools").is_none());
+        assert_eq!(db["theme"], json!("dark"));
+    }
+
+    #[test]
+    fn normalise_fills_defaults() {
+        let db = normalise(json!({}));
+        assert_eq!(db["theme"], json!("light"));
+        assert!(db["launchWin"].is_object());
+        assert!(db["mainWin"].is_object());
+    }
+
+    #[test]
+    fn devtools_open_only_on_request() {
+        assert!(devtools_requested(Some("1")));
+        assert!(!devtools_requested(Some("0")));
+        assert!(!devtools_requested(Some("")));
+        assert!(!devtools_requested(None));
     }
 }
