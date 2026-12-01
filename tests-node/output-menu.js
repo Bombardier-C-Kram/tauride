@@ -99,14 +99,8 @@ function focusHooks(type, D) {
 }
 
 
-const commands = {
-  BXO: ']box off', BXN: ']box on -style=non', BXMIN: ']box on -style=min',
-  BXMID: ']box on -style=mid', BXMAX: ']box on -style=max', BXQ: ']box ?', BXH: ']box -??',
-  RWO: ']rows off', RWL: ']rows on -style=long', RWC: ']rows on -style=cut',
-  RWW: ']rows on -style=wrap', RWFO: ']rows on -fold=off',
-  ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`RWF${n}`, `]rows on -fold=${n}`])),
-  RWQ: ']rows ?', RWH: ']rows -??',
-};
+const commands = { BXQ: ']box ?', BXH: ']box -??', RWQ: ']rows ?', RWH: ']rows -??' };
+const ucmd = c => `⎕SE.UCMD'${c}'`;
 const outputMenu = (D, label) => D.parseMenuDSL(D.prf.menu())
   .find(item => item[''] === '&View').items.find(item => item[''] === label);
 
@@ -114,26 +108,45 @@ function flatten(items) {
   return items.flatMap(item => item.items ? flatten(item.items) : [item]);
 }
 
-test('Boxing and Rows expose exact documented actions with no new default shortcuts or checkmarks', () => {
+test('Boxing and Rows settings are =SILEX items; only the queries are commands', () => {
   const { D } = load();
   assert.deepEqual({ ...D.outputCommands }, commands);
   const box = outputMenu(D, 'Boxing');
   const rows = outputMenu(D, 'Rows');
-  assert.ok(box, 'View must expose Boxing');
-  assert.ok(rows, 'View must expose Rows');
-  assert.deepEqual(Array.from(box.items.filter(item => item.cmd), item => item.cmd),
-    ['BXO', 'BXN', 'BXMIN', 'BXMID', 'BXMAX', 'BXQ', 'BXH']);
-  assert.deepEqual(Array.from(rows.items.filter(item => item.cmd), item => item.cmd),
-    ['RWO', 'RWL', 'RWC', 'RWW', 'RWQ', 'RWH']);
+  assert.deepEqual(Array.from(box.items.filter(item => item.silex), item => item.silex),
+    ['box off', 'box on -style=non', 'box on -style=min', 'box on -style=mid', 'box on -style=max'].map(ucmd));
+  assert.deepEqual(Array.from(box.items.filter(item => item.cmd), item => item.cmd), ['BXQ', 'BXH']);
+  assert.deepEqual(Array.from(rows.items.filter(item => item.silex), item => item.silex),
+    ['rows off', 'rows on -style=long', 'rows on -style=cut', 'rows on -style=wrap'].map(ucmd));
+  assert.deepEqual(Array.from(rows.items.filter(item => item.cmd), item => item.cmd), ['RWQ', 'RWH']);
   const folding = rows.items.find(item => item[''] === 'Folding');
-  assert.ok(folding, 'Rows must expose folding choices separately from style');
-  assert.deepEqual(Array.from(folding.items, item => item.cmd),
-    ['RWFO', ...Array.from({ length: 10 }, (_, n) => `RWF${n}`)]);
-  for (const item of flatten([box, rows]).filter(item => item.cmd)) {
-    assert.deepEqual(Array.from(D.cmds.find(entry => entry[0] === item.cmd)[2]), []);
-    assert.equal(item.group, undefined);
-    assert.equal(item.checkBoxPref, undefined);
+  assert.deepEqual(Array.from(folding.items, item => item.silex),
+    ['rows on -fold=off', ...Array.from({ length: 10 }, (_, n) => `rows on -fold=${n}`)].map(ucmd));
+  for (const code of Object.keys(commands)) {
+    assert.deepEqual(Array.from(D.cmds.find(entry => entry[0] === code)[2]), []);
   }
+});
+
+test('=SILEX keeps # and braces in the expression and still honours a condition', () => {
+  const { D } = load();
+  const [menu] = D.parseMenuDSL("&Custom\n  Link =SILEX(⎕SE.Link.Create # '/tmp/x')\n"
+    + "  Dfn =SILEX({⍵+1}⍳3) {mac}\n  Win only =SILEX(1) {win}");
+  assert.deepEqual(Array.from(menu.items, item => [item[''], item.silex]),
+    [['Link', "⎕SE.Link.Create # '/tmp/x'"], ['Dfn', '{⍵+1}⍳3']].slice(0, D.mac ? 2 : 1));
+});
+
+test('a =SILEX item runs only when the session is ready', () => {
+  const { D } = load();
+  const ran = [];
+  D.runSilex = expr => ran.push(expr);
+  const [item] = D.parseMenuDSL('&Custom\n  Box =SILEX(⎕SE.UCMD\'box on\')')[0].items;
+  D.ide.enabled = false;
+  assert.equal(item.isEnabled(), false);
+  item.action();
+  assert.deepEqual(ran, []);
+  D.ide.enabled = true;
+  item.action();
+  assert.deepEqual(ran, [ucmd('box on')]);
 });
 
 test('every output dispatcher supplies its code and actual focused editor to the owning IDE', () => {
@@ -146,11 +159,11 @@ test('every output dispatcher supplies its code and actual focused editor to the
 });
 
 test('saved custom menus and shortcuts persist and stale output actions recheck availability', () => {
-  const savedMenu = '&Custom\n  Box non =BXN\n  Fold three =RWF3\n  Preferences =PRF';
+  const savedMenu = '&Custom\n  Box query =BXQ\n  Rows help =RWH\n  Preferences =PRF';
   const { D, calls } = load({ savedMenu });
   assert.equal(D.prf.menu(), savedMenu);
-  D.prf.keys({ BXN: ['Ctrl+Shift+B'], RWF3: [] });
-  assert.deepEqual(Array.from(D.prf.keys().BXN), ['Ctrl+Shift+B']);
+  D.prf.keys({ BXQ: ['Ctrl+Shift+B'], RWH: [] });
+  assert.deepEqual(Array.from(D.prf.keys().BXQ), ['Ctrl+Shift+B']);
   const items = D.parseMenuDSL(D.prf.menu())[0].items.slice(0, 2);
   for (const item of items) {
     assert.equal(typeof item.isEnabled, 'function');
@@ -168,17 +181,17 @@ test('saved custom menus and shortcuts persist and stale output actions recheck 
 
 test('native custom output items refresh readiness and retain user accelerator overrides', () => {
   const { D, Menu } = load({ native: true,
-    savedMenu: '&Custom\n  Box non =BXN\n  Rows help =RWH\n  Preferences =PRF' });
-  D.prf.keys({ BXN: ['Ctrl+Shift+B'], RWH: [] });
+    savedMenu: '&Custom\n  Box query =BXQ\n  Rows help =RWH\n  Preferences =PRF' });
+  D.prf.keys({ BXQ: ['Ctrl+Shift+B'], RWH: [] });
   D.ide.enabled = false;
   D.installMenu(D.parseMenuDSL(D.prf.menu()));
-  assert.equal(leaf(Menu.current.items, 'BXN').enabled, false);
-  assert.equal(leaf(Menu.current.items, 'BXN').accelerator, 'Ctrl+Shift+B');
+  assert.equal(leaf(Menu.current.items, 'BXQ').enabled, false);
+  assert.equal(leaf(Menu.current.items, 'BXQ').accelerator, 'Ctrl+Shift+B');
   assert.equal(leaf(Menu.current.items, 'RWH').accelerator, null);
   assert.equal(typeof D.refreshOutputCommandMenu, 'function');
   D.ide.enabled = true;
   D.refreshOutputCommandMenu();
-  assert.equal(leaf(Menu.current.items, 'BXN').enabled, true);
+  assert.equal(leaf(Menu.current.items, 'BXQ').enabled, true);
   assert.equal(leaf(Menu.current.items, 'RWH').enabled, true);
 });
 
@@ -186,7 +199,7 @@ test('HTML output items advertise disabled state and guard stale mouse actions',
   const dom = htmlMenuDOM();
   const { D, calls } = load({ jquery: dom.$ });
   D.ide.enabled = false;
-  D.installMenu(D.parseMenuDSL('&Custom\n  Rows wrap =RWW\n  Preferences =PRF'));
+  D.installMenu(D.parseMenuDSL('&Custom\n  Rows wrap =RWQ\n  Preferences =PRF'));
   const wrap = dom.anchors.find(anchor => anchor.markup.includes('Rows wrap'));
   assert.equal(wrap.attr('aria-disabled'), 'true');
   wrap.handlers.click();
@@ -247,30 +260,30 @@ test('Electron native output callbacks refuse helpers and preserve session/float
   D.el = { BrowserWindow: { getFocusedWindow: () => focused
     ? { webContents: { getURL: () => url } } : null } };
   const pane = D.ide.focusedWin.me;
-  D.commands.BXN(pane);
-  assert.deepEqual(calls.pop(), ['BXN', pane]);
+  D.commands.BXQ(pane);
+  assert.deepEqual(calls.pop(), ['BXQ', pane]);
   for (const helper of ['index.html?type=prf', 'about.html', 'log.html', 'status.html', 'dialog.html']) {
     url = `file:///ride/${helper}`;
-    D.commands.BXN(pane);
+    D.commands.BXQ(pane);
     assert.equal(calls.length, 0, `${helper} cannot act on the stale main pane`);
   }
   url = 'file:///ride/index.html?type=editor&id=12';
   const floating = { id: 'floating-proxy' };
   D.ide.focusedWin.me = floating;
-  D.commands.RWF3(floating);
-  assert.deepEqual(calls.pop(), ['RWF3', floating]);
+  D.commands.RWH(floating);
+  assert.deepEqual(calls.pop(), ['RWH', floating]);
   focused = false;
-  D.commands.BXN(pane);
+  D.commands.BXQ(pane);
   assert.equal(calls.length, 0);
   delete D.ide;
-  assert.doesNotThrow(() => D.commands.BXN(pane));
+  assert.doesNotThrow(() => D.commands.BXQ(pane));
 });
 
 
 test('native default output labels never replace explicit commands with built-in roles', () => {
   const { D, Menu } = load({ native: true });
   D.installMenu(D.parseMenuDSL(D.prf.menu()));
-  for (const code of ['RWC', 'RWQ', 'RWH', 'BXQ', 'BXH']) {
+  for (const code of ['RWQ', 'RWH', 'BXQ', 'BXH']) {
     assert.equal(leaf(Menu.current.items, code).role, undefined, `${code} must retain its command`);
   }
   for (const [code, role] of [['CT', 'cut'], ['CP', 'copy'], ['PT', 'paste']]) {
@@ -279,11 +292,11 @@ test('native default output labels never replace explicit commands with built-in
 });
 
 test('native roles follow clipboard command codes even after custom relabeling', () => {
-  const { D, Menu } = load({ native: true, savedMenu: '&Custom\n  Cut =BXN\n  Help =RWH'
+  const { D, Menu } = load({ native: true, savedMenu: '&Custom\n  Cut =BXQ\n  Help =RWH'
     + '\n  Remove Selection =CT\n  Duplicate Selection =CP\n  Insert Clipboard =PT'
-    + '\n  Cut\n  Toggle Full Screen\n  Show All\n  Window\n  Help\n  Hide\n  Hide Others\n  Preferences =PRF' });
+    + '\n  Cut\n  Toggle Full Screen\n  Show All\n  Window\n  Help\n  Hide\n  Hide Others\n  Preferences =PRF\n  Window =SILEX(1)' });
   D.installMenu(D.parseMenuDSL(D.prf.menu()));
-  assert.equal(leaf(Menu.current.items, 'BXN').role, undefined);
+  assert.equal(leaf(Menu.current.items, 'BXQ').role, undefined);
   assert.equal(leaf(Menu.current.items, 'RWH').role, undefined);
   for (const [code, role] of [['CT', 'cut'], ['CP', 'copy'], ['PT', 'paste']]) {
     assert.equal(leaf(Menu.current.items, code).role, role);
@@ -293,4 +306,16 @@ test('native roles follow clipboard command codes even after custom relabeling',
     ['Window', 'window'], ['Help', 'help'], ['Hide', 'hide'], ['Hide Others', 'hideothers']]) {
     assert.equal(items.find(item => item.label === label && !item.rideCommand).role, role);
   }
+});
+
+test('native =SILEX items carry the SILEX command for greying and follow readiness', () => {
+  const { D, Menu } = load({ native: true, savedMenu: "&Custom\n  Box =SILEX(⎕SE.UCMD'box on')\n  Preferences =PRF" });
+  D.ide.enabled = false;
+  D.installMenu(D.parseMenuDSL(D.prf.menu()));
+  const item = leaf(Menu.current.items, 'SILEX');
+  assert.ok(item, 'the item is marked SILEX');
+  assert.equal(item.enabled, false);
+  D.ide.enabled = true;
+  D.refreshOutputCommandMenu();
+  assert.equal(item.enabled, true);
 });

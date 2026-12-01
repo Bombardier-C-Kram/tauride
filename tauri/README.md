@@ -236,6 +236,33 @@ Ride's frontend changes:
 - `src/abt.js`: About reports Tauri and the webview instead of Electron,
   Chrome and Node.
 
+## Silent execute
+
+`src/silex.js` runs an APL expression through an ordinary `Execute` and keeps
+it out of the Session (`D.silex(expr)` resolves its value as `⎕JSON` sees it;
+`D.runSilex(expr)` is what `=SILEX(...)` menu entries and `<SILEX(...)>` PF
+keys call). The expression is wrapped in an anonymous dfn that writes one line,
+a random tag followed by JSON, with `⍞←` so `]box` and `]rows` leave it alone;
+the session folds that line at its width and the core rejoins it.
+
+`ide.js` passes every received message through the core before dispatch. From
+the `Execute` to the next non-zero prompt it drops the echo, output, errors and
+busy prompt; other messages, such as `OpenWindow` from `⎕ED`, pass through. The
+IDE's own sends go through the core too: while a query is in flight, anything
+that resumes the interpreter waits, or its output would be taken for the
+query's. Interrupts pass straight through and end the query. A `⍞` or `⎕` prompt
+raised by the query is never shown; the core ends it with a strong interrupt, as
+a weak one does not end `⍞` input. The agent tap sees traffic before the core
+filters it, so it asks `D.silexClaims` and skips the query's messages.
+
+While a query runs the status bar says Busy and output commands are unavailable.
+On macOS, `=SILEX` items carry `:SILEX` in their native menu ID: `menu.rs` greys
+them with the output commands, but their clicks stay with the window that
+installed the menu, which alone holds the expression. Floating windows hand the
+expression to the main window. Silent execute needs a Dyalog 18.0 or later
+Unicode interpreter (the wrapper uses `⎕JSON`'s HighRank option); otherwise a
+menu entry runs its expression visibly.
+
 ## Inline tracing
 
 Use **Action → Inline Tracing → Next Primitive** (the existing Ctrl+Alt+Enter

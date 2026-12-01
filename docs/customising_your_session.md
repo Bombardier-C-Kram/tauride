@@ -318,6 +318,21 @@ Options within each of the menus can be:
 
 Changes do not take effect until the next time a Dyalog Session is started through the Ride.
 
+#### Running APL silently
+
+A menu entry can run an APL expression in the active session without any trace in the Session:
+
+```
+Minimal Boxing =SILEX(⎕SE.UCMD'box on -style=min')
+Link Project   =SILEX(⎕SE.Link.Create # '/path/to/project')
+```
+
+The expression follows `=SILEX(` and runs to the last `)` on the line, so it can use `#`, braces and quotes freely; an optional condition such as `{mac}` may follow. It must fit on one line. While it runs, the status bar shows **Busy**, the entry and other silent entries are greyed out, and anything you type waits until it has finished. Its result is not shown; an error is reported in a notification. Interrupt ends a slow expression, and an expression that asks for `⎕` or `⍞` input is ended and reported, since there is nowhere to answer it.
+
+PF keys accept the same in angle brackets, alongside text and command codes: `<SILEX(⎕SE.UCMD'rows on -style=cut')>`. Here the expression runs to the first `)>`.
+
+Silent execution needs a Dyalog 18.0 or later Unicode interpreter. With an older or Classic interpreter, a `=SILEX` entry or PF key runs its expression visibly in the Session instead.
+
 ### Trace/Edit Tab
 
 Allows customisation of the size and position of floating **Trace/Edit** windows.

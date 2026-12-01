@@ -3,7 +3,7 @@ use std::time::Duration;
 use tauri::menu::MenuItemKind;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
-fn menu_command_item<R: Runtime>(items: Vec<MenuItemKind<R>>, command: &str) -> Result<Option<MenuItemKind<R>>, String> {
+fn menu_command_item<R: Runtime>(items: Vec<MenuItemKind<R>>, command: &str, silex_label: Option<&str>) -> Result<Option<MenuItemKind<R>>, String> {
     let label = match command {
         "CVH" => "Clear Visible History",
         "TTB" => "Show Trace/Edit Toolbar",
@@ -26,11 +26,13 @@ fn menu_command_item<R: Runtime>(items: Vec<MenuItemKind<R>>, command: &str) -> 
         };
         let matches_label = text.as_deref() == Some(label)
             || (command == "PRF" && text.as_deref() == Some("Settings…"));
-        if item.id().as_ref().ends_with(&format!(":{command}")) || (!label.is_empty() && matches_label) {
+        // A =SILEX item is addressed by its label: its id only says it is one.
+        let silex_match = command != "SILEX" || silex_label.is_none_or(|wanted| text.as_deref() == Some(wanted));
+        if (item.id().as_ref().ends_with(&format!(":{command}")) && silex_match) || (!label.is_empty() && matches_label) {
             return Ok(Some(item));
         }
         if let Some(submenu) = item.as_submenu() {
-            if let Some(found) = menu_command_item(submenu.items().map_err(|e| e.to_string())?, command)? {
+            if let Some(found) = menu_command_item(submenu.items().map_err(|e| e.to_string())?, command, silex_label)? {
                 return Ok(Some(found));
             }
         }
@@ -54,20 +56,19 @@ fn menu_item_labels<R: Runtime>(items: Vec<MenuItemKind<R>>) -> Result<Vec<Strin
     Ok(labels)
 }
 
-fn installed_menu_command_item<R: Runtime>(app: &AppHandle<R>, command: &str) -> Result<MenuItemKind<R>, String> {
+fn installed_menu_command_item<R: Runtime>(app: &AppHandle<R>, command: &str, silex_label: Option<&str>) -> Result<MenuItemKind<R>, String> {
     if !["SC", "SA", "LBR", "SBR", "WRP", "PRF", "CVH", "TTB", "AGO", "AGC", "AGE", "FX", "SI", "RP", "QCP", "TGC", "RD",
         "IT", "ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA",
-        "BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH", "RWO", "RWL", "RWC", "RWW", "RWFO",
-        "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5", "RWF6", "RWF7", "RWF8", "RWF9", "RWQ", "RWH"].contains(&command) { return Err("Unsupported test menu command".into()); }
+        "BXQ", "BXH", "RWQ", "RWH", "SILEX"].contains(&command) { return Err("Unsupported test menu command".into()); }
     let menu = app.menu().ok_or("No application menu")?;
     let items = menu.items().map_err(|e| e.to_string())?;
-    if let Some(item) = menu_command_item(items.clone(), command)? { return Ok(item); }
+    if let Some(item) = menu_command_item(items.clone(), command, silex_label)? { return Ok(item); }
     Err(format!("No application menu item for {command}; installed: {}", menu_item_labels(items)?.join(", ")))
 }
 
 #[tauri::command]
-pub fn ui_test_menu_command<R: Runtime>(app: AppHandle<R>, command: String, dispatch: Option<bool>, expected_checked: Option<bool>, expected_enabled: Option<bool>) -> Result<String, String> {
-    let item = installed_menu_command_item(&app, &command)?;
+pub fn ui_test_menu_command<R: Runtime>(app: AppHandle<R>, command: String, dispatch: Option<bool>, expected_checked: Option<bool>, expected_enabled: Option<bool>, label: Option<String>) -> Result<String, String> {
+    let item = installed_menu_command_item(&app, &command, label.as_deref())?;
     let id = item.id().as_ref().to_string();
     let checked = item.as_check_menuitem()
         .map(|menu_item| menu_item.is_checked().map_err(|e| e.to_string())).transpose()?;

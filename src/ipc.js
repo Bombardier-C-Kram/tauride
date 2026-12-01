@@ -284,6 +284,7 @@
         D.ide.focusedWin = w;
         w && (w.focusTS = +new Date());
       });
+      srv.on('runSilex', (expr) => { D.runSilex(expr); });
       srv.on('runOutputCommand', ([code, id]) => {
         const w = D.ide.wins[id];
         w && D.ide.runOutputCommand(code, w.me);

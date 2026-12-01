@@ -178,9 +178,9 @@ fn focused_edit_command(id: &str) -> Option<&str> {
 }
 
 const INLINE_INSPECTIONS: &[&str] = &["ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA"];
-const OUTPUT_COMMANDS: &[&str] = &["BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH",
-    "RWO", "RWL", "RWC", "RWW", "RWFO", "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5",
-    "RWF6", "RWF7", "RWF8", "RWF9", "RWQ", "RWH"];
+const OUTPUT_COMMANDS: &[&str] = &["BXQ", "BXH", "RWQ", "RWH"];
+/// What greys with the output commands: those and the =SILEX items.
+const OUTPUT_GREYED: &[&str] = &["BXQ", "BXH", "RWQ", "RWH", "SILEX"];
 
 fn session_menu_command(id: &str) -> Option<&str> {
     if !id.starts_with("app:") { return None; }
@@ -189,9 +189,22 @@ fn session_menu_command(id: &str) -> Option<&str> {
         || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)).then_some(command)
 }
 
+/// A =SILEX menu item greys with the output commands, but its click stays
+/// with the window that installed the menu: only that window holds its
+/// expression, so it is not a session command.
+fn greyed_command(id: &str) -> Option<&str> {
+    session_menu_command(id).or_else(|| (id.starts_with("app:") && id.ends_with(":SILEX")).then_some("SILEX"))
+}
+
+/// A =SILEX click acts on the session that installed the menu, so it runs only
+/// while a session page has focus, as the session commands do.
+fn silex_click_allowed(focused: Option<&tauri::Url>) -> bool {
+    focused.is_some_and(is_session_page)
+}
+
 fn set_commands_enabled<R: Runtime>(items: Vec<MenuItemKind<R>>, enabled: bool, commands: &[&str]) -> tauri::Result<()> {
     for item in items {
-        let matching = session_menu_command(item.id().as_ref()).is_some_and(|command| commands.contains(&command));
+        let matching = greyed_command(item.id().as_ref()).is_some_and(|command| commands.contains(&command));
         if matching {
             if let Some(normal) = item.as_menuitem() { normal.set_enabled(enabled)?; }
         }
@@ -216,7 +229,7 @@ pub fn update_inline_tracing_menu<R: Runtime>(window: WebviewWindow<R>, enabled:
 
 #[tauri::command]
 pub fn update_output_command_menu<R: Runtime>(window: WebviewWindow<R>, enabled: bool) -> Result<(), String> {
-    update_commands_menu(window, enabled, OUTPUT_COMMANDS)
+    update_commands_menu(window, enabled, OUTPUT_GREYED)
 }
 
 /// App-wide menu event handler: forwards popup-menu clicks to the webviews.
@@ -278,6 +291,12 @@ pub fn on_event<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
             }
         }
         return;
+    }
+    if greyed_command(id) == Some("SILEX") {
+        let focused = app.webview_windows().into_values()
+            .find(|window| window.is_focused().unwrap_or(false))
+            .and_then(|window| window.url().ok());
+        if !silex_click_allowed(focused.as_ref()) { return; }
     }
     if id.starts_with("ctx:") || id.starts_with("app:") {
         let _ = app.emit("ride-menu", id);
@@ -374,15 +393,34 @@ mod tests {
 
     #[test]
     fn output_commands_route_semantically_regardless_of_installing_session() {
-        for command in ["BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH", "RWO", "RWL",
-            "RWC", "RWW", "RWFO", "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5", "RWF6",
-            "RWF7", "RWF8", "RWF9", "RWQ", "RWH"] {
+        for command in ["BXQ", "BXH", "RWQ", "RWH"] {
             for owner in ["main", "w1000001", "w1000012"] {
                 assert_eq!(session_menu_command(&format!("app:{owner}:42:3:1:{command}")), Some(command));
             }
         }
-        assert_eq!(session_menu_command("app:main:1:0:RWF10"), None);
-        assert_eq!(session_menu_command("ctx:2:0:BXN"), None);
+        assert_eq!(session_menu_command("app:main:1:0:BXMIN"), None);
+        assert_eq!(session_menu_command("ctx:2:0:BXQ"), None);
+    }
+
+    #[test]
+    fn silex_items_grey_with_output_commands_but_click_in_their_own_window() {
+        for owner in ["main", "w1000001"] {
+            let id = format!("app:{owner}:42:3:1:SILEX");
+            assert_eq!(session_menu_command(&id), None);
+            assert_eq!(greyed_command(&id), Some("SILEX"));
+        }
+        assert_eq!(greyed_command("ctx:2:0:SILEX"), None);
+        assert_eq!(greyed_command("app:main:1:0:BXQ"), Some("BXQ"));
+    }
+
+    #[test]
+    fn silex_clicks_run_only_from_a_focused_session_page() {
+        let url = |u: &str| tauri::Url::parse(u).unwrap();
+        assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html"))));
+        assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=editor&id=12"))));
+        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/about.html"))));
+        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=prf"))));
+        assert!(!silex_click_allowed(None));
     }
 
     #[test]

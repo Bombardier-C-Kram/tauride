@@ -31,7 +31,7 @@ D.installMenu = function Menu(mx) {
         label: x[''],
         click: D.mac && D.focusedShortcutCommands.includes(x.cmd)
           ? () => D.runFocusedCommand(x.cmd) : x.action,
-        rideCommand: x.cmd,
+        rideCommand: x.silex ? 'SILEX' : x.cmd,
         accelerator: x.cmd && k[x.cmd] ? k[x.cmd].replace(/-(.)/g, '+$1') : null,
         enabled: !x.isEnabled || x.isEnabled(),
       };
@@ -57,7 +57,7 @@ D.installMenu = function Menu(mx) {
       };
       const r = x.cmd
         ? { CT: 'cut', CP: 'copy', PT: 'paste' }[x.cmd]
-        : x[''].replace(/[& ]/g, '').toLowerCase();
+        : !x.silex && x[''].replace(/[& ]/g, '').toLowerCase();
       if (r in roles) h.role = roles[r] || r;
       if (x.items) {
         h.submenu = new D.el.Menu();
