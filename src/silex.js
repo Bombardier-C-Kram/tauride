@@ -142,7 +142,17 @@
     return { run, filter, send, cancel, claims, busy: () => !!cur || queue.length > 0 };
   }
 
-  const api = { create, wrap, supports };
+  // A PF key definition: text to type, <CODE> commands and <SILEX(expr)>,
+  // whose expression runs to the first ")>" and may contain < and >.
+  const pfKeySteps = (def) => {
+    const steps = [];
+    def.replace(/<SILEX\((.*?)\)>|<(.+?)>|([^<>]+)/g, (_, x, cmd, text) => {
+      steps.push(x != null ? { silex: x } : cmd ? { cmd } : { text });
+    });
+    return steps;
+  };
+
+  const api = { create, wrap, supports, pfKeySteps };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.silexCore = api;

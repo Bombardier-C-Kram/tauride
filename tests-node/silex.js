@@ -191,3 +191,9 @@ test('an unsupported interpreter rejects without sending', async () => {
   await assert.rejects(s.run('1'), /18\.0 or later/);
   assert.equal(sent.length, 0);
 });
+
+test('PF key definitions split into text, commands and silent expressions', () => {
+  assert.deepEqual(silex.pfKeySteps("abc<ER><SILEX(⎕SE.UCMD'box on')>x<y"),
+    [{ text: 'abc' }, { cmd: 'ER' }, { silex: "⎕SE.UCMD'box on'" }, { text: 'x' }, { text: 'y' }]);
+  assert.deepEqual(silex.pfKeySteps('<SILEX(1<2)><TC>'), [{ silex: '1<2' }, { cmd: 'TC' }]);
+});

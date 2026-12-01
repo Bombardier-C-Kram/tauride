@@ -215,9 +215,10 @@ D.IDE = function IDE(opts = {}) {
   // pfkeys
   function pfKeyRun() {
     if (pfq.length && ide.wins[0].promptType && !blk) {
-      const { text, cmd } = pfq.shift();
+      const { text, cmd, silex: expr } = pfq.shift();
       const w = D.ide.focusedWin;
-      if (text) w.insert(text);
+      if (expr != null) D.runSilex(expr);
+      else if (text) w.insert(text);
       else w.execCommand(cmd);
     }
     if (pfq.length) pfqtid = setTimeout(pfKeyRun, D.prf.floating() ? 100 : 20);
@@ -226,9 +227,7 @@ D.IDE = function IDE(opts = {}) {
   ide.pfKey = (x) => {
     if (ide.floating) ide.ipc.emit('pfKey', x);
     else {
-      D.prf.pfkeys()[x].replace(/<(.+?)>|([^<>]+)/g, (_, cmd, text) => {
-        pfq.push({ cmd, text });
-      });
+      pfq.push(...D.silexCore.pfKeySteps(D.prf.pfkeys()[x]));
       pfqtid = pfqtid || setTimeout(pfKeyRun, 1);
     }
   };
