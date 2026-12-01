@@ -307,3 +307,15 @@ test('native roles follow clipboard command codes even after custom relabeling',
     assert.equal(items.find(item => item.label === label && !item.rideCommand).role, role);
   }
 });
+
+test('native =SILEX items carry the SILEX command for greying and follow readiness', () => {
+  const { D, Menu } = load({ native: true, savedMenu: "&Custom\n  Box =SILEX(⎕SE.UCMD'box on')\n  Preferences =PRF" });
+  D.ide.enabled = false;
+  D.installMenu(D.parseMenuDSL(D.prf.menu()));
+  const item = leaf(Menu.current.items, 'SILEX');
+  assert.ok(item, 'the item is marked SILEX');
+  assert.equal(item.enabled, false);
+  D.ide.enabled = true;
+  D.refreshOutputCommandMenu();
+  assert.equal(item.enabled, true);
+});

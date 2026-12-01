@@ -179,6 +179,8 @@ fn focused_edit_command(id: &str) -> Option<&str> {
 
 const INLINE_INSPECTIONS: &[&str] = &["ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA"];
 const OUTPUT_COMMANDS: &[&str] = &["BXQ", "BXH", "RWQ", "RWH"];
+/// What greys with the output commands: those and the =SILEX items.
+const OUTPUT_GREYED: &[&str] = &["BXQ", "BXH", "RWQ", "RWH", "SILEX"];
 
 fn session_menu_command(id: &str) -> Option<&str> {
     if !id.starts_with("app:") { return None; }
@@ -187,9 +189,16 @@ fn session_menu_command(id: &str) -> Option<&str> {
         || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)).then_some(command)
 }
 
+/// A =SILEX menu item greys with the output commands, but its click stays
+/// with the window that installed the menu: only that window holds its
+/// expression, so it is not a session command.
+fn greyed_command(id: &str) -> Option<&str> {
+    session_menu_command(id).or_else(|| (id.starts_with("app:") && id.ends_with(":SILEX")).then_some("SILEX"))
+}
+
 fn set_commands_enabled<R: Runtime>(items: Vec<MenuItemKind<R>>, enabled: bool, commands: &[&str]) -> tauri::Result<()> {
     for item in items {
-        let matching = session_menu_command(item.id().as_ref()).is_some_and(|command| commands.contains(&command));
+        let matching = greyed_command(item.id().as_ref()).is_some_and(|command| commands.contains(&command));
         if matching {
             if let Some(normal) = item.as_menuitem() { normal.set_enabled(enabled)?; }
         }
@@ -214,7 +223,7 @@ pub fn update_inline_tracing_menu<R: Runtime>(window: WebviewWindow<R>, enabled:
 
 #[tauri::command]
 pub fn update_output_command_menu<R: Runtime>(window: WebviewWindow<R>, enabled: bool) -> Result<(), String> {
-    update_commands_menu(window, enabled, OUTPUT_COMMANDS)
+    update_commands_menu(window, enabled, OUTPUT_GREYED)
 }
 
 /// App-wide menu event handler: forwards popup-menu clicks to the webviews.
@@ -379,6 +388,17 @@ mod tests {
         }
         assert_eq!(session_menu_command("app:main:1:0:BXMIN"), None);
         assert_eq!(session_menu_command("ctx:2:0:BXQ"), None);
+    }
+
+    #[test]
+    fn silex_items_grey_with_output_commands_but_click_in_their_own_window() {
+        for owner in ["main", "w1000001"] {
+            let id = format!("app:{owner}:42:3:1:SILEX");
+            assert_eq!(session_menu_command(&id), None);
+            assert_eq!(greyed_command(&id), Some("SILEX"));
+        }
+        assert_eq!(greyed_command("ctx:2:0:SILEX"), None);
+        assert_eq!(greyed_command("app:main:1:0:BXQ"), Some("BXQ"));
     }
 
     #[test]

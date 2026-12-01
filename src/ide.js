@@ -186,7 +186,7 @@ D.IDE = function IDE(opts = {}) {
   const ideSend = D.send;
   const silex = D.silexCore ? D.silexCore.create({
     send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
-    changed: () => ide.updateInputState(),
+    changed: () => { ide.updateInputState(); ide.refreshOutputCommandState(); },
     supported: () => D.silexCore.supports(D.remoteIdentification),
   }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
   ide.silex = silex;
@@ -1146,7 +1146,8 @@ D.IDE.prototype = {
   canRunOutputCommand() {
     if (this.floating) return !!(this.connected && !this.dead && this.outputCommandAvailable);
     return !!(this.connected && !this.dead && this.promptReceived && this.promptType === 1
-      && !this.inputOperation && !this.inlineInspection && !this.pending.length && this.quiescent());
+      && !this.inputOperation && !this.inlineInspection && !this.pending.length && this.quiescent()
+      && !(this.silex && this.silex.busy()));
   },
   runOutputCommand(code, me) {
     if (!Object.prototype.hasOwnProperty.call(D.outputCommands, code)) return;

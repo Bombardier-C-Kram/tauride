@@ -31,11 +31,9 @@ D.installMenu = function Menu(mx) {
         label: x[''],
         click: D.mac && D.focusedShortcutCommands.includes(x.cmd)
           ? () => D.runFocusedCommand(x.cmd) : x.action,
-        rideCommand: x.cmd,
+        rideCommand: x.silex ? 'SILEX' : x.cmd,
         accelerator: x.cmd && k[x.cmd] ? k[x.cmd].replace(/-(.)/g, '+$1') : null,
-        // A =SILEX item checks readiness when clicked: the native menu only
-        // refreshes the enabled state of items it knows by command code.
-        enabled: !!x.silex || !x.isEnabled || x.isEnabled(),
+        enabled: !x.isEnabled || x.isEnabled(),
       };
       if (x.group) {
         h.type = 'radio';
@@ -66,7 +64,7 @@ D.installMenu = function Menu(mx) {
         x.items.forEach((y) => { h.submenu.append(render(y)); });
       }
       mi = new D.el.MenuItem(h);
-      if (x.isEnabled && !x.silex) updates.push(() => { mi.enabled = !!x.isEnabled(); });
+      if (x.isEnabled) updates.push(() => { mi.enabled = !!x.isEnabled(); });
       return mi;
     };
     const m = new D.el.Menu();
