@@ -146,3 +146,14 @@ test('a query interrupted before it answers rejects as interrupted', async () =>
   s.filter('SetPromptType', { type: 1 });
   await assert.rejects(p, /interrupted/);
 });
+
+test('a query that asks for input is interrupted and rejects', async () => {
+  const { s, sent } = fake();
+  const p = s.run('⍞');
+  assert.ok(s.filter('SetPromptType', { type: 0 }));
+  assert.ok(s.filter('SetPromptType', { type: 4 })); // the user never sees it
+  assert.deepEqual(sent.at(-1), ['StrongInterrupt', {}]);
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[1,"INTERRUPT",""]\n' });
+  assert.ok(s.filter('SetPromptType', { type: 1 }));
+  await assert.rejects(p, /asked for input/);
+});

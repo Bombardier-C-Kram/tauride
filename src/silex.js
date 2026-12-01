@@ -49,7 +49,12 @@
         try { c.result = JSON.parse(c.text.replace(/\n/g, '')); } catch (e) { c.result = [1, 'silex', e.message]; }
       }
       report();
-      if (!c.result) { c.reject(new Error(c.interrupted ? 'silex: interrupted' : 'silex: no result')); return; }
+      if (c.askedInput) { c.reject(new Error('silex: the expression asked for input')); return; }
+      if (!c.result) {
+        const why = (c.interrupted && 'interrupted') || 'no result';
+        c.reject(new Error(`silex: ${why}`));
+        return;
+      }
       const [kind, a, b] = c.result;
       if (kind === 1) {
         const e = new Error(b ? `${a}: ${b}` : a);
@@ -66,9 +71,12 @@
         prompt = t;
         if (!cur) { pump(); return false; }
         if (t === 0) return true;
+        if (t !== 1) { // ⍞ or ⎕ input: a silent query cannot have any
+          cur.askedInput = true;
+          io.send('StrongInterrupt', {}); // a weak one does not end ⍞ input
+          return true;
+        }
         finish();
-        // ⍞/⎕ input asked for by the expression: let the user see the prompt.
-        if (t !== 1) return false;
         pump();
         return true;
       }
