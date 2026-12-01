@@ -196,6 +196,12 @@ fn greyed_command(id: &str) -> Option<&str> {
     session_menu_command(id).or_else(|| (id.starts_with("app:") && id.ends_with(":SILEX")).then_some("SILEX"))
 }
 
+/// A =SILEX click acts on the session that installed the menu, so it runs only
+/// while a session page has focus, as the session commands do.
+fn silex_click_allowed(focused: Option<&tauri::Url>) -> bool {
+    focused.is_some_and(is_session_page)
+}
+
 fn set_commands_enabled<R: Runtime>(items: Vec<MenuItemKind<R>>, enabled: bool, commands: &[&str]) -> tauri::Result<()> {
     for item in items {
         let matching = greyed_command(item.id().as_ref()).is_some_and(|command| commands.contains(&command));
@@ -285,6 +291,12 @@ pub fn on_event<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
             }
         }
         return;
+    }
+    if greyed_command(id) == Some("SILEX") {
+        let focused = app.webview_windows().into_values()
+            .find(|window| window.is_focused().unwrap_or(false))
+            .and_then(|window| window.url().ok());
+        if !silex_click_allowed(focused.as_ref()) { return; }
     }
     if id.starts_with("ctx:") || id.starts_with("app:") {
         let _ = app.emit("ride-menu", id);
@@ -399,6 +411,16 @@ mod tests {
         }
         assert_eq!(greyed_command("ctx:2:0:SILEX"), None);
         assert_eq!(greyed_command("app:main:1:0:BXQ"), Some("BXQ"));
+    }
+
+    #[test]
+    fn silex_clicks_run_only_from_a_focused_session_page() {
+        let url = |u: &str| tauri::Url::parse(u).unwrap();
+        assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html"))));
+        assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=editor&id=12"))));
+        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/about.html"))));
+        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=prf"))));
+        assert!(!silex_click_allowed(None));
     }
 
     #[test]
