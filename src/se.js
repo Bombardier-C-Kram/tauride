@@ -37,6 +37,7 @@ D.Se = function Se(ide) { // constructor
     cursorBlinking: D.prf.cursorBlinking(),
     emptySelectionClipboard: false,
     folding: false,
+    stickyScroll: { enabled: false }, // the session has no scopes to pin
     fontFamily: 'apl',
     fontSize: fs,
     fixedOverflowWidgets: true,
