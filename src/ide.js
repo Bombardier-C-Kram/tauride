@@ -187,6 +187,7 @@ D.IDE = function IDE(opts = {}) {
   const silex = D.silexCore ? D.silexCore.create({
     send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
     changed: () => ide.updateInputState(),
+    supported: () => D.silexCore.supports(D.remoteIdentification),
   }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
   ide.silex = silex;
   if (!ide.floating && silex.run) D.silexClaims = silex.claims;
@@ -202,6 +203,8 @@ D.IDE = function IDE(opts = {}) {
   D.runSilex = (expr) => {
     if (ide.floating) { D.ipc.of.ride_master.emit('runSilex', expr); return; }
     if (!silex.run) return;
+    // Older or Classic interpreters run a menu's expression visibly.
+    if (!D.silexCore.supports(D.remoteIdentification)) { ide.exec([`      ${expr}\n`], 0); return; }
     silex.run(expr).catch((e) => toastr.error(e.message, expr));
   };
   let blk = 0; // blk:blocked?

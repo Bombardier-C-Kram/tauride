@@ -13,6 +13,12 @@
   // Messages that make the interpreter run code and so end in a new prompt.
   const RESUME = new Set(['Execute', 'RunCurrentLine', 'StepInto', 'TracePrimitive', 'TraceBackward', 'TraceForward', 'Continue', 'ContinueTrace', 'RestartThreads', 'Cutback', 'SetThread', 'SetSIStack']);
 
+  // The wrapper needs ⎕JSON's HighRank option (18.0) and Unicode glyphs.
+  const supports = (id) => {
+    const major = parseInt(((id && id.version) || '').split('.')[0], 10);
+    return major >= 18 && /^U/.test((id && id.arch) || '');
+  };
+
   const randomTag = () => `${Math.random().toString(36).slice(2, 10)}-RIDE:`;
 
   // io: { send(name, args) for our Execute, forward(name, args) for the IDE's
@@ -105,6 +111,9 @@
     }
 
     function run(expr) {
+      if (io.supported && !io.supported()) {
+        return Promise.reject(new Error('silex: needs a Dyalog 18.0 or later Unicode interpreter'));
+      }
       if (/[\r\n]/.test(expr)) return Promise.reject(new Error('silex: expression must be one line'));
       return new Promise((resolve, reject) => {
         queue.push({ tag: (io.tag || randomTag)(), expr, resolve, reject });
@@ -133,7 +142,7 @@
     return { run, filter, send, cancel, claims, busy: () => !!cur || queue.length > 0 };
   }
 
-  const api = { create, wrap };
+  const api = { create, wrap, supports };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.silexCore = api;

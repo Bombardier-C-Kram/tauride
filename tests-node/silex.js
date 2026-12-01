@@ -176,3 +176,18 @@ test('claims its own traffic for other observers without changing state', async 
   assert.equal(await p, 1);
   assert.equal(s.claims('recv', 'SetPromptType', { type: 1 }), false);
 });
+
+test('supported interpreters: 18.0 or later, Unicode edition', () => {
+  assert.equal(silex.supports({ version: '21.0.54424', arch: 'Unicode/64' }), true);
+  assert.equal(silex.supports({ version: '18.0.40684', arch: 'Unicode/64' }), true);
+  assert.equal(silex.supports({ version: '17.1.36845', arch: 'Unicode/64' }), false);
+  assert.equal(silex.supports({ version: '19.0.1', arch: 'Classic/64' }), false);
+  assert.equal(silex.supports({}), false);
+});
+
+test('an unsupported interpreter rejects without sending', async () => {
+  const sent = [];
+  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => 1, supported: () => false });
+  await assert.rejects(s.run('1'), /18\.0 or later/);
+  assert.equal(sent.length, 0);
+});
