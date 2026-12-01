@@ -45,19 +45,9 @@ The command code is `CVH`, with no default keyboard shortcut. If you have custom
 
 `View > Rows` controls wide output. **Extend** keeps rows on one line, **Cut** truncates them at the Session width, and **Wrap** wraps each row. **Off** restores Dyalog's normal print-width block wrapping. `Rows > Folding` can shorten tall output, retaining zero through nine trailing rows; **Off** shows every row. Selecting a style or folding option enables Rows. Wrap ignores folding, so choose Extend or Cut to see its effect. Function-output and fold-marker settings are retained.
 
-These actions run Dyalog's `]box` and `]rows` user commands in the active session, including when a floating editor has focus. They require a connected interpreter at its normal prompt and preserve unfinished Session input and selections. Both submenus offer **Current Settings**, which queries the interpreter, and **Help**. The choices have no checkmarks. Settings changed directly with user commands take effect immediately; Tauride does not store a separate copy or save the Dyalog session file. Advanced options such as train display, function output and fold markers remain available through the user commands.
+The style and folding choices run Dyalog's `]box` and `]rows` user commands silently: nothing appears in the Session, and the status bar shows **Busy** until the setting has been applied. They act on the active session, including when a floating editor has focus, and need a connected interpreter at its normal prompt; they are greyed out otherwise. Both submenus also offer **Current Settings**, which prints the interpreter's settings in the Session, and **Help**. The choices have no checkmarks. Settings changed directly with user commands take effect immediately; Tauride does not store a separate copy or save the Dyalog session file. Advanced options such as train display, function output and fold markers remain available through the user commands.
 
-There are no default shortcuts. Assign one in Preferences > Shortcuts, or use the following command codes in a custom menu. Saved custom menus remain unchanged; for example, add `Minimal Boxing =BXMIN` and `Wrap Rows =RWW` under View in Preferences > Menu.
-
-| Menu choice | Command code |
-| --- | --- |
-| Boxing: Off / No Borders | `BXO` / `BXN` |
-| Boxing: Minimal / Medium / Maximum | `BXMIN` / `BXMID` / `BXMAX` |
-| Boxing: Current Settings / Help | `BXQ` / `BXH` |
-| Rows: Off / Extend / Cut / Wrap | `RWO` / `RWL` / `RWC` / `RWW` |
-| Rows > Folding: Off | `RWFO` |
-| Rows > Folding: 0–9 trailing rows | `RWF0`–`RWF9` |
-| Rows: Current Settings / Help | `RWQ` / `RWH` |
+Each choice is an ordinary menu entry that runs an APL expression silently, for example `Minimal =SILEX(⎕SE.UCMD'box on -style=min')` (see [Running APL silently](customising_your_session.md#running-apl-silently)). Copy these lines into a custom menu, or into a PF key as `<SILEX(...)>`, to give a choice a different place or a shortcut. Current Settings and Help keep the command codes `BXQ`, `BXH`, `RWQ` and `RWH`, which have no default shortcuts and can be assigned one in Preferences > Shortcuts.
 
 ## Threads
 
