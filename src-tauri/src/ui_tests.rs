@@ -57,8 +57,7 @@ fn menu_item_labels<R: Runtime>(items: Vec<MenuItemKind<R>>) -> Result<Vec<Strin
 fn installed_menu_command_item<R: Runtime>(app: &AppHandle<R>, command: &str) -> Result<MenuItemKind<R>, String> {
     if !["SC", "SA", "LBR", "SBR", "WRP", "PRF", "CVH", "TTB", "AGO", "AGC", "AGE", "FX", "SI", "RP", "QCP", "TGC", "RD",
         "IT", "ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA",
-        "BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH", "RWO", "RWL", "RWC", "RWW", "RWFO",
-        "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5", "RWF6", "RWF7", "RWF8", "RWF9", "RWQ", "RWH"].contains(&command) { return Err("Unsupported test menu command".into()); }
+        "BXQ", "BXH", "RWQ", "RWH"].contains(&command) { return Err("Unsupported test menu command".into()); }
     let menu = app.menu().ok_or("No application menu")?;
     let items = menu.items().map_err(|e| e.to_string())?;
     if let Some(item) = menu_command_item(items.clone(), command)? { return Ok(item); }

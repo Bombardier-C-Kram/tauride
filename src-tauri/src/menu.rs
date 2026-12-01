@@ -178,9 +178,7 @@ fn focused_edit_command(id: &str) -> Option<&str> {
 }
 
 const INLINE_INSPECTIONS: &[&str] = &["ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA"];
-const OUTPUT_COMMANDS: &[&str] = &["BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH",
-    "RWO", "RWL", "RWC", "RWW", "RWFO", "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5",
-    "RWF6", "RWF7", "RWF8", "RWF9", "RWQ", "RWH"];
+const OUTPUT_COMMANDS: &[&str] = &["BXQ", "BXH", "RWQ", "RWH"];
 
 fn session_menu_command(id: &str) -> Option<&str> {
     if !id.starts_with("app:") { return None; }
@@ -374,15 +372,13 @@ mod tests {
 
     #[test]
     fn output_commands_route_semantically_regardless_of_installing_session() {
-        for command in ["BXO", "BXN", "BXMIN", "BXMID", "BXMAX", "BXQ", "BXH", "RWO", "RWL",
-            "RWC", "RWW", "RWFO", "RWF0", "RWF1", "RWF2", "RWF3", "RWF4", "RWF5", "RWF6",
-            "RWF7", "RWF8", "RWF9", "RWQ", "RWH"] {
+        for command in ["BXQ", "BXH", "RWQ", "RWH"] {
             for owner in ["main", "w1000001", "w1000012"] {
                 assert_eq!(session_menu_command(&format!("app:{owner}:42:3:1:{command}")), Some(command));
             }
         }
-        assert_eq!(session_menu_command("app:main:1:0:RWF10"), None);
-        assert_eq!(session_menu_command("ctx:2:0:BXN"), None);
+        assert_eq!(session_menu_command("app:main:1:0:BXMIN"), None);
+        assert_eq!(session_menu_command("ctx:2:0:BXQ"), None);
     }
 
     #[test]

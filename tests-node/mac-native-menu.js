@@ -71,13 +71,13 @@ test('native focused session listener uses actual editor focus guards rather tha
   const calls = [];
   const D = { ide: { focusedWin: { me: { id: 'stale-editor' } } },
     commands: { ...Object.fromEntries(commands.map(code => [code, () => calls.push(`unguarded:${code}`)])),
-      ITL: me => calls.push(['ITL', me]), BXMAX: me => calls.push(['BXMAX', me]) },
+      ITL: me => calls.push(['ITL', me]), BXQ: me => calls.push(['BXQ', me]) },
     focusedShortcutCommands: commands, runFocusedCommand: code => calls.push(code) };
   vm.runInNewContext(text.slice(begin, end), { window: { D }, D,
     sessionWindow: { listen(name, callback) { listeners[name] = callback; } } });
   for (const code of commands) listeners['ride-session-menu']({ payload: code });
-  for (const code of ['ITL', 'BXMAX']) listeners['ride-session-menu']({ payload: code });
-  assert.deepEqual(calls, [...commands, ['ITL', D.ide.focusedWin.me], ['BXMAX', D.ide.focusedWin.me]]);
+  for (const code of ['ITL', 'BXQ']) listeners['ride-session-menu']({ payload: code });
+  assert.deepEqual(calls, [...commands, ['ITL', D.ide.focusedWin.me], ['BXQ', D.ide.focusedWin.me]]);
 });
 
 test('native focus requests the owning main menu for session, floating, and helper pages', () => {
