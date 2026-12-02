@@ -17,6 +17,8 @@ function parse(text) {
     if (key === 'SF') {
       cur = { file: val, lf: 0, lh: 0, fnf: 0, fnh: 0 };
       files.push(cur);
+    } else if (key === 'end_of_record') {
+      cur = null;
     } else if (cur && ['LF', 'LH', 'FNF', 'FNH'].includes(key)) {
       cur[key.toLowerCase()] = Number(val);
     }

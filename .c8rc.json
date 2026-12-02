@@ -3,6 +3,6 @@
   "src": ["."],
   "include": ["src/**/*.js", "tauri/**/*.js"],
   "exclude": ["**/node_modules/**", "tests-node/**", "tauri/stage.js"],
-  "reporter": ["lcov", "text-summary", "text"],
+  "reporter": ["lcov", "text-summary"],
   "reports-dir": "_/coverage/unit"
 }
