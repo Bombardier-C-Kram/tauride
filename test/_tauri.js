@@ -5,6 +5,7 @@ const net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { StringDecoder } = require('node:string_decoder');
+const processes = require('./_processes');
 
 const root = path.resolve(__dirname, '..');
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -169,6 +170,8 @@ class TauriApplication {
     this.output = '';
     this.client = null;
     this.child = null;
+    this.owned = [];
+    this.exitTimeout = 10000;
     this.startupStartedAt = Date.now();
     this.startupStderr = '';
     this.startupStderrDecoder = new StringDecoder('utf8');
@@ -309,6 +312,7 @@ class TauriApplication {
         await this.waitForFrontend(state => !!state.session && state.session.promptType === 1 && state.session.model,
           'Dyalog session did not become ready for input');
       }
+      await this.refreshOwned();
       this.markStartupPhase('ready');
       return this;
     } catch (cause) {
@@ -328,6 +332,31 @@ class TauriApplication {
     }
   }
 
+  /// Records the interpreters the app has spawned, so teardown checks exactly
+  /// those. Already-tracked processes stay tracked after they exit; one that
+  /// has exited before it can be recorded is skipped.
+  async refreshOwned() {
+    if (!this.client || !this.isRunning()) return;
+    const pids = await this.client.execute(async () =>
+      window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'));
+    for (const pid of pids) {
+      if (this.owned.some(owned => owned.pid === pid)) continue;
+      try { this.owned.push(await processes.track(pid)); } catch (error) {
+        if (!/exited before it could be tracked/.test(error.message)) throw error;
+      }
+    }
+  }
+
+  async verifyOwnedExited() {
+    for (const owned of this.owned) {
+      try { await processes.waitForExit(owned, this.exitTimeout); } catch (_) {
+        let killed = '';
+        try { await processes.cleanup(owned); } catch (failure) { killed = `; ${failure.message}`; }
+        throw new Error(`Interpreter ${owned.pid} outlived the app${killed}`);
+      }
+    }
+  }
+
   async getWindowState() {
     return this.client.execute(async () => {
       const windows = await window.__TAURI__.webviewWindow.getAllWebviewWindows();
@@ -343,6 +372,11 @@ class TauriApplication {
   }
 
   async cleanup() {
+    if (this.isRunning() && this.client && !this.nativeDialog) {
+      try {
+        await Promise.race([this.refreshOwned(), delay(3000)]);
+      } catch (_) { /* Teardown still checks what was recorded earlier. */ }
+    }
     if (this.isRunning() && this.nativeDialog && this.child.stdin) this.child.stdin.end();
     if (this.isRunning() && this.client && !this.nativeDialog) {
       try { await this.client.execute(() => window.__TAURI_INTERNALS__.invoke('quit_all')); } catch (_) { /* Closing the webview can end the command. */ }
@@ -369,6 +403,7 @@ class TauriApplication {
     }
     if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true });
     active.delete(this);
+    await this.verifyOwnedExited();
   }
 }
 

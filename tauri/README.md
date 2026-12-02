@@ -62,7 +62,10 @@ native input commands, and disables single-instance redirection. Ordinary builds
 exclude the automation code. Each test gets a fresh preference directory and an
 app process; normal teardown quits that process and removes its profile. AVA uses
 child processes with a 60-second inactivity timeout. A test-only stdin pipe also
-quits the app and its owned interpreters if a worker terminates abruptly. Inherited
+quits the app and its owned interpreters if a worker terminates abruptly. The
+harness records the interpreters the app spawned (`ui_test_spawned_pids`, with
+descendants) and teardown fails if any of them outlives the app; interpreters it
+did not record are never inspected or killed. Inherited
 `RIDE_*` startup settings are cleared. Existing Ride preferences and sessions are
 not used.
 

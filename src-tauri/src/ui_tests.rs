@@ -363,3 +363,9 @@ mod tests {
         assert_eq!(character_key(','), Key::Unicode(','));
     }
 }
+
+/// PIDs of the processes the app spawned and still runs, with their descendants.
+#[tauri::command]
+pub fn ui_test_spawned_pids<R: Runtime>(app: AppHandle<R>) -> Vec<u32> {
+    app.state::<crate::proc::Procs>().spawned_pids()
+}

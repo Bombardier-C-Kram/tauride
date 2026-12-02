@@ -268,6 +268,8 @@ pub fn run() {
             ui_tests::ui_test_move_to,
             #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_menu_command,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_spawned_pids,
             log,
             native_services::native_open,
             native_services::native_message,
