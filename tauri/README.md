@@ -126,6 +126,33 @@ produces, so the walk still fails on anything else. Every entry has a matching
 known failure. When a bug is fixed, AVA fails its reproducer because it now
 passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.
 
+### Coverage
+
+CI reports coverage and does not gate on it. Both commands print a per-file table
+and write `summary.txt` beside the lcov file.
+
+    npm run coverage:rust
+    npm run coverage:unit
+
+`coverage:rust` runs the Rust unit tests (`--features ui-tests --lib`) once under
+`cargo llvm-cov` and writes `src-tauri/target/lcov.info`. It needs the
+`llvm-tools-preview` rustup component and `cargo install cargo-llvm-cov --version 0.9.2
+--locked`; CI uses the same version. Earlier versions cannot find the test binary
+under current Cargo's build layout. The instrumented build goes to
+`src-tauri/target/llvm-cov-target`, separate from `target/ui-tests`. `ui_tests.rs`
+is not listed because cargo-llvm-cov excludes files named `tests`.
+
+`coverage:unit` runs `test:unit` under c8 (configuration in `.c8rc.json`) and
+writes `_/coverage/unit/lcov.info` and an HTML report. c8 attributes coverage by
+script URL, so it measures only the frontend modules that the tests load with
+`require`: `src/agent_core.js`, `error_context.js`, `error_help.js`,
+`help_local.js`, `prf_code.js`, `silex.js` and `tauri/sourcemap.js`. Most of `src/`
+and `tauri/shim.js` is loaded into `vm` contexts from source text; those files
+appear at 0% even where the tests exercise them, so the overall percentage
+understates real coverage. Read the per-file rows for the `require`d modules.
+CI uploads both results as the `coverage-rust-<platform>` and `coverage-unit`
+artifacts.
+
 ## Zero-footprint Ride
 
 `npm run build:zf` compiles styles and runs `node mk zf`, which writes `_/zf`: the frontend laid out as Dyalog's `RIDEapp`
