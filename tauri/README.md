@@ -73,7 +73,10 @@ Native pointer commands (`ui_test_click`, `ui_test_drag`, `ui_test_frame`; helpe
 `click`, `drag`, `frame` in `test/_utils.js`) take logical coordinates measured from
 the webview or, with `frame: 'outer'`, from the window's outer frame. A drag posts
 one move per 16 ms from a worker thread, never the main thread, and releases the
-left button on every exit path.
+left button on every exit path. The pointer rests 100 ms at the start before the
+press and at the end before the release. The start and the end of a drag must lie
+inside the frame, except that in the outer frame the end may lie beyond it, so
+that a drag on a window edge can enlarge the window.
 
 Keyboard, clipboard and hover cases use native input because the embedded
 WebDriver's synthetic events do not implement those interactions faithfully.

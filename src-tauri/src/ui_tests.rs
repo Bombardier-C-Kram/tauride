@@ -367,21 +367,24 @@ async fn geometry(window: &WebviewWindow) -> Result<Geometry, String> {
 }
 
 /// Maps a point in logical units, measured from the webview's or the outer frame's
-/// top-left corner, to a screen position. A point outside that frame is an error.
-async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>) -> Result<(i32, i32), String> {
+/// top-left corner, to a screen position. A point outside that frame is an error, except
+/// for the end of a drag in the outer frame (`leaving`): dragging a window edge outwards
+/// ends beyond the frame.
+async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, leaving: bool) -> Result<(i32, i32), String> {
     if !x.is_finite() || !y.is_finite() { return Err("Pointer coordinates must be finite".into()); }
     let name = frame.unwrap_or("webview");
     if name != "webview" && name != "outer" { return Err(format!("Unknown pointer frame {name:?}")); }
     let geometry = geometry(window).await?;
     let rect = if name == "outer" { geometry.outer } else { geometry.webview };
     let (dx, dy) = (x * geometry.unit, y * geometry.unit);
-    if x < 0.0 || y < 0.0 || dx >= rect.width || dy >= rect.height {
+    if !(leaving && name == "outer") && (x < 0.0 || y < 0.0 || dx >= rect.width || dy >= rect.height) {
         return Err(format!("Pointer target is outside the {}", if name == "outer" { "window frame" } else { "webview" }));
     }
     Ok(((rect.x + dx).round() as i32, (rect.y + dy).round() as i32))
 }
 
 const STEP: Duration = Duration::from_millis(16);
+const SETTLE: Duration = Duration::from_millis(100);
 
 /// Native pointer that releases the left button when dropped, whichever way a gesture ends.
 struct Pointer { input: Enigo, down: bool }
@@ -424,7 +427,7 @@ async fn gesture(lock: tokio::sync::MutexGuard<'static, ()>, action: impl FnOnce
 pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<(), String> {
     let lock = INPUT.lock().await;
     focus(&window).await?;
-    let target = to_screen(&window, x, y, None).await?;
+    let target = to_screen(&window, x, y, None, false).await?;
     gesture(lock, move |mut pointer| pointer.move_to(target)).await
 }
 
@@ -432,7 +435,7 @@ pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<()
 pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<String>) -> Result<(), String> {
     let lock = INPUT.lock().await;
     focus(&window).await?;
-    let target = to_screen(&window, x, y, frame.as_deref()).await?;
+    let target = to_screen(&window, x, y, frame.as_deref(), false).await?;
     gesture(lock, move |mut pointer| {
         pointer.move_to(target)?;
         std::thread::sleep(STEP);
@@ -449,11 +452,12 @@ pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], s
     focus(&window).await?;
     // Both ends are resolved before the press, in screen space, so a drag that moves
     // the window still follows the pointer.
-    let start = to_screen(&window, from[0], from[1], frame.as_deref()).await?;
-    let end = to_screen(&window, to[0], to[1], frame.as_deref()).await?;
+    let start = to_screen(&window, from[0], from[1], frame.as_deref(), false).await?;
+    let end = to_screen(&window, to[0], to[1], frame.as_deref(), true).await?;
     gesture(lock, move |mut pointer| {
         pointer.move_to(start)?;
-        std::thread::sleep(STEP);
+        // A window edge is a narrow target: the pointer rests on it before the press.
+        std::thread::sleep(SETTLE);
         pointer.press()?;
         std::thread::sleep(STEP);
         // Lets a test prove the guard releases the button when a gesture fails mid-drag.
@@ -464,6 +468,8 @@ pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], s
             pointer.move_to((at(start.0, end.0), at(start.1, end.1)))?;
             std::thread::sleep(STEP);
         }
+        // The page handles the last move before the button goes up.
+        std::thread::sleep(SETTLE);
         pointer.release()
     }).await
 }

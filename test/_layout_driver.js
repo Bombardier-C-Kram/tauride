@@ -448,4 +448,4 @@ const sessionCheck = async (app, model) => {
   return out;
 };
 
-module.exports = { collect, perform, assertNoModal, settle, sessionCheck };
+module.exports = { collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck };
