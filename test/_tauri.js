@@ -332,9 +332,9 @@ class TauriApplication {
     }
   }
 
-  /// Records the interpreters the app has spawned, so teardown checks exactly
-  /// those. Already-tracked processes stay tracked after they exit; one that
-  /// has exited before it can be recorded is skipped.
+  // Records the interpreters the app has spawned, so teardown checks exactly
+  // those. Already-tracked processes stay tracked after they exit; one that
+  // has exited before it can be recorded is skipped.
   async refreshOwned() {
     if (!this.client || !this.isRunning()) return;
     const pids = await this.client.execute(async () =>
@@ -373,9 +373,11 @@ class TauriApplication {
 
   async cleanup() {
     if (this.isRunning() && this.client && !this.nativeDialog) {
+      let timer;
       try {
-        await Promise.race([this.refreshOwned(), delay(3000)]);
+        await Promise.race([this.refreshOwned(), new Promise(resolve => { timer = setTimeout(resolve, 3000); })]);
       } catch (_) { /* Teardown still checks what was recorded earlier. */ }
+      clearTimeout(timer);
     }
     if (this.isRunning() && this.nativeDialog && this.child.stdin) this.child.stdin.end();
     if (this.isRunning() && this.client && !this.nativeDialog) {

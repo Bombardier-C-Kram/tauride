@@ -91,3 +91,54 @@ test('teardown with nothing owned does nothing', async () => {
   app.owned = [];
   await app.verifyOwnedExited();
 });
+
+function stubApp(pidLists) {
+  const app = Object.create(TauriApplication.prototype);
+  const calls = [];
+  app.owned = [];
+  app.child = { pid: 1, exitCode: null, signalCode: null };
+  app.client = {
+    execute: async fn => {
+      const text = String(fn);
+      calls.push(text.includes('quit_all') ? 'quit_all' : 'pids');
+      if (text.includes('quit_all')) { app.child.exitCode = 0; return null; }
+      return pidLists.shift();
+    },
+    deleteSession: async () => {},
+  };
+  return { app, calls };
+}
+
+test('refreshOwned skips a listed PID that already exited', async t => {
+  t.after(() => processes.deps.reset());
+  processes.deps.run = async (command, args) => {
+    if (args.includes('4001')) throw Object.assign(new Error('gone'), { code: 1, stdout: '' });
+    return { stdout: 'started\n' };
+  };
+  const { app } = stubApp([[4001, 4002]]);
+  await app.refreshOwned();
+  assert.deepEqual(app.owned.map(o => o.pid), [4002]);
+});
+
+test('refreshOwned keeps tracked PIDs and adds new ones', async t => {
+  t.after(() => processes.deps.reset());
+  processes.deps.run = async (command, args) => ({ stdout: `start ${args.join(' ')}\n` });
+  const { app } = stubApp([[4001], [4002]]);
+  await app.refreshOwned();
+  const first = app.owned[0];
+  await app.refreshOwned();
+  assert.deepEqual(app.owned.map(o => o.pid), [4001, 4002]);
+  assert.equal(app.owned[0], first);
+});
+
+test('cleanup refreshes owned processes before quit_all', async t => {
+  t.after(() => processes.deps.reset());
+  processes.deps.run = async () => ({ stdout: 'started\n' });
+  const { app, calls } = stubApp([[4003]]);
+  app.exitTimeout = 20;
+  // The recorded process is reported exited once the app quit.
+  processes.deps.run = async () => { if (calls.includes('quit_all')) throw Object.assign(new Error('gone'), { code: 1, stdout: '' }); return { stdout: 'started\n' }; };
+  await app.cleanup();
+  assert.deepEqual(calls, ['pids', 'quit_all']);
+  assert.deepEqual(app.owned.map(o => o.pid), [4003]);
+});
