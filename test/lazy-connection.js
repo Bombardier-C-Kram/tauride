@@ -1,9 +1,7 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 
-const nativeTest = ['darwin', 'linux'].includes(process.platform) ? test : test.skip;
-
-nativeTest('connection screen opens Preferences on first use without startup helper webviews', async t => {
+test('connection screen opens Preferences on first use without startup helper webviews', async t => {
   const app = new TauriApplication({ src: 'cn' });
   t.teardown(() => app.stop());
   await app.start();

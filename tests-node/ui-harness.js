@@ -5,7 +5,22 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { TauriApplication, isolatedEnv, waitForStatus, binaryPath } = require('../test/_tauri');
+const { TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs } = require('../test/_tauri');
+
+// A fixture app is a Node script run by the current Node executable, so it needs no
+// shebang or execute bit and starts the same way on every platform.
+function fixtureEnv(script) {
+  return { RIDE_TEST_BINARY: process.execPath, RIDE_TEST_BINARY_ARGS: JSON.stringify([script]) };
+}
+
+function installFixtureApp(script) {
+  const keys = ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'];
+  const previous = keys.map(key => process.env[key]);
+  Object.assign(process.env, fixtureEnv(script));
+  return () => keys.forEach((key, i) => {
+    if (previous[i] === undefined) delete process.env[key]; else process.env[key] = previous[i];
+  });
+}
 
 test('test app environment isolates preferences and interpreter logs without changing HOME', () => {
   for (const inheritedLog of [undefined, '/home/user/.dyalog/default.dlf']) {
@@ -58,12 +73,11 @@ test('readiness timeout distinguishes an initializing webview from an unreachabl
   await assert.rejects(waitForStatus(port, child, 150), /last status:.*ECONNREFUSED/);
 });
 
-test('startup failure stops its child and removes its temporary profile', { skip: process.platform === 'win32' }, async () => {
+test('startup failure stops its child and removes its temporary profile', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-fixture-'));
   const binary = path.join(fixture, 'exit-app');
-  fs.writeFileSync(binary, `#!${process.execPath}\nprocess.stderr.write('fixture startup failure'); process.exit(7);\n`, { mode: 0o755 });
-  const previous = process.env.RIDE_TEST_BINARY;
-  process.env.RIDE_TEST_BINARY = binary;
+  fs.writeFileSync(binary, `process.stderr.write('fixture startup failure'); process.exit(7);\n`);
+  const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: 'cn', timeout: 2000 });
   try {
     await assert.rejects(app.start(), /fixture startup failure/);
@@ -72,10 +86,15 @@ test('startup failure stops its child and removes its temporary profile', { skip
     await app.stop();
   } finally {
     if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
-    if (previous === undefined) delete process.env.RIDE_TEST_BINARY;
-    else process.env.RIDE_TEST_BINARY = previous;
+    restore();
     fs.rmSync(fixture, { recursive: true, force: true });
   }
+});
+
+test('binary arguments come from a JSON array and default to none', () => {
+  assert.deepEqual(binaryArgs({}), []);
+  assert.deepEqual(binaryArgs({ RIDE_TEST_BINARY_ARGS: JSON.stringify(['a b', 'c']) }), ['a b', 'c']);
+  assert.throws(() => binaryArgs({ RIDE_TEST_BINARY_ARGS: '{}' }), /JSON array of strings/);
 });
 
 test('missing app binary also removes the profile', async () => {
@@ -93,12 +112,11 @@ test('missing app binary also removes the profile', async () => {
   }
 });
 
-test('readiness timeout terminates the owned startup process', { skip: process.platform === 'win32' }, async () => {
+test('readiness timeout terminates the owned startup process', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-fixture-'));
   const binary = path.join(fixture, 'waiting-app');
-  fs.writeFileSync(binary, `#!${process.execPath}\nsetInterval(() => {}, 1000);\n`, { mode: 0o755 });
-  const previous = process.env.RIDE_TEST_BINARY;
-  process.env.RIDE_TEST_BINARY = binary;
+  fs.writeFileSync(binary, `setInterval(() => {}, 1000);\n`);
+  const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: 'cn', timeout: 150 });
   const ordering = [];
   app.sampleNativeProcess = async () => {
@@ -118,19 +136,18 @@ test('readiness timeout terminates the owned startup process', { skip: process.p
     assert.equal(fs.existsSync(app.userData), false);
   } finally {
     if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
-    if (previous === undefined) delete process.env.RIDE_TEST_BINARY;
-    else process.env.RIDE_TEST_BINARY = previous;
+    restore();
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 });
 
 
-test('AVA timeout runs process cleanup before its test worker exits', { skip: process.platform === 'win32' }, () => {
+test('AVA timeout runs process cleanup before its test worker exits', () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-ava-fixture-'));
   const binary = path.join(fixture, 'waiting-app');
   const marker = path.join(fixture, 'owned-pid');
   const profile = path.join(fixture, 'profile');
-  fs.writeFileSync(binary, `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid)); setInterval(() => {}, 1000);\n`, { mode: 0o755 });
+  fs.writeFileSync(binary, `require('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
   fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify({ ava: { files: ['test.js'] } }));
   fs.writeFileSync(path.join(fixture, 'test.js'), `
     const test = require(${JSON.stringify(require.resolve('ava'))});
@@ -147,7 +164,7 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
   try {
     const result = spawnSync(process.execPath, [path.join(path.dirname(require.resolve('ava')), 'cli.mjs'),
       '--no-worker-threads', '--timeout=3s'], {
-      cwd: fixture, env: { ...process.env, RIDE_TEST_BINARY: binary }, encoding: 'utf8', timeout: 15000,
+      cwd: fixture, env: { ...process.env, ...fixtureEnv(binary) }, encoding: 'utf8', timeout: 15000,
     });
     assert.equal(result.error, undefined, result.stderr);
     assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -163,19 +180,19 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
 });
 
 
-test('abrupt worker termination closes its app ownership pipe', { skip: process.platform === 'win32' }, async () => {
+test('abrupt worker termination closes its app ownership pipe', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-pipe-fixture-'));
   const binary = path.join(fixture, 'pipe-app');
   const marker = path.join(fixture, 'owned-pid');
   const ended = path.join(fixture, 'stdin-ended');
   const profile = path.join(fixture, 'profile');
-  fs.writeFileSync(binary, `#!${process.execPath}\nconst fs = require('fs'); fs.writeFileSync(${JSON.stringify(marker)}, String(process.pid)); process.stdin.resume(); process.stdin.on('end', () => { fs.writeFileSync(${JSON.stringify(ended)}, 'EOF'); process.exit(0); });\n`, { mode: 0o755 });
+  fs.writeFileSync(binary, `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(marker)}, String(process.pid)); process.stdin.resume(); process.stdin.on('end', () => { fs.writeFileSync(${JSON.stringify(ended)}, 'EOF'); process.exit(0); });\n`);
   const worker = spawn(process.execPath, ['-e', `
     const { TauriApplication } = require(${JSON.stringify(require.resolve('../test/_tauri'))});
     const app = new TauriApplication({ src: 'cn' });
     app.start().catch(() => process.exit(1));
     require('fs').writeFileSync(${JSON.stringify(profile)}, app.userData);
-  `], { env: { ...process.env, RIDE_TEST_BINARY: binary }, stdio: 'ignore' });
+  `], { env: { ...process.env, ...fixtureEnv(binary) }, stdio: 'ignore' });
   const waitUntil = async (condition) => {
     const deadline = Date.now() + 5000;
     while (!condition() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
@@ -357,8 +374,7 @@ async function withStartupFixture(scenario, action) {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-startup-fixture-'));
   const binary = path.join(fixture, 'fixture-app');
   const events = path.join(fixture, 'requests.jsonl');
-  fs.writeFileSync(binary, `#!${process.execPath}
-    const http = require('node:http');
+  fs.writeFileSync(binary, `    const http = require('node:http');
     const fs = require('node:fs');
     const vm = require('node:vm');
     const scenario = ${JSON.stringify(scenario)};
@@ -422,23 +438,21 @@ async function withStartupFixture(scenario, action) {
     server.listen(Number(process.env.TAURI_WEBDRIVER_PORT), '127.0.0.1');
     process.stdin.resume();
     process.stdin.on('end', () => { record({ ownershipEOF: true }); process.exit(0); });
-  `, { mode: 0o755 });
-  const previous = process.env.RIDE_TEST_BINARY;
-  process.env.RIDE_TEST_BINARY = binary;
+  `);
+  const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: scenario.connection ? 'cn' : 'se' });
   app.sampleNativeProcess = async () => ({ status: 'skipped', reason: 'unit fixture' });
   const readEvents = () => fs.existsSync(events) ? fs.readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse) : [];
   try { await action(app, readEvents); } finally {
     try { await app.stop(); } finally {
       if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
-      if (previous === undefined) delete process.env.RIDE_TEST_BINARY;
-      else process.env.RIDE_TEST_BINARY = previous;
+      restore();
       fs.rmSync(fixture, { recursive: true, force: true });
     }
   }
 }
 
-test('startup uses ordinary WebDriver snapshots and quit with no DirectEval readiness workaround', { skip: process.platform === 'win32' }, async () => {
+test('startup uses ordinary WebDriver snapshots and quit with no DirectEval readiness workaround', async () => {
   await withStartupFixture({}, async (app, events) => {
     await app.start();
     assert.equal(app.startupPhase, 'ready');
@@ -453,7 +467,7 @@ test('startup uses ordinary WebDriver snapshots and quit with no DirectEval read
   });
 });
 
-test('startup polls only false readiness and preserves frontend, tab and prompt gates', { skip: process.platform === 'win32' }, async () => {
+test('startup polls only false readiness and preserves frontend, tab and prompt gates', async () => {
   const ready = { documentReady: 'complete', ride: true, windowManager: true,
     splashVisible: false, activeTabs: 1, promptType: 1, model: true };
   const states = [
@@ -472,7 +486,7 @@ test('startup polls only false readiness and preserves frontend, tab and prompt 
 
 for (const scenario of [{ error: 'fixture HTTP execution failed' }, { scriptError: 'fixture model getter failed' },
   { malformed: { documentReady: 'complete' } }]) {
-  test(`startup ${scenario.error ? 'HTTP failure' : scenario.scriptError ? 'script failure' : 'malformed snapshot'} fails without readiness retries and cleans up`, { skip: process.platform === 'win32' }, async () => {
+  test(`startup ${scenario.error ? 'HTTP failure' : scenario.scriptError ? 'script failure' : 'malformed snapshot'} fails without readiness retries and cleans up`, async () => {
     await withStartupFixture(scenario, async (app, events) => {
       await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);
       assert.equal(app.isRunning(), false);
@@ -496,7 +510,7 @@ test('startup phase deadline rejects false readiness instead of weakening its gu
   assert.ok(Date.now() - started < 500);
 });
 
-test('connection startup waits for the connection screen without a Session', { skip: process.platform === 'win32' }, async () => {
+test('connection startup waits for the connection screen without a Session', async () => {
   const ready = { documentReady: 'complete', ride: true, windowManager: true,
     splashVisible: false, activeTabs: 0, promptType: 0, model: false };
   await withStartupFixture({ connection: true, states: [ready, { ...ready, connectionVisible: false }, ready] }, async (app, events) => {
@@ -512,7 +526,7 @@ test('connection startup waits for the connection screen without a Session', { s
 });
 
 
-test('native startup dialog preempts a held ordinary read and exits through its ownership pipe', { skip: process.platform === 'win32' }, async () => {
+test('native startup dialog preempts a held ordinary read and exits through its ownership pipe', async () => {
   const nativeDialog = { title: 'Error', message: 'Interpreter exited with code 23', detail: 'fixture failure', buttons: ['OK'] };
   await withStartupFixture({ nativeDialog }, async (app, events) => {
     const started = Date.now();
