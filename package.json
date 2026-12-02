@@ -13,6 +13,8 @@
     "coverage:unit": "c8 node --test tests-node/*.js && node tools/lcov-summary.js _/coverage/unit/lcov.info",
     "coverage:rust": "cargo llvm-cov --locked --features ui-tests --lib --manifest-path src-tauri/Cargo.toml --lcov --output-path src-tauri/target/lcov.info && node tools/lcov-summary.js src-tauri/target/lcov.info src-tauri/src",
     "lint:rust": "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings && cargo clippy --locked --all-targets --features ui-tests --manifest-path src-tauri/Cargo.toml -- -D warnings",
+    "lint": "node tools/lint.js",
+    "lint:baseline": "node tools/lint.js --update",
     "build": "tauri build",
     "clean": "node ./mk c",
     "test:build": "node tools/test-tauri.js --build-only",

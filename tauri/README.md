@@ -50,6 +50,26 @@ Dyalog on PATH. Set `RIDE_TEST_DYALOG` to use a specific interpreter executable.
     npm run test:layout
     npm run test:unit
 
+`lint` runs ESLint (`.eslintrc.json`, airbnb) over `src/`, `tauri/`, `tools/`,
+`tests-node/` and `test/` and fails on any problem that is not in
+`tools/lint-baseline.json`. `lib/`, `_/`, `node_modules/` and other vendored or
+generated code are outside the scope. The existing problems (errors and warnings)
+are recorded in the baseline; CI runs `npm run lint` in the `zf` job only, since
+the result does not depend on the platform. `tools/lint.js` drives ESLint through
+its Node API and identifies a problem by file, rule and the trimmed text of the
+reported line, with a count per identity, not by line number, so edits above a
+problem do not break the check. A new problem, or more occurrences of a baselined
+line, fails. A baselined line that is edited counts as a new problem: fix it in
+the same change (`npx eslint --fix <file>` clears most rules). A file that ESLint
+cannot parse is recorded as a `parse-error` entry, and its other problems are not
+visible until it parses; `.eslintrc.json` sets `ecmaVersion` 2022 so the current
+sources parse.
+
+`lint:baseline` rewrites the baseline from the current tree. In normal work the
+baseline may only shrink: run it after fixing problems (`npm run lint` says when
+entries are removable) and commit the smaller file. Never run it to admit new
+problems. `tests-node/lint-baseline.js` tests the comparison.
+
 `test:connection` runs the three connection-screen cases that do not need an
 interpreter. `test:unit` runs frontend and harness regressions without a display
 or interpreter, including session, editor, tokenizer, floating-window IPC and
