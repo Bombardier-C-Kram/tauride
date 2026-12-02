@@ -1,7 +1,7 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply } = require('./_layout');
-const { perform, settle } = require('./_layout_driver');
+const { perform, settle, focusObservable } = require('./_layout_driver');
 const { click, drag } = require('./_utils');
 
 // Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
@@ -140,7 +140,7 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
 const focusAfterGesture = (gesture) => async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, {});
-    await ctx.c.waitUntil(() => ctx.c.execute(async () => {
+    if (focusObservable()) await ctx.c.waitUntil(() => ctx.c.execute(async () => {
       await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
       const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
       return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;

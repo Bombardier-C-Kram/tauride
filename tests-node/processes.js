@@ -86,6 +86,18 @@ test('teardown error names surviving pid', async t => {
   await assert.rejects(app.verifyOwnedExited(), /Interpreter 4321 outlived the app/);
 });
 
+test('teardown cleans up every survivor and names them all', async t => {
+  t.after(() => processes.deps.reset());
+  const killed = [];
+  processes.deps.run = async () => ({ stdout: 'same start\n' });
+  processes.deps.kill = (pid) => { killed.push(pid); };
+  const app = Object.create(TauriApplication.prototype);
+  app.owned = [{ pid: 4321, started: 'same start' }, { pid: 4322, started: 'same start' }];
+  app.exitTimeout = 50;
+  await assert.rejects(app.verifyOwnedExited(), /Interpreters 4321, 4322 outlived the app/);
+  assert.ok(killed.includes(4321) && killed.includes(4322), `killed ${killed}`);
+});
+
 test('teardown with nothing owned does nothing', async () => {
   const app = Object.create(TauriApplication.prototype);
   app.owned = [];

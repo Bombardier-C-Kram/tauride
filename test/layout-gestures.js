@@ -1,7 +1,7 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply, check, withoutKnownBugs } = require('./_layout');
-const { perform, settle, assertNoModal, installDialogRecorders } = require('./_layout_driver');
+const { perform, settle, assertNoModal, installDialogRecorders, focusObservable } = require('./_layout_driver');
 const { click, drag, frame } = require('./_utils');
 
 // Gestures change the layout outside the model's actions. After each one the expected model is
@@ -18,8 +18,8 @@ const start = async (t, prefs = {}) => {
   const c = app.client;
   const all = { ...DEFAULT_PREFS, ...prefs };
   await c.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, all);
-  // Native input goes to the window with the OS focus.
-  await c.waitUntil(() => c.execute(async () => {
+  // Native input goes to the window with the OS focus, which cannot be observed without a window manager.
+  if (focusObservable()) await c.waitUntil(() => c.execute(async () => {
     await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
     const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;

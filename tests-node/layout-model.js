@@ -13,14 +13,14 @@ const win = (over, ide) => ({
   label: 'main', visible: true, focused: null, pooled: false, width: 1000, height: 700,
   ide: {
     gl: [], panes: [], wins: [], activeElementPane: null,
-    chrome: { lbar: true, sbar: true, toolbar: false, menuBar: false, wse: false, dbg: false },
+    chrome: { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false },
     ...ide,
   },
   ...over,
 });
 const snapshot = (windows, platform) => ({ platform: platform || 'darwin', windows });
 const baseSession = () => pane('session', 'session', rect(0, 0, 1000, 700));
-const tb = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+const tb = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
 const baseModel = (over) => ({ ...L.initialModel({ floating: false, floatSingle: false }), ...over });
 const messages = (s, m, p) => L.check(s, m || baseModel(), p);
 
@@ -163,7 +163,7 @@ test('check exempts wse/dbg from 100px minimum', () => {
   const session = pane('session', 'session', rect(60, 0, 940, 700));
   const wse = pane('wse', 'wse', rect(0, 0, 60, 700));
   const m = baseModel({ prefs: { ...baseModel().prefs, wse: true } });
-  const chrome = { lbar: true, sbar: true, toolbar: false, menuBar: false, wse: true, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: true, dbg: false };
   assert.deepEqual(messages(snapshot([win({}, { panes: [wse, session], gl: ['wse', 'session'], chrome })]), m), []);
   const narrow = pane('a', 'editor', rect(0, 0, 60, 700));
   const rest = pane('session', 'session', rect(60, 0, 940, 700));
@@ -201,7 +201,7 @@ test('check chrome per platform', () => {
 });
 
 test('check finds status bar and panels that disagree with preferences', () => {
-  const chrome = { lbar: true, sbar: false, toolbar: false, menuBar: false, wse: true, dbg: false };
+  const chrome = { lbar: true, sbar: false, menuBar: false, wse: true, dbg: false };
   const out = messages(snapshot([win({}, { panes: [baseSession()], gl: ['session'], chrome })]));
   assert.ok(out.some((m) => m.includes('status bar')));
   assert.ok(out.some((m) => m.includes('workspace explorer')));
@@ -213,7 +213,7 @@ test('check bookkeeping for open panes', () => {
   const id = m.panes[0].id;
   const ed = pane(id, 'editor', rect(500, 0, 500, 700));
   const session = pane('session', 'session', rect(0, 0, 500, 700));
-  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
   const ok = snapshot([win({}, { panes: [session, ed], gl: ['session', id], wins: [id], activeElementPane: id, chrome })]);
   assert.deepEqual(messages(ok, m), []);
   const noWins = snapshot([win({}, { panes: [session, ed], gl: ['session', id], wins: [], chrome })]);
@@ -221,7 +221,7 @@ test('check bookkeeping for open panes', () => {
   const noGl = snapshot([win({}, { panes: [session, ed], gl: ['session'], wins: [id], chrome })]);
   assert.ok(messages(noGl, m).some((x) => x.includes('GoldenLayout')));
   const noToolbar = snapshot([win({}, {
-    panes: [session, ed], gl: ['session', id], wins: [id], chrome: { ...chrome, toolbar: false },
+    panes: [session, { ...ed, toolbar: false }], gl: ['session', id], wins: [id], chrome,
   })]);
   assert.ok(messages(noToolbar, m).some((x) => x.includes('toolbar')));
 });
@@ -230,7 +230,7 @@ test('check floating panes need a visible floating window', () => {
   let m = L.initialModel({ floating: true });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   const id = m.panes[0].id;
-  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
   const main = win({}, { panes: [baseSession()], gl: ['session'], wins: [id], chrome });
   const fl = (visible) => win({ label: 'f0', visible, pooled: true, width: 600, height: 400 }, {
     panes: [pane(id, 'editor', rect(0, 0, 600, 400))], gl: [id], activeElementPane: id, chrome,
@@ -246,7 +246,7 @@ test('check focus follows the model', () => {
   let m = L.initialModel({ floating: false });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   const id = m.panes[0].id;
-  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
   const mk = (active, focused) => snapshot([win({ focused }, {
     panes: [pane('session', 'session', rect(0, 0, 500, 700)), pane(id, 'editor', rect(500, 0, 500, 700))],
     gl: ['session', id], wins: [id], activeElementPane: active, chrome,
@@ -261,7 +261,7 @@ test('check flags editor text that changed without an action', () => {
   let m = L.initialModel({ floating: false });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   const id = m.panes[0].id;
-  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
   const mk = (text) => snapshot([win({}, {
     panes: [pane('session', 'session', rect(0, 0, 500, 700)),
       pane(id, 'editor', rect(500, 0, 500, 700), { text, selection: [1, 1, 1, 1] })],
@@ -299,7 +299,7 @@ test('a tracer opened by a stop leaves focus in the session', () => {
 test('check allows a tab header, splitter and toolbar between stacked panes, no more', () => {
   // Pane rects are content elements; `above` is the stack chrome over the lower pane
   // (tab header 25 px, plus the toolbar when it is on) and a splitter is 7 px.
-  const sbarOff = { lbar: true, sbar: false, toolbar: false, menuBar: false, wse: false, dbg: false };
+  const sbarOff = { lbar: true, sbar: false, menuBar: false, wse: false, dbg: false };
   const m = baseModel({ prefs: { ...baseModel().prefs, sbar: false } });
   const stacked = (above, gap) => snapshot([win({}, {
     panes: [pane('session', 'session', rect(0, 0, 1000, 300)),
@@ -342,26 +342,43 @@ test('a failing action reports the dialog that blocks it', async () => {
   await assert.rejects(D.perform(app, m, action, fake(async () => {})), /panes did not close/);
 });
 
-test('check expects the editor toolbar only with an editor tab in front', () => {
-  // A tracer tab in front of the editor in the same stack hides the editor toolbar.
+test('check reads the toolbar per pane, for editors and tracers', () => {
+  // The toolbar is measured only in the active tab: the inactive pane has none to measure.
   let m = L.initialModel({ floating: true });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   m = L.apply(m, { type: 'openTracer' });
   const [ed, tr] = m.panes.map((p) => p.id);
-  const mk = (toolbar, edActive) => snapshot([
-    win({ focused: null }, { panes: [baseSession()], gl: ['session'], wins: [], chrome: { ...tb, toolbar: false } }),
+  const mk = (edTool, trTool, edActive) => snapshot([
+    win({ focused: null }, { panes: [baseSession()], gl: ['session'], wins: [], chrome: tb }),
     win({ label: 'w1' }, {
-      panes: [pane(ed, 'editor', rect(0, 25, 1000, 600), { active: edActive, display: edActive ? 'block' : 'none' }),
-        pane(tr, 'tracer', rect(0, 25, 1000, 600), { active: !edActive, display: edActive ? 'none' : 'block' })],
-      gl: [ed, tr], wins: [ed, tr], chrome: { ...tb, toolbar },
+      panes: [pane(ed, 'editor', rect(0, 25, 1000, 600), { active: edActive, display: edActive ? 'block' : 'none', toolbar: edActive ? edTool : null }),
+        pane(tr, 'tracer', rect(0, 25, 1000, 600), { active: !edActive, display: edActive ? 'none' : 'block', toolbar: edActive ? null : trTool })],
+      gl: [ed, tr], wins: [ed, tr], chrome: tb,
     }),
   ]);
-  const toolbarMessages = (s) => messages(s, m).filter((x) => x.includes('toolbar'));
-  assert.deepEqual(toolbarMessages(mk(false, false)), []);
-  assert.deepEqual(toolbarMessages(mk(true, true)), []);
-  assert.equal(toolbarMessages(mk(false, true)).length, 1);
+  const toolbarMessages = (s, model = m) => messages(s, model).filter((x) => x.includes('toolbar'));
+  assert.deepEqual(toolbarMessages(mk(true, true, true)), []);
+  assert.deepEqual(toolbarMessages(mk(true, true, false)), []);
+  assert.deepEqual(toolbarMessages(mk(false, true, true)), [`window w1: toolbar missing in ${ed}`]);
+  assert.deepEqual(toolbarMessages(mk(true, false, false)), [`window w1: toolbar missing in ${tr}`]);
   const off = { ...m, prefs: { ...m.prefs, showEditorToolbar: false } };
-  assert.equal(messages(mk(true, false), off).filter((x) => x.includes('toolbar')).length, 1);
+  assert.deepEqual(toolbarMessages(mk(false, false, true), off), []);
+  assert.deepEqual(toolbarMessages(mk(true, false, true), off), [`window w1: toolbar present but disabled in ${ed}`]);
+  assert.deepEqual(toolbarMessages(mk(false, true, false), off), [`window w1: toolbar present but disabled in ${tr}`]);
+});
+
+test('check fails one pane missing its toolbar while another pane has one', () => {
+  let m = L.initialModel({});
+  m = L.apply(m, { type: 'openEditor', name: 'a' });
+  m = L.apply(m, { type: 'openTracer' });
+  const [ed, tr] = m.panes.map((p) => p.id);
+  const s = snapshot([win({}, {
+    panes: [pane('session', 'session', rect(0, 0, 400, 700)),
+      pane(ed, 'editor', rect(400, 25, 300, 675), { toolbar: true }),
+      pane(tr, 'tracer', rect(700, 25, 300, 675), { toolbar: false })],
+    gl: ['session', ed, tr], wins: [ed, tr], chrome: tb,
+  })]);
+  assert.deepEqual(messages(s, m).filter((x) => x.includes('toolbar')), [`window main: toolbar missing in ${tr}`]);
 });
 
 test('known bug filter drops only the latched symptom', () => {
@@ -402,7 +419,7 @@ test('check tells a lost OS focus from focus in another window', () => {
   let m = L.initialModel({ floating: false });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   const id = m.panes[0].id;
-  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const chrome = { lbar: true, sbar: true, menuBar: false, wse: false, dbg: false };
   const mk = (mainFocused, otherFocused) => snapshot([
     win({ focused: mainFocused }, {
       panes: [pane('session', 'session', rect(0, 0, 500, 700)), pane(id, 'editor', rect(500, 0, 500, 700))],

@@ -15,6 +15,7 @@
  *   monaco: {width:number, height:number}|null,
  *   text: string,
  *   selection: *,
+ *   toolbar: boolean|null,
  *   above: number,
  * }} PaneSnapshot
  *   `id` is 'session', 'wse' or 'dbg' for those panes and the model pane id for editors
@@ -24,10 +25,12 @@
  *   compared with; it is not measured for an inactive tab. `selection` is compared
  *   with JSON equality. `above` is the distance in px from the top of the pane's stack to
  *   `rect.top`: the tab header plus the editor toolbar. The row-gap check allows it
- *   between stacked panes, so it is 0 when absent.
+ *   between stacked panes, so it is 0 when absent. `toolbar` is whether the pane's own
+ *   toolbar is shown, null where it is not measured: inactive tabs, inline inspection
+ *   windows and the other kinds. Panes without the field count as not measured.
  * @typedef {{
- *   lbar:boolean, sbar:boolean, toolbar:boolean, menuBar:boolean, wse:boolean, dbg:boolean,
- * }} Chrome  Presence of the language bar, status bar, editor toolbar, HTML menu bar,
+ *   lbar:boolean, sbar:boolean, menuBar:boolean, wse:boolean, dbg:boolean,
+ * }} Chrome  Presence of the language bar, status bar, HTML menu bar,
  *   Workspace Explorer and Debug panel.
  * @typedef {{
  *   gl: string[],
@@ -381,12 +384,12 @@ const checkWindow = (w, model, platform, isMain, out) => {
     if (ide.chrome.wse) out.push(`${at}: workspace explorer in a floating window`);
     if (ide.chrome.dbg) out.push(`${at}: debug panel in a floating window`);
   }
-  // The toolbar belongs to the active editor tab. With a tracer active in front of the
-  // editor it may be absent, so only its presence with the preference off is checked then.
-  const editorShown = visible.some((p) => p.kind === 'editor');
-  const editorBehind = ide.panes.some((p) => p.kind === 'editor');
-  if (ide.chrome.toolbar && !model.prefs.showEditorToolbar && editorBehind) out.push(`${at}: editor toolbar present but disabled`);
-  if (!ide.chrome.toolbar && model.prefs.showEditorToolbar && editorShown) out.push(`${at}: editor toolbar missing`);
+  // The toolbar belongs to each editor and tracer pane; `toolbar` is null where it was not measured
+  // (inactive tabs, inline inspection windows, other kinds).
+  for (const p of ide.panes) {
+    if (p.toolbar === true && !model.prefs.showEditorToolbar) out.push(`${at}: toolbar present but disabled in ${p.id}`);
+    if (p.toolbar === false && model.prefs.showEditorToolbar && visible.includes(p)) out.push(`${at}: toolbar missing in ${p.id}`);
+  }
 };
 
 const check = (snapshot, model, previous) => {

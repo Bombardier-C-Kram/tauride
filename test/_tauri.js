@@ -348,12 +348,17 @@ class TauriApplication {
   }
 
   async verifyOwnedExited() {
+    // Every survivor is cleaned up before one error names them all.
+    const survivors = [];
+    const failures = [];
     for (const owned of this.owned) {
       try { await processes.waitForExit(owned, this.exitTimeout); } catch (_) {
-        let killed = '';
-        try { await processes.cleanup(owned); } catch (failure) { killed = `; ${failure.message}`; }
-        throw new Error(`Interpreter ${owned.pid} outlived the app${killed}`);
+        survivors.push(owned.pid);
+        try { await processes.cleanup(owned); } catch (failure) { failures.push(`${owned.pid}: ${failure.message}`); }
       }
+    }
+    if (survivors.length) {
+      throw new Error(`Interpreter${survivors.length > 1 ? 's' : ''} ${survivors.join(', ')} outlived the app${failures.length ? `; ${failures.join('; ')}` : ''}`);
     }
   }
 

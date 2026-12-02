@@ -1,9 +1,11 @@
 const test = require('ava');
 const { tfw, click, drag, frame, moveTo } = require('./_utils');
+const { focusObservable } = require('./_layout_driver');
 
 tfw.init({ src: 'se', interpreter: true });
 
-const nativeTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
+// Pointer commands run everywhere; only the frame test needs a window manager (a title bar).
+const frameTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
 
 async function ready(c) {
   await c.waitUntil(() => c.execute(() => !!(window.D && D.ide && D.ide.promptReceived
@@ -11,6 +13,8 @@ async function ready(c) {
 }
 
 async function focus(c) {
+  // Without a window manager the OS focus cannot be observed.
+  if (!focusObservable()) return;
   await c.waitUntil(() => c.execute(async () => {
     await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
     const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
@@ -37,14 +41,14 @@ async function addProbe(c) {
   });
 }
 
-nativeTest('click hits the element under the point', async (t) => {
+test('click hits the element under the point', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await click(c, await c.$('#probe-button'));
   t.is(await c.execute(() => window.probeClicks), 1);
 });
 
-nativeTest('drag delivers intermediate moves', async (t) => {
+test('drag delivers intermediate moves', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 20 });
@@ -53,7 +57,7 @@ nativeTest('drag delivers intermediate moves', async (t) => {
   t.true(moves.every((buttons) => buttons === 1), `buttons seen: ${moves}`);
 });
 
-nativeTest('failed drag releases the button', async (t) => {
+test('failed drag releases the button', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await t.throwsAsync(drag(c, { x: 210, y: 210 }, { x: 1e9, y: 1e9 }, { steps: 5 }));
@@ -66,7 +70,7 @@ nativeTest('failed drag releases the button', async (t) => {
   t.true(moves.every((buttons) => buttons === 0), `buttons seen after the failure: ${moves}`);
 });
 
-nativeTest('frame matches webdriver window rect', async (t) => {
+frameTest('frame matches webdriver window rect', async (t) => {
   const c = t.context.app.client;
   await ready(c);
   const f = await frame(c);

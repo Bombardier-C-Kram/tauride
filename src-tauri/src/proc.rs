@@ -51,17 +51,18 @@ impl Procs {
     /// spawned PIDs alone, as `taskkill /T` covers their descendants.
     #[cfg(feature = "ui-tests")]
     pub fn spawned_pids(&self) -> Vec<u32> {
-        let running = self.running.lock().unwrap();
+        // The lock is not held while `tree` runs pgrep.
+        let top: Vec<u32> = self.running.lock().unwrap().values().map(|spawned| spawned.pid).collect();
         #[cfg(unix)]
         {
             let mut all = Vec::new();
-            for spawned in running.values() {
-                tree(spawned.pid, &mut all);
+            for pid in top {
+                tree(pid, &mut all);
             }
             all.into_iter().map(|p| p as u32).collect()
         }
         #[cfg(not(unix))]
-        running.values().map(|spawned| spawned.pid).collect()
+        top
     }
 
     fn insert(&self, id: &str, pid: u32, group: Option<i32>, stdin: Option<tokio::process::ChildStdin>) {

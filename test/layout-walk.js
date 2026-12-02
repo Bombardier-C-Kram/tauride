@@ -5,7 +5,11 @@ const {
 } = require('./_layout');
 const { perform, settle, sessionCheck } = require('./_layout_driver');
 
+// One budget per action, for the smoke steps and for every walk seed.
+const STEP_BUDGET = 10000;
+
 test('smoke: each action type passes the checks', async t => {
+  t.timeout(STEP_BUDGET * 19);
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
   await app.start();
@@ -146,14 +150,14 @@ test('covering array rows', async t => {
 
 for (const seed of SEEDS) {
   test(`walk seed ${seed}`, async t => {
-    t.timeout(10000 * STEPS);
+    t.timeout(STEP_BUDGET * STEPS);
     await runWalk(t, seed);
   });
 }
 const extra = +process.env.RIDE_LAYOUT_WALK || 0;
 for (let k = 0; k < extra; k++) {
   test(`walk seed ${100 + k}`, async t => {
-    t.timeout(5000 * STEPS);
+    t.timeout(STEP_BUDGET * STEPS);
     await runWalk(t, 100 + k);
   });
 }

@@ -60,7 +60,7 @@ const readIde = (ids) => {
   };
   const out = {
     gl: [], panes: [], wins: [], activeElementPane: null,
-    chrome: { lbar: false, sbar: false, toolbar: false, menuBar: false, wse: false, dbg: false },
+    chrome: { lbar: false, sbar: false, menuBar: false, wse: false, dbg: false },
   };
   const ide = window.D && D.ide;
   const shown = (id) => { const n = document.getElementById(id); return !!n && !n.hidden; };
@@ -95,10 +95,13 @@ const readIde = (ids) => {
         above: isActive && stack ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
         text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
         selection: sel ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn] : null,
+        toolbar: null,
       };
-      if (kind === 'editor' && w.dom) {
+      // Editors and tracers have a toolbar; it is only measurable in the active tab, and inline
+      // inspection windows have none.
+      if (kind !== 'session' && isActive && w.dom && !w.dom.classList.contains('inline-inspection')) {
         const tb = w.dom.getElementsByClassName('toolbar')[0];
-        if (tb && tb.offsetHeight > 0) out.chrome.toolbar = true;
+        pane.toolbar = !!(tb && tb.offsetHeight > 0);
       }
       if (w.dom && w.dom.contains(active)) out.activeElementPane = id;
     } else if (name === 'wse' || name === 'dbg') {
@@ -109,7 +112,7 @@ const readIde = (ids) => {
         id: name, kind: name, active: isActive, display,
         rect: isActive ? rectOf(el) : { left: 0, top: 0, width: 0, height: 0 },
         above: isActive && stack ? el.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
-        monaco: null, text: '', selection: null,
+        monaco: null, text: '', selection: null, toolbar: null,
       };
       if (el.contains(active)) out.activeElementPane = name;
     }
@@ -448,4 +451,4 @@ const sessionCheck = async (app, model) => {
   return out;
 };
 
-module.exports = { collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck };
+module.exports = { collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck, focusObservable };
