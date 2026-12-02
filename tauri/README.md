@@ -97,18 +97,22 @@ Use a separate target directory from ordinary builds. AVA arguments pass through
 
 ### Layout tests
 
-`npm run test:layout` runs `test/layout-walk.js` and `test/layout-gestures.js`
-against a live interpreter. `test/_layout.js` holds a model of the expected window
+`npm run test:layout` runs `test/layout-walk.js`, `test/layout-gestures.js` and
+`test/layout-regressions.js` against a live interpreter. `test/_layout.js` holds a model of the expected window
 and pane layout and a checker that compares it with the DOM and with the native
 window geometry and focus; `test/_layout_driver.js` applies actions to the app.
 
-`layout-walk.js` runs a seeded random walk of layout actions (open and close
-editors and tracers, dock and float them, maximise and restore, resize) and checks
+`layout-walk.js` runs a seeded random walk of layout actions (opens and closes
+editors and tracers, toggles the floating and panel preferences, maximises and
+restores, resizes, moves focus, reconnects) and checks
 every invariant after each step. Seeds 1, 2, 3, 5, 8 and 13 always run, each as the
 test `walk seed <s>`. `RIDE_LAYOUT_WALK=<n>` adds `n` more seeds, numbered from 100.
 A failure prints the seed, the step and the actions up to that step. To replay it:
 
     npm test -- test/layout-walk.js --match="walk seed 8"
+    RIDE_LAYOUT_WALK=1 npm test -- test/layout-walk.js --match="walk seed 100"
+
+The extra seeds exist only when `RIDE_LAYOUT_WALK` is set, so replaying one needs it.
 
 `layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
 maximise and restore, and the close button. The title-bar drag and the window-edge
