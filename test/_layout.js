@@ -225,14 +225,17 @@ const apply = (model, action) => {
     }
     case 'focus':
       m.focus = action.id;
+      delete m.bugLatch.focusGesture;
       reveal(m, action.id);
       break;
     case 'gesture':
       // A pointer gesture performed by a test: the layout changes outside the model's actions.
       // `focus` is the pane that should hold the keyboard focus afterwards. `focusLoss` latches
-      // the known bug that a gesture drops that focus.
+      // the known bug that a gesture drops that focus. The latch lasts until a focus action or
+      // a gesture that keeps the focus, so later lost focus is reported.
       m.focus = action.focus || null;
       if (action.focusLoss) m.bugLatch.focusGesture = true;
+      else delete m.bugLatch.focusGesture;
       break;
     case 'reconnect':
       m.bugLatch = {};

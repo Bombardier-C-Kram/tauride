@@ -179,3 +179,13 @@ test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(a
 test.failing('#208 keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
   await click(c, await visibleCentre(c, '.lm_maximise'));
 }));
+
+test.failing('#208 keyboard focus is lost after the restore button', focusAfterGesture(async (ctx) => {
+  const { c } = ctx;
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+  ctx.model = apply(ctx.model, { type: 'maximise', id: ctx.model.panes[0].id });
+  // Focus is lost by the maximise click; give it back, so that the restore click alone is observed.
+  await act(ctx, { type: 'focus', id: ctx.model.panes[0].id });
+  must(await inEditor(c), 'the editor has the keyboard focus again before the restore click');
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+}));

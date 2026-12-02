@@ -455,3 +455,19 @@ test('known bug filter drops a lost focus only after a latched gesture', () => {
   assert.deepEqual(L.withoutKnownBugs([elsewhere, 'editor ed0: text changed'], latched), [elsewhere, 'editor ed0: text changed']);
   assert.deepEqual(L.withoutKnownBugs([lost], L.apply(m, { type: 'gesture', focus: id })), [lost]);
 });
+
+test('the focus-loss latch lasts only until a focus action or a gesture that keeps the focus', () => {
+  const m = L.apply(L.initialModel({}), { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const lost = `focus: activeElement is in null not ${id}`;
+  const latched = L.apply(m, { type: 'gesture', focus: id, focusLoss: true });
+  assert.deepEqual(L.withoutKnownBugs([lost], latched), []);
+  const refocused = L.apply(latched, { type: 'focus', id });
+  assert.deepEqual(refocused.bugLatch, {});
+  assert.deepEqual(L.withoutKnownBugs([lost], refocused), [lost]);
+  const kept = L.apply(latched, { type: 'gesture', focus: id });
+  assert.deepEqual(kept.bugLatch, {});
+  assert.deepEqual(L.withoutKnownBugs([lost], kept), [lost]);
+  const again = L.apply(kept, { type: 'gesture', focus: id, focusLoss: true });
+  assert.deepEqual(L.withoutKnownBugs([lost], again), []);
+});

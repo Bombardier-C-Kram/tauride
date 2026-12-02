@@ -220,6 +220,9 @@ test('maximise and restore buttons', async t => {
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !D.ide.wins[0].dom.contains(top);
   }), 'the session is covered by the maximised editor');
+  // The editor has the focus again, so that the restore click alone is observed.
+  await act(ctx, { type: 'focus', id: editor });
+  await verify(t, ctx, 'with the editor focused again');
   await click(ctx.c, await button());
   ctx.model = apply(ctx.model, { type: 'restore' });
   gestured(ctx, editor, true);
