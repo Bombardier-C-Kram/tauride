@@ -48,6 +48,12 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov@0.9.2
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -63,8 +69,29 @@ jobs:
       - name: Build Tauri test app
         run: npm run test:build
 
-      - name: Rust tests
-        run: cargo test --locked --features ui-tests --lib --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target/ui-tests
+      # Runs the Rust unit tests once, instrumented; a failing test fails the
+      # step. Writes src-tauri/target/lcov.info and summary.txt (reporting
+      # only, no threshold).
+      - name: Rust tests with coverage
+        run: npm run coverage:rust
+
+      - name: Rust coverage summary
+        shell: bash
+        run: |
+          {
+            echo '### Rust coverage (${{ matrix.name }})'
+            echo '```'
+            cat src-tauri/target/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: coverage-rust-${{ matrix.name }}
+          path: |
+            src-tauri/target/lcov.info
+            src-tauri/target/summary.txt
+          if-no-files-found: error
 
       - name: Tauri connection tests
         if: runner.os == 'Linux'
@@ -120,7 +147,25 @@ jobs:
 
       - run: npm run css
 
-      - run: npm run test:unit
+      # Runs test:unit under c8; writes _/coverage/unit/lcov.info and summary.txt.
+      - run: npm run coverage:unit
+
+      - name: Frontend coverage summary
+        run: |
+          {
+            echo '### Frontend unit coverage'
+            echo '```'
+            cat _/coverage/unit/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: coverage-unit
+          path: |
+            _/coverage/unit/lcov.info
+            _/coverage/unit/summary.txt
+          if-no-files-found: error
 
       - run: node --test tools/tauride-mcp/test.js
 
