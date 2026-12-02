@@ -13,21 +13,26 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::mpsc;
 
-#[derive(Default)]
-pub struct Ssh {
-    clients: Mutex<HashMap<String, Arc<client::Handle<Handler>>>>,
+pub struct Ssh<R: Runtime> {
+    clients: Mutex<HashMap<String, Arc<client::Handle<Handler<R>>>>>,
 }
 
-pub struct Handler {
-    app: AppHandle,
+impl<R: Runtime> Default for Ssh<R> {
+    fn default() -> Self {
+        Ssh { clients: Mutex::new(HashMap::new()) }
+    }
+}
+
+pub struct Handler<R: Runtime> {
+    app: AppHandle<R>,
     id: String,
     forwarded: Arc<AtomicU32>,
 }
 
-impl client::Handler for Handler {
+impl<R: Runtime> client::Handler for Handler<R> {
     type Error = russh::Error;
 
     async fn check_server_key(
@@ -68,8 +73,8 @@ fn ssh_err(message: impl std::fmt::Display) -> Value {
     json!({ "code": "ERR_SSH", "message": message.to_string() })
 }
 
-fn handle(app: &AppHandle, id: &str) -> Result<Arc<client::Handle<Handler>>, Value> {
-    app.state::<Ssh>()
+fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Arc<client::Handle<Handler<R>>>, Value> {
+    app.state::<Ssh<R>>()
         .clients
         .lock()
         .unwrap()
@@ -80,8 +85,8 @@ fn handle(app: &AppHandle, id: &str) -> Result<Arc<client::Handle<Handler>>, Val
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn ssh_connect(
-    app: AppHandle,
+pub async fn ssh_connect<R: Runtime>(
+    app: AppHandle<R>,
     id: String,
     host: String,
     port: u16,
@@ -128,14 +133,14 @@ pub async fn ssh_connect(
     if !ok {
         return Err(ssh_err("All configured authentication methods failed"));
     }
-    app.state::<Ssh>().clients.lock().unwrap().insert(id, Arc::new(h));
+    app.state::<Ssh<R>>().clients.lock().unwrap().insert(id, Arc::new(h));
     Ok(())
 }
 
 /// exec(cmd, {pty}): output as data, exit as close(code, signal); writes and
 /// end() go through the socket channel registered under `chan`.
 #[tauri::command]
-pub async fn ssh_exec(app: AppHandle, id: String, chan: String, cmd: String, pty: bool, term: String) -> Result<(), Value> {
+pub async fn ssh_exec<R: Runtime>(app: AppHandle<R>, id: String, chan: String, cmd: String, pty: bool, term: String) -> Result<(), Value> {
     let h = handle(&app, &id)?;
     let channel = h.channel_open_session().await.map_err(ssh_err)?;
     if pty {
@@ -146,6 +151,8 @@ pub async fn ssh_exec(app: AppHandle, id: String, chan: String, cmd: String, pty
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
     app.state::<Net>().sockets.lock().unwrap().insert(chan.clone(), tx);
+    let destroyed = Arc::new(tokio::sync::Notify::new());
+    let destroy = destroyed.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(m) = rx.recv().await {
             match m {
@@ -158,6 +165,11 @@ pub async fn ssh_exec(app: AppHandle, id: String, chan: String, cmd: String, pty
                     let _ = wr.eof().await;
                     break;
                 }
+                Out::Destroy => {
+                    let _ = wr.close().await;
+                    destroy.notify_one();
+                    break;
+                }
             }
         }
     });
@@ -165,7 +177,14 @@ pub async fn ssh_exec(app: AppHandle, id: String, chan: String, cmd: String, pty
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let (mut code, mut signal) = (Value::Null, Value::Null);
-        while let Some(m) = rd.wait().await {
+        loop {
+            // A destroyed channel stops reading without waiting for the
+            // server to acknowledge the close.
+            let m = tokio::select! {
+                m = rd.wait() => m,
+                _ = destroyed.notified() => None,
+            };
+            let Some(m) = m else { break };
             match m {
                 russh::ChannelMsg::Data { data } | russh::ChannelMsg::ExtendedData { data, .. } => {
                     emit(&app2, json!({ "id": chan, "event": "data", "data": crate::net::B64_encode(&data) }));
@@ -185,8 +204,8 @@ pub async fn ssh_exec(app: AppHandle, id: String, chan: String, cmd: String, pty
 
 /// forwardOut: a direct-tcpip channel to dst, read as a socket.
 #[tauri::command]
-pub async fn ssh_forward_out(
-    app: AppHandle,
+pub async fn ssh_forward_out<R: Runtime>(
+    app: AppHandle<R>,
     id: String,
     chan: String,
     dst_host: String,
@@ -205,17 +224,554 @@ pub async fn ssh_forward_out(
 
 /// forwardIn: the remote port the server listens on (it picks one for 0).
 #[tauri::command]
-pub async fn ssh_forward_in(app: AppHandle, id: String, bind_addr: String, bind_port: u32) -> Result<u32, Value> {
+pub async fn ssh_forward_in<R: Runtime>(app: AppHandle<R>, id: String, bind_addr: String, bind_port: u32) -> Result<u32, Value> {
     let h = handle(&app, &id)?;
     let port = h.tcpip_forward(bind_addr, bind_port).await.map_err(ssh_err)?;
     Ok(if port == 0 { bind_port } else { port })
 }
 
 #[tauri::command]
-pub async fn ssh_end(app: AppHandle, id: String) {
-    let h = app.state::<Ssh>().clients.lock().unwrap().remove(&id);
+pub async fn ssh_end<R: Runtime>(app: AppHandle<R>, id: String) {
+    let h = app.state::<Ssh<R>>().clients.lock().unwrap().remove(&id);
     if let Some(h) = h {
         let _ = h.disconnect(russh::Disconnect::ByApplication, "", "en").await;
     }
     let _ = tauri::Emitter::emit(&app, "ride-ssh", json!({ "id": id, "event": "close" }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net::test_support::{run, Harness};
+    use crate::net::{net_end, net_write};
+    use russh::keys::{Algorithm, PrivateKey, PublicKey};
+    use russh::server::{self, Auth, Msg, Session};
+    use russh::{Channel, ChannelId};
+    use std::borrow::Cow;
+    use tauri::test::MockRuntime;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    #[derive(Clone, Default)]
+    struct Rules {
+        password: Option<String>,
+        key: Option<PublicKey>,
+        /// Keyboard-interactive accepts when every answer equals this.
+        kbd: Option<String>,
+        allow_forward: bool,
+        /// Attempts in the order the server saw them: "password", "publickey", "kbd:<answers>".
+        log: Arc<Mutex<Vec<String>>>,
+        ptys: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Rules {
+        fn attempts(&self) -> Vec<String> {
+            self.log.lock().unwrap().clone()
+        }
+    }
+
+    impl server::Server for Rules {
+        type Handler = Rules;
+        fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Rules {
+            self.clone()
+        }
+    }
+
+    impl server::Handler for Rules {
+        type Error = russh::Error;
+
+        async fn auth_password(&mut self, _user: &str, password: &str) -> Result<Auth, Self::Error> {
+            self.log.lock().unwrap().push("password".into());
+            Ok(if self.password.as_deref() == Some(password) { Auth::Accept } else { Auth::reject() })
+        }
+
+        async fn auth_publickey(&mut self, _user: &str, key: &PublicKey) -> Result<Auth, Self::Error> {
+            self.log.lock().unwrap().push("publickey".into());
+            Ok(if self.key.as_ref() == Some(key) { Auth::Accept } else { Auth::reject() })
+        }
+
+        async fn auth_keyboard_interactive<'a>(
+            &'a mut self,
+            _user: &str,
+            _submethods: &str,
+            response: Option<server::Response<'a>>,
+        ) -> Result<Auth, Self::Error> {
+            let Some(want) = self.kbd.clone() else { return Ok(Auth::reject()) };
+            match response {
+                None => Ok(Auth::Partial {
+                    name: "".into(),
+                    instructions: "".into(),
+                    prompts: Cow::Owned(vec![("First: ".into(), false), ("Second: ".into(), false)]),
+                }),
+                Some(r) => {
+                    let answers: Vec<String> = r.map(|b| String::from_utf8_lossy(&b).into_owned()).collect();
+                    self.log.lock().unwrap().push(format!("kbd:{}", answers.join(",")));
+                    let ok = answers.len() == 2 && answers.iter().all(|a| *a == want);
+                    Ok(if ok { Auth::Accept } else { Auth::reject() })
+                }
+            }
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _channel: Channel<Msg>,
+            reply: russh::server::ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn pty_request(
+            &mut self,
+            _channel: ChannelId,
+            term: &str,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: &[(russh::Pty, u32)],
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            self.ptys.lock().unwrap().push(term.to_string());
+            Ok(())
+        }
+
+        async fn exec_request(&mut self, channel: ChannelId, cmd: &[u8], session: &mut Session) -> Result<(), Self::Error> {
+            session.channel_success(channel)?;
+            match String::from_utf8_lossy(cmd).as_ref() {
+                "status 7" => {
+                    session.data(channel, b"out\n".to_vec())?;
+                    session.extended_data(channel, 1, b"err\n".to_vec())?;
+                    session.exit_status_request(channel, 7)?;
+                    session.eof(channel)?;
+                    session.close(channel)?;
+                }
+                "signal" => {
+                    session.exit_signal_request(channel, russh::Sig::TERM, false, "", "")?;
+                    session.close(channel)?;
+                }
+                // "cat" echoes until the client sends EOF.
+                _ => {}
+            }
+            Ok(())
+        }
+
+        async fn data(&mut self, channel: ChannelId, data: &[u8], session: &mut Session) -> Result<(), Self::Error> {
+            session.data(channel, data.to_vec())
+        }
+
+        async fn channel_eof(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
+            session.exit_status_request(channel, 0)?;
+            session.close(channel)
+        }
+
+        async fn channel_open_direct_tcpip(
+            &mut self,
+            channel: Channel<Msg>,
+            host: &str,
+            port: u32,
+            _originator: &str,
+            _originator_port: u32,
+            reply: russh::server::ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            match TcpStream::connect((host, port as u16)).await {
+                Ok(mut tcp) => {
+                    reply.accept().await;
+                    tauri::async_runtime::spawn(async move {
+                        let mut ch = channel.into_stream();
+                        let _ = tokio::io::copy_bidirectional(&mut ch, &mut tcp).await;
+                    });
+                }
+                Err(_) => {
+                    reply.reject(russh::ChannelOpenFailure::ConnectFailed).await;
+                }
+            }
+            Ok(())
+        }
+
+        async fn tcpip_forward(&mut self, address: &str, port: &mut u32, session: &mut Session) -> Result<bool, Self::Error> {
+            if !self.allow_forward {
+                return Ok(false);
+            }
+            if *port == 0 {
+                *port = 4242;
+            }
+            let (address, port, handle) = (address.to_string(), *port, session.handle());
+            tauri::async_runtime::spawn(async move {
+                let Ok(ch) = handle.channel_open_forwarded_tcpip(address, port, "10.0.0.1", 5555).await else { return };
+                let mut s = ch.into_stream();
+                let _ = s.write_all(b"fwd-hello").await;
+                let mut buf = [0u8; 256];
+                while let Ok(n) = s.read(&mut buf).await {
+                    if n == 0 || s.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            Ok(true)
+        }
+    }
+
+    fn keypair() -> PrivateKey {
+        PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()
+    }
+
+    fn openssh(k: &PrivateKey) -> String {
+        k.to_openssh(russh::keys::ssh_key::LineEnding::LF).unwrap().to_string()
+    }
+
+    struct Fixture {
+        h: Harness,
+        port: u16,
+        rules: Rules,
+        _server: tauri::async_runtime::JoinHandle<()>,
+    }
+
+    async fn fixture(rules: Rules) -> Fixture {
+        let h = Harness::new();
+        h.app.manage(Ssh::<MockRuntime>::default());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let config = Arc::new(server::Config {
+            keys: vec![keypair()],
+            auth_rejection_time: std::time::Duration::from_millis(1),
+            auth_rejection_time_initial: Some(std::time::Duration::ZERO),
+            ..Default::default()
+        });
+        let mut srv = rules.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let _ = server::Server::run_on_socket(&mut srv, config, &listener).await;
+        });
+        Fixture { h, port, rules, _server: task }
+    }
+
+    #[derive(Default)]
+    struct Creds {
+        password: Option<&'static str>,
+        key: Option<String>,
+        passphrase: Option<&'static str>,
+        keyboard: bool,
+    }
+
+    async fn connect(f: &Fixture, id: &str, c: Creds) -> Result<(), Value> {
+        ssh_connect(
+            f.h.handle(),
+            id.into(),
+            "127.0.0.1".into(),
+            f.port,
+            "user".into(),
+            c.password.map(String::from),
+            c.key,
+            c.passphrase.map(String::from),
+            c.keyboard,
+        )
+        .await
+    }
+
+    fn password_rules() -> Rules {
+        Rules { password: Some("secret".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn password_authentication() {
+        run(async {
+            let f = fixture(password_rules()).await;
+            connect(&f, "s", Creds { password: Some("secret"), ..Default::default() }).await.unwrap();
+            assert_eq!(f.rules.attempts(), ["password"]);
+        });
+    }
+
+    #[test]
+    fn wrong_password_fails_without_trying_keyboard_unless_asked() {
+        run(async {
+            let f = fixture(Rules { kbd: Some("secret".into()), ..password_rules() }).await;
+            let e = connect(&f, "s", Creds { password: Some("nope"), ..Default::default() }).await.unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+            assert_eq!(e["message"], "All configured authentication methods failed");
+            assert_eq!(f.rules.attempts(), ["password"]);
+            // A failed connect registers no client.
+            assert!(ssh_exec(f.h.handle(), "s".into(), "c".into(), "x".into(), false, String::new()).await.is_err());
+        });
+    }
+
+    #[test]
+    fn keyboard_interactive_answers_every_prompt_with_the_password_after_password_fails() {
+        run(async {
+            let f = fixture(Rules { password: None, kbd: Some("secret".into()), ..Default::default() }).await;
+            connect(&f, "s", Creds { password: Some("secret"), keyboard: true, ..Default::default() }).await.unwrap();
+            assert_eq!(f.rules.attempts(), ["password", "kbd:secret,secret"]);
+        });
+    }
+
+    #[test]
+    fn keyboard_interactive_failure_is_reported() {
+        run(async {
+            let f = fixture(Rules { kbd: Some("other".into()), ..password_rules() }).await;
+            let e = connect(&f, "s", Creds { password: Some("nope"), keyboard: true, ..Default::default() }).await.unwrap_err();
+            assert_eq!(e["message"], "All configured authentication methods failed");
+            assert_eq!(f.rules.attempts(), ["password", "kbd:nope,nope"]);
+        });
+    }
+
+    #[test]
+    fn no_password_is_tried_as_an_empty_password() {
+        run(async {
+            let f = fixture(Rules { password: Some(String::new()), ..Default::default() }).await;
+            connect(&f, "s", Creds::default()).await.unwrap();
+        });
+    }
+
+    #[test]
+    fn private_key_authentication() {
+        run(async {
+            let k = keypair();
+            let f = fixture(Rules { key: Some(k.public_key().clone()), ..Default::default() }).await;
+            connect(&f, "s", Creds { key: Some(openssh(&k)), ..Default::default() }).await.unwrap();
+            assert_eq!(f.rules.attempts(), ["publickey"]);
+        });
+    }
+
+    #[test]
+    fn a_private_key_replaces_password_authentication() {
+        run(async {
+            let f = fixture(Rules { key: Some(keypair().public_key().clone()), ..password_rules() }).await;
+            let e = connect(&f, "s", Creds { key: Some(openssh(&keypair())), password: Some("secret"), keyboard: true, ..Default::default() })
+                .await
+                .unwrap_err();
+            assert_eq!(e["message"], "All configured authentication methods failed");
+            assert!(!f.rules.attempts().iter().any(|a| a == "password" || a.starts_with("kbd")));
+        });
+    }
+
+    #[test]
+    fn empty_private_key_falls_back_to_the_password() {
+        run(async {
+            let f = fixture(password_rules()).await;
+            connect(&f, "s", Creds { key: Some(String::new()), password: Some("secret"), ..Default::default() }).await.unwrap();
+        });
+    }
+
+    #[test]
+    fn encrypted_private_key_needs_its_passphrase() {
+        run(async {
+            let k = keypair();
+            let enc = k.encrypt(&mut rand::rng(), "pass phrase").unwrap();
+            let pem = enc.to_openssh(russh::keys::ssh_key::LineEnding::LF).unwrap().to_string();
+            let f = fixture(Rules { key: Some(k.public_key().clone()), ..Default::default() }).await;
+
+            let none = connect(&f, "a", Creds { key: Some(pem.clone()), ..Default::default() }).await.unwrap_err();
+            assert_eq!(none["message"], "Encrypted private key detected, but no passphrase given");
+            let empty = connect(&f, "a", Creds { key: Some(pem.clone()), passphrase: Some(""), ..Default::default() }).await.unwrap_err();
+            assert_eq!(empty["message"], "Encrypted private key detected, but no passphrase given");
+            let wrong = connect(&f, "a", Creds { key: Some(pem.clone()), passphrase: Some("wrong"), ..Default::default() }).await.unwrap_err();
+            assert_eq!(wrong["code"], "ERR_SSH");
+            assert!(wrong["message"].as_str().unwrap().starts_with("private key:"), "{wrong}");
+            assert!(f.rules.attempts().is_empty(), "key problems are reported before any attempt");
+
+            connect(&f, "a", Creds { key: Some(pem), passphrase: Some("pass phrase"), ..Default::default() }).await.unwrap();
+            assert_eq!(f.rules.attempts(), ["publickey"]);
+        });
+    }
+
+    #[test]
+    fn garbage_private_key_is_reported() {
+        run(async {
+            let f = fixture(Rules::default()).await;
+            let e = connect(&f, "s", Creds { key: Some("not a key".into()), ..Default::default() }).await.unwrap_err();
+            assert!(e["message"].as_str().unwrap().starts_with("private key:"), "{e}");
+        });
+    }
+
+    #[test]
+    fn connect_to_a_closed_port_is_an_ssh_error() {
+        run(async {
+            let mut f = fixture(Rules::default()).await;
+            let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            f.port = l.local_addr().unwrap().port();
+            drop(l);
+            let e = connect(&f, "s", Creds::default()).await.unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+            assert!(e["message"].as_str().unwrap().starts_with("ssh 127.0.0.1:"), "{e}");
+        });
+    }
+
+    async fn connected(rules: Rules) -> Fixture {
+        let f = fixture(rules).await;
+        connect(&f, "s", Creds { password: Some("secret"), ..Default::default() }).await.unwrap();
+        f
+    }
+
+    #[test]
+    fn exec_streams_output_and_reports_the_exit_status() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_exec(f.h.handle(), "s".into(), "c".into(), "status 7".into(), false, String::new()).await.unwrap();
+            let mut out = vec![];
+            while out.len() < 8 {
+                out.extend(f.h.read("c", 1).await);
+            }
+            out.sort();
+            let mut want = b"out\nerr\n".to_vec();
+            want.sort();
+            assert_eq!(out, want, "stdout and stderr both arrive as data");
+            f.h.wait_event("c", "end").await;
+            let close = f.h.wait_event("c", "close").await;
+            assert_eq!(close["code"], 7);
+            assert!(close["signal"].is_null());
+            assert_eq!(f.h.events("c").iter().filter(|e| *e == "close").count(), 1);
+            assert_eq!(f.h.open_sockets(), 0);
+        });
+    }
+
+    #[test]
+    fn exec_reports_a_signal_exit() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_exec(f.h.handle(), "s".into(), "c".into(), "signal".into(), false, String::new()).await.unwrap();
+            let close = f.h.wait_event("c", "close").await;
+            assert!(close["code"].is_null());
+            assert_eq!(close["signal"], "SIGTERM");
+        });
+    }
+
+    #[test]
+    fn exec_writes_reach_the_command_and_end_sends_eof() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_exec(f.h.handle(), "s".into(), "c".into(), "cat".into(), false, String::new()).await.unwrap();
+            f.h.write("c", b"abc").unwrap();
+            f.h.write("c", b"def").unwrap();
+            assert_eq!(f.h.read("c", 6).await, b"abcdef");
+            net_end(f.h.handle(), "c".into(), false);
+            let close = f.h.wait_event("c", "close").await;
+            assert_eq!(close["code"], 0);
+        });
+    }
+
+    #[test]
+    fn exec_with_a_pty_requests_the_terminal() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_exec(f.h.handle(), "s".into(), "c".into(), "cat".into(), true, "vt100".into()).await.unwrap();
+            // Round trip: the pty request precedes the exec on the channel.
+            f.h.write("c", b"x").unwrap();
+            f.h.read("c", 1).await;
+            assert_eq!(*f.rules.ptys.lock().unwrap(), ["vt100"]);
+        });
+    }
+
+    #[test]
+    fn exec_destroy_closes_the_channel() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_exec(f.h.handle(), "s".into(), "c".into(), "cat".into(), false, String::new()).await.unwrap();
+            net_end(f.h.handle(), "c".into(), true);
+            assert!(net_write(f.h.handle(), "c".into(), crate::net::B64_encode(b"x")).is_err());
+            f.h.wait_event("c", "close").await;
+        });
+    }
+
+    #[test]
+    fn commands_on_an_unknown_client_fail() {
+        run(async {
+            let f = fixture(Rules::default()).await;
+            let h = f.h.handle();
+            let e = ssh_exec(h.clone(), "ghost".into(), "c".into(), "x".into(), false, String::new()).await.unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+            assert!(ssh_forward_out(h.clone(), "ghost".into(), "c".into(), "h".into(), 1, "s".into(), 0).await.is_err());
+            assert!(ssh_forward_in(h, "ghost".into(), String::new(), 0).await.is_err());
+        });
+    }
+
+    #[test]
+    fn forward_out_reaches_the_destination_through_the_server() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            let echo = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = echo.local_addr().unwrap().port();
+            tauri::async_runtime::spawn(async move {
+                let (mut s, _) = echo.accept().await.unwrap();
+                let mut buf = [0u8; 256];
+                while let Ok(n) = s.read(&mut buf).await {
+                    if n == 0 || s.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            ssh_forward_out(f.h.handle(), "s".into(), "f".into(), "127.0.0.1".into(), port as u32, "127.0.0.1".into(), 0)
+                .await
+                .unwrap();
+            f.h.write("f", b"through the tunnel").unwrap();
+            assert_eq!(f.h.read("f", 18).await, b"through the tunnel");
+            net_end(f.h.handle(), "f".into(), false);
+            f.h.wait_event("f", "close").await;
+        });
+    }
+
+    #[test]
+    fn forward_out_to_a_closed_port_fails_and_registers_nothing() {
+        run(async {
+            let f = connected(password_rules()).await;
+            let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = l.local_addr().unwrap().port();
+            drop(l);
+            let e = ssh_forward_out(f.h.handle(), "s".into(), "f".into(), "127.0.0.1".into(), port as u32, "127.0.0.1".into(), 0)
+                .await
+                .unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+            assert_eq!(f.h.open_sockets(), 0);
+        });
+    }
+
+    #[test]
+    fn forward_in_returns_the_port_and_announces_incoming_connections() {
+        run(async {
+            let mut f = connected(Rules { allow_forward: true, ..password_rules() }).await;
+            // The server chooses a port for 0.
+            let port = ssh_forward_in(f.h.handle(), "s".into(), "127.0.0.1".into(), 0).await.unwrap();
+            assert_eq!(port, 4242);
+            let ev = f.h.wait("ride-ssh", "s", |p| p["event"] == "tcp connection").await;
+            assert_eq!(ev["conn"], "s/fwd1");
+            assert_eq!(ev["info"]["destIP"], "127.0.0.1");
+            assert_eq!(ev["info"]["destPort"], 4242);
+            assert_eq!(ev["info"]["srcIP"], "10.0.0.1");
+            assert_eq!(ev["info"]["srcPort"], 5555);
+            assert_eq!(f.h.read("s/fwd1", 9).await, b"fwd-hello");
+            f.h.write("s/fwd1", b"back").unwrap();
+            assert_eq!(f.h.read("s/fwd1", 4).await, b"back");
+        });
+    }
+
+    #[test]
+    fn forward_in_for_a_fixed_port_returns_that_port() {
+        run(async {
+            let f = connected(Rules { allow_forward: true, ..password_rules() }).await;
+            assert_eq!(ssh_forward_in(f.h.handle(), "s".into(), String::new(), 7000).await.unwrap(), 7000);
+        });
+    }
+
+    #[test]
+    fn refused_forward_in_is_an_error() {
+        run(async {
+            let f = connected(password_rules()).await;
+            let e = ssh_forward_in(f.h.handle(), "s".into(), "127.0.0.1".into(), 0).await.unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+        });
+    }
+
+    #[test]
+    fn end_disconnects_forgets_the_client_and_emits_close() {
+        run(async {
+            let mut f = connected(password_rules()).await;
+            ssh_end(f.h.handle(), "s".into()).await;
+            f.h.wait("ride-ssh", "s", |p| p["event"] == "close").await;
+            let e = ssh_exec(f.h.handle(), "s".into(), "c".into(), "cat".into(), false, String::new()).await.unwrap_err();
+            assert!(e["message"].as_str().unwrap().contains("not connected"), "{e}");
+            // Ending an unknown client still reports close.
+            ssh_end(f.h.handle(), "never".into()).await;
+            f.h.wait("ride-ssh", "never", |p| p["event"] == "close").await;
+        });
+    }
 }
