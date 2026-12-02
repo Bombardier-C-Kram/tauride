@@ -132,7 +132,7 @@ pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String>
     }).await
 }
 
-async fn focused(window: &WebviewWindow) -> Result<bool, String> {
+pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
     #[cfg(not(target_os = "macos"))]
     if !window.is_focused().map_err(input_error)? { return Ok(false); }
     #[cfg(target_os = "macos")]

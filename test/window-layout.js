@@ -124,6 +124,32 @@ for (const floating of [false, true]) {
   });
 }
 
+test('floating editor window reports native focus', async t => {
+  if (process.platform === 'linux' && process.env.DISPLAY && !process.env.RIDE_TEST_WM) {
+    t.pass();
+    return;
+  }
+  const app = t.context.app;
+  const c = app.client;
+  const { main } = await openEditor(c, 'focusFixture', true);
+  const wait = async (editorFocused, message) => {
+    let windows;
+    await c.waitUntil(async () => {
+      windows = await app.getWindowState();
+      const editors = windows.filter(w => w.visible && w.label !== 'main');
+      const mainWindow = windows.find(w => w.label === 'main');
+      return editors.length > 0 && mainWindow
+        && editors.some(w => w.focused) === editorFocused && mainWindow.focused === !editorFocused;
+    }, { timeout: 10000, timeoutMsg: message });
+    return windows;
+  };
+  await wait(true, 'Floating editor did not report native focus');
+  await c.switchToWindow(main);
+  await c.execute(() => D.wm.main().focus());
+  await wait(false, 'Main window did not regain reported native focus');
+  t.pass();
+});
+
 async function helperState(c, selector, content, buttons) {
   return c.execute((rootSelector, fieldSelector, buttonSelectors) => {
     const rect = node => {
