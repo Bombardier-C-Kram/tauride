@@ -47,6 +47,7 @@ Dyalog on PATH. Set `RIDE_TEST_DYALOG` to use a specific interpreter executable.
     npm test
     npm test -- test/se.js
     npm run test:connection
+    npm run test:layout
     npm run test:unit
 
 `test:connection` runs the three connection-screen cases that do not need an
@@ -62,9 +63,21 @@ native input commands, and disables single-instance redirection. Ordinary builds
 exclude the automation code. Each test gets a fresh preference directory and an
 app process; normal teardown quits that process and removes its profile. AVA uses
 child processes with a 60-second inactivity timeout. A test-only stdin pipe also
-quits the app and its owned interpreters if a worker terminates abruptly. Inherited
+quits the app and its owned interpreters if a worker terminates abruptly. The
+harness records the interpreters the app spawned (`ui_test_spawned_pids`, with
+descendants) and teardown fails if any of them outlives the app; interpreters it
+did not record are never inspected or killed. Inherited
 `RIDE_*` startup settings are cleared. Existing Ride preferences and sessions are
 not used.
+
+Native pointer commands (`ui_test_click`, `ui_test_drag`, `ui_test_frame`; helpers
+`click`, `drag`, `frame` in `test/_utils.js`) take logical coordinates measured from
+the webview or, with `frame: 'outer'`, from the window's outer frame. A drag posts
+one move per 16 ms from a worker thread, never the main thread, and releases the
+left button on every exit path. The pointer rests 100 ms before every press and, in
+a drag, before the release. The start and the end of a drag must lie
+inside the frame, except that in the outer frame the end may lie up to 200 points
+beyond it, so that a drag on a window edge can enlarge the window.
 
 Keyboard, clipboard and hover cases use native input because the embedded
 WebDriver's synthetic events do not implement those interactions faithfully.
@@ -81,6 +94,37 @@ set `RIDE_TEST_BINARY` to its path; this skips the build, so rebuild it after so
 changes. `CARGO_TARGET_DIR` overrides the test build directory and binary lookup.
 Use a separate target directory from ordinary builds. AVA arguments pass through
 `npm test --`, for example `npm test -- test/cn.js --match=cn-start-raw`.
+
+### Layout tests
+
+`npm run test:layout` runs `test/layout-walk.js`, `test/layout-gestures.js` and
+`test/layout-regressions.js` against a live interpreter. `test/_layout.js` holds a model of the expected window
+and pane layout and a checker that compares it with the DOM and with the native
+window geometry and focus; `test/_layout_driver.js` applies actions to the app.
+
+`layout-walk.js` runs a seeded random walk of layout actions (opens and closes
+editors and tracers, toggles the floating and panel preferences, maximises and
+restores, resizes, moves focus, reconnects) and checks
+every invariant after each step. Seeds 1, 2, 3, 5, 8 and 13 always run, each as the
+test `walk seed <s>`. `RIDE_LAYOUT_WALK=<n>` adds `n` more seeds, numbered from 100.
+A failure prints the seed, the step and the actions up to that step. To replay it:
+
+    npm test -- test/layout-walk.js --match="walk seed 8"
+    RIDE_LAYOUT_WALK=1 npm test -- test/layout-walk.js --match="walk seed 100"
+
+The extra seeds exist only when `RIDE_LAYOUT_WALK` is set, so replaying one needs it.
+
+`layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
+maximise and restore, and the close button. The title-bar drag and the window-edge
+resize use native window decorations and run only on macOS and Windows; they are
+skipped on Linux. The other gesture tests run on every platform.
+
+Failures caused by open issues are listed in `KNOWN_BUGS` in `test/_layout.js`.
+Each entry is keyed by issue number and filters only the messages that bug
+produces, so the walk still fails on anything else. Every entry has a matching
+`test.failing` reproducer in `test/layout-regressions.js`, which AVA reports as a
+known failure. When a bug is fixed, AVA fails its reproducer because it now
+passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.
 
 ## Zero-footprint Ride
 

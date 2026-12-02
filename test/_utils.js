@@ -5,7 +5,7 @@ exports.resolveDyalog = resolveDyalog;
 exports.readClipboard = readClipboard;
 async function nativeInput(client, command, args) {
   try {
-    await client.execute((name, options) => window.__TAURI_INTERNALS__.invoke(name, options), command, args);
+    return await client.execute((name, options) => window.__TAURI_INTERNALS__.invoke(name, options), command, args);
   } catch (error) { throw new Error(error.message); }
 }
 exports.keys = async (client, ...keys) => nativeInput(client, 'ui_test_keys', { keys });
@@ -20,13 +20,33 @@ exports.setFieldValue = async (client, element, value) => client.execute((field,
   if (field.value !== text) throw new Error('Field did not retain the requested value');
 }, element, value);
 
+const center = (client, element) => client.execute((target) => {
+  const rect = target.getBoundingClientRect();
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+}, element);
+// A point is `{ x, y }` in CSS pixels (or in outer-frame points with frame 'outer');
+// anything else is an element, targeted at its centre.
+const pointOf = async (client, target) => (target && typeof target.x === 'number' && typeof target.y === 'number')
+  ? { x: target.x, y: target.y } : center(client, target);
+
 exports.moveTo = async (client, element) => {
-  const position = await client.execute((target) => {
-    const rect = target.getBoundingClientRect();
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  }, element);
-  await nativeInput(client, 'ui_test_move_to', position);
+  await nativeInput(client, 'ui_test_move_to', await center(client, element));
 };
+
+exports.clickAt = (client, x, y, frame = 'webview') => nativeInput(client, 'ui_test_click', { x, y, frame });
+exports.click = async (client, target) => {
+  const { x, y } = await pointOf(client, target);
+  await exports.clickAt(client, x, y);
+};
+
+exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAfterPress = false } = {}) => {
+  const start = await pointOf(client, from);
+  const end = await pointOf(client, to);
+  await nativeInput(client, 'ui_test_drag', { from: [start.x, start.y], to: [end.x, end.y], steps, frame, failAfterPress });
+};
+
+// Window geometry in logical points: `{ outer: {x, y, width, height}, inset: {left, top}, scale }`.
+exports.frame = (client) => nativeInput(client, 'ui_test_frame', {});
 
 exports.inWin = function (id, s) {
   const w = D.ide.wins[id];

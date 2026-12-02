@@ -369,10 +369,11 @@ async function withStartupFixture(scenario, action) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {};
-      record({ path: req.url, method: req.method, timeout: body.timeout_ms, quit: String(body.script).includes('quit_all') });
+      record({ path: req.url, method: req.method, timeout: body.timeout_ms, quit: String(body.script).includes('quit_all'), pids: String(body.script).includes('ui_test_spawned_pids') });
       if (req.url === '/status') return send(res, 200, { value: { ready: true } });
       if (req.url === '/session') return send(res, 200, { value: { sessionId: 'fixture', capabilities: { browserName: 'wry' } } });
       if (req.method === 'GET' && req.url === '/session/fixture/window') return send(res, 200, { value: 'main' });
+      if (req.url.endsWith('/execute/sync') && String(body.script).includes('ui_test_spawned_pids')) return send(res, 200, { value: [] });
       if (req.url === '/wdio/eval' || req.url.endsWith('/execute/sync') && !String(body.script).includes('quit_all')) {
         const direct = req.url === '/wdio/eval';
         if (scenario.nativeDialog && !direct) {
@@ -479,7 +480,7 @@ for (const scenario of [{ error: 'fixture HTTP execution failed' }, { scriptErro
       const reads = events().filter(e => e.path === '/wdio/eval');
       assert.equal(reads.length, 1, 'Only the failure-only diagnostic probe uses DirectEval');
       assert.equal(reads[0].timeout, 1500);
-      assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit).length, 1);
+      assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
       assert.equal(events().some(e => e.ordinaryReadHeld), false);
     });
   });
@@ -527,7 +528,7 @@ test('native startup dialog preempts a held ordinary read and exits through its 
     assert.ok(Date.now() - started < 4000, 'Alert failure does not wait for a blocked 10-second WebDriver request');
     assert.equal(app.isRunning(), false);
     assert.equal(fs.existsSync(app.userData), false);
-    assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit).length, 1);
+    assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
     assert.equal(events().some(e => e.quit), false, 'Modal cleanup does not dispatch blocked JavaScript');
     assert.equal(events().some(e => e.ownershipEOF), true);
   });

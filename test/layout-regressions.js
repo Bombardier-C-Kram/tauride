@@ -1,0 +1,191 @@
+const test = require('ava');
+const { TauriApplication } = require('./_tauri');
+const { initialModel, apply } = require('./_layout');
+const { perform, settle, focusObservable } = require('./_layout_driver');
+const { click, drag } = require('./_utils');
+
+// Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
+// expected failure: they are reported with t.pass, so AVA flags the test as unexpectedly passing.
+const reproduce = async (t, setup, symptom) => {
+  let context;
+  try {
+    context = await setup();
+  } catch (error) {
+    console.error(`SETUP FAILED, not the bug: ${error.message}`);
+    t.pass(`setup failed: ${error.message}`);
+    return;
+  }
+  try {
+    await symptom(context);
+  } catch (error) {
+    // Assertion failures are recorded by AVA and are the bug; an error thrown here is not.
+    console.error(`SYMPTOM PHASE ERROR, not the bug: ${error.message}`);
+    t.pass(`symptom phase error: ${error.message}`);
+  }
+};
+
+const must = (condition, message) => { if (!condition) throw new Error(`precondition: ${message}`); };
+
+const start = async (t, prefs) => {
+  const app = new TauriApplication({ src: 'se', interpreter: true });
+  t.teardown(() => app.stop());
+  await app.start();
+  await app.client.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, { floatSingle: 0, ...prefs });
+  return { app, c: app.client, model: initialModel(prefs) };
+};
+
+const act = async (ctx, action) => {
+  await perform(ctx.app, ctx.model, action);
+  ctx.model = apply(ctx.model, action);
+};
+
+const maximised = (c) => c.execute(() => ({ item: !!D.ide.gl._maximisedItem, marked: document.querySelectorAll('.lm_maximised').length }));
+
+// The maximised session pane fills the viewport.
+const sessionFills = async (app) => {
+  const main = (await settle(app)).windows[0];
+  const session = main.ide.panes.find((p) => p.id === 'session');
+  return { session: session.rect, width: main.width };
+};
+
+test.failing('#206 saving a remembered window position overwrites editWins.getDefault()', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
+    ctx.before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
+    await act(ctx, { type: 'openEditor', name: 'Rem1' });
+    const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
+    await ctx.c.switchToWindow(label);
+    try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
+    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
+    await ctx.c.waitUntil(() => ctx.c.execute(() => D.prf.editWins().width === 700),
+      { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' });
+    return ctx;
+  }, async ({ c, before }) => {
+    t.is(await c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
+  });
+});
+
+test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { wse: 1, dbg: 1 });
+    for (const action of [
+      { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
+      { type: 'resize', target: 'main', width: 811, height: 616 },
+    ]) await act(ctx, action);
+    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the stop');
+    const before = await sessionFills(ctx.app);
+    must(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
+    await act(ctx, { type: 'openTracer' });
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+    return ctx;
+  }, async (ctx) => {
+    const mx = await maximised(ctx.c);
+    t.deepEqual(mx, { item: true, marked: 1 }, 'still maximised');
+    const { session, width } = await sessionFills(ctx.app);
+    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+  });
+});
+
+test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { wse: 1 });
+    await act(ctx, { type: 'openTracer' });
+    await act(ctx, { type: 'maximise', id: 'session' });
+    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the close');
+    await act(ctx, { type: 'close', via: 'CAW' });
+    must(ctx.model.panes.length === 0, 'the tracer is closed');
+    return ctx;
+  }, async (ctx) => {
+    t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+    const { session, width } = await sessionFills(ctx.app);
+    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+  });
+});
+
+test.failing('#207 a floating tracer window keeps the OS focus after a stop', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle: 1 });
+    await act(ctx, { type: 'openEditor', name: 'Fl1' });
+    await act(ctx, { type: 'openTracer' });
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && p.floating), 'a floating tracer is open');
+    return ctx;
+  }, async ({ app, c, model }) => {
+    // The floating window that holds the tracer, found through the main window's proxy for it.
+    const tracer = await c.execute(() => {
+      const w = Object.values(D.ide.wins).find((x) => x.tc);
+      return D.wm.get(w.bwId).label;
+    });
+    const sample = async () => {
+      const states = await app.getWindowState();
+      const of = (label) => !!(states.find((w) => w.label === label) || {}).focused;
+      return { main: of('main'), tracer: of(tracer) };
+    };
+    // The same sample three times, 200 ms apart.
+    let last = [];
+    await c.waitUntil(async () => {
+      last = [...last.slice(-2), JSON.stringify(await sample())];
+      return last.length === 3 && last.every((x) => x === last[0]);
+    }, { timeout: 10000, interval: 200, timeoutMsg: 'window focus did not settle' });
+    const state = JSON.parse(last[0]);
+    if (!state.main && !state.tracer) throw new Error('no Tauride window has the focus: another application took it');
+    t.true(model.panes.some((p) => p.floating), 'a floating tracer is open');
+    // Expected: a stop gives the session, in the main window, the focus.
+    t.true(state.main, 'the main window is the OS-focused window');
+    t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
+  });
+});
+
+// Ride rebinds a tab press to focus its editor (src/ide.js), so a layout gesture on an editor is
+// expected to leave the keyboard focus in that editor.
+const focusAfterGesture = (gesture) => async (t) => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, {});
+    if (focusObservable()) await ctx.c.waitUntil(() => ctx.c.execute(async () => {
+      await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+    }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
+    await act(ctx, { type: 'openEditor', name: 'Focus1' });
+    await settle(ctx.app);
+    must(await inEditor(ctx.c), 'the editor has the keyboard focus before the gesture');
+    await gesture(ctx);
+    await settle(ctx.app);
+    return ctx;
+  }, async ({ c }) => {
+    t.true(await inEditor(c), 'document.activeElement lies inside the editor after the gesture');
+  });
+};
+const inEditor = (c) => c.execute(() => {
+  const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');
+  return !!(w && w.dom && w.dom.contains(document.activeElement));
+});
+const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
+  const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
+    && (name == null || e.textContent.trim() === name))[0];
+  if (!el) throw new Error(`no visible ${sel}`);
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, selector, text || null);
+
+test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(async ({ c }) => {
+  // The held tab's stack is removed, so the session spans the layout: drop on its bottom 25%.
+  const root = await c.execute(() => {
+    const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
+    return { left: b.left, top: b.top, width: b.width, height: b.height };
+  });
+  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+}));
+
+test.failing('#208 keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+}));
+
+test.failing('#208 keyboard focus is lost after the restore button', focusAfterGesture(async (ctx) => {
+  const { c } = ctx;
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+  ctx.model = apply(ctx.model, { type: 'maximise', id: ctx.model.panes[0].id });
+  // Focus is lost by the maximise click; give it back, so that the restore click alone is observed.
+  await act(ctx, { type: 'focus', id: ctx.model.panes[0].id });
+  must(await inEditor(c), 'the editor has the keyboard focus again before the restore click');
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+}));

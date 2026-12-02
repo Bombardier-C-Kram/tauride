@@ -34,7 +34,37 @@ pub struct Procs {
     groups: Mutex<HashSet<i32>>,
 }
 
+/// `pid` and every process descended from it, found by parent.
+#[cfg(unix)]
+fn tree(pid: u32, out: &mut Vec<i32>) {
+    out.push(pid as i32);
+    let children = std::process::Command::new("pgrep").args(["-P", &pid.to_string()]).output();
+    for c in children.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default().split_whitespace() {
+        if let Ok(c) = c.parse() {
+            tree(c, out);
+        }
+    }
+}
+
 impl Procs {
+    /// Every running spawned process and what it started. Windows reports the
+    /// spawned PIDs alone, as `taskkill /T` covers their descendants.
+    #[cfg(feature = "ui-tests")]
+    pub fn spawned_pids(&self) -> Vec<u32> {
+        // The lock is not held while `tree` runs pgrep.
+        let top: Vec<u32> = self.running.lock().unwrap().values().map(|spawned| spawned.pid).collect();
+        #[cfg(unix)]
+        {
+            let mut all = Vec::new();
+            for pid in top {
+                tree(pid, &mut all);
+            }
+            all.into_iter().map(|p| p as u32).collect()
+        }
+        #[cfg(not(unix))]
+        top
+    }
+
     fn insert(&self, id: &str, pid: u32, group: Option<i32>, stdin: Option<tokio::process::ChildStdin>) {
         #[cfg(unix)]
         if let Some(group) = group {
@@ -88,15 +118,6 @@ impl Procs {
     /// moment gets SIGKILL: with the app gone nothing can reach it.
     #[cfg(unix)]
     fn reap(&self) {
-        fn tree(pid: u32, out: &mut Vec<i32>) {
-            out.push(pid as i32);
-            let children = std::process::Command::new("pgrep").args(["-P", &pid.to_string()]).output();
-            for c in children.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default().split_whitespace() {
-                if let Ok(c) = c.parse() {
-                    tree(c, out);
-                }
-            }
-        }
         let mut targets = Vec::new();
         for spawned in self.running.lock().unwrap().values() {
             tree(spawned.pid, &mut targets);

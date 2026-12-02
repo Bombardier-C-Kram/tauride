@@ -35,7 +35,8 @@ browser-only Ride.
   connect screen, `RIDE_TAURI_DEBUG=1` logs window and menu traffic, `RIDE_LOG`,
   `RIDE_CONNECT=host:port`. Webview `console.error`/`warn` and uncaught errors are
   printed on stderr as `[webview ...]`. `RIDE_DEVTOOLS=1` opens devtools on
-  the main window at launch.
+  the main window at launch. `RIDE_LAYOUT_WALK=<n>` adds `n` random-walk seeds to
+  `npm run test:layout`.
 - `npm test` builds and runs the Tauri UI suite (AVA/WebdriverIO). It needs a
   Dyalog interpreter on PATH or `RIDE_TEST_DYALOG`, plus an unlocked desktop for
   native input. See `tauri/README.md` for test setup and focused runs.

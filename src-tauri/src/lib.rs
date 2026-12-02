@@ -31,6 +31,10 @@ async fn ui_test_window_state(app: AppHandle, label: String) -> Result<Value, St
     let w = app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?;
     let size = w.inner_size().map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
+    let focused = ui_tests::focused(&w).await?;
+    #[cfg(not(target_os = "macos"))]
+    let focused = w.is_focused().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
     let sheet_focused = ui_tests::owned_sheet_focused(&w).await?;
     #[cfg(not(target_os = "macos"))]
     let sheet_focused = false;
@@ -58,7 +62,7 @@ async fn ui_test_window_state(app: AppHandle, label: String) -> Result<Value, St
         "title": w.title().map_err(|e| e.to_string())?,
         "visible": w.is_visible().map_err(|e| e.to_string())?,
         "minimized": w.is_minimized().map_err(|e| e.to_string())?,
-        "focused": w.is_focused().map_err(|e| e.to_string())?,
+        "focused": focused,
         "devtoolsOpen": w.is_devtools_open(),
         "sheetFocused": sheet_focused,
         "width": size.width,
@@ -263,7 +267,15 @@ pub fn run() {
             #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_move_to,
             #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_click,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_drag,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_frame,
+            #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_menu_command,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_spawned_pids,
             log,
             native_services::native_open,
             native_services::native_message,
