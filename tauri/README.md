@@ -117,6 +117,24 @@ changes. `CARGO_TARGET_DIR` overrides the test build directory and binary lookup
 Use a separate target directory from ordinary builds. AVA arguments pass through
 `npm test --`, for example `npm test -- test/cn.js --match=cn-start-raw`.
 
+`RIDE_TEST_BINARY_ARGS` (a JSON array of strings) supplies arguments to that binary.
+The harness unit tests in `tests-node/ui-harness.js` use it to run a fixture app as a
+Node script with `RIDE_TEST_BINARY` set to `process.execPath`, which needs no shebang
+or execute bit and so works on Windows.
+
+### Platform coverage without a display
+
+`npm run test:unit` covers the Windows and Linux frontend without a desktop:
+`tests-node/html-menu.js` (the HTML menu bar in `src/menu.js`: menu definition and
+conditions, accelerator labels, enabled and checked state, keyboard navigation) and
+`tests-node/nonmac-shortcuts.js` (default shortcut tables, key mapping, keyboard
+layouts and the prefix key). They load the real `src/` modules through
+`tests-node/support/frontend.js`; `tests-node/support/dom.js` stands in for the browser
+DOM. The platform-independent request handling of the native file dialogs
+(`FileRequest` in `src-tauri/src/dialog.rs`) is covered by Rust unit tests. The GTK and
+Win32 dialogs themselves, and `mk zf` (which needs `zip` and symlinks, see
+`tests-node/build.js`), are tested only on their own platform.
+
 ### Layout tests
 
 `npm run test:layout` runs `test/layout-walk.js`, `test/layout-gestures.js` and
