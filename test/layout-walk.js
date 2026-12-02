@@ -106,6 +106,18 @@ const clearStack = async (app) => {
   throw new Error('⎕SI did not clear');
 };
 
+// Checks `snap`. When another application holds the OS focus, gives the expected window the
+// focus again and checks once more.
+const checkSnapshot = async (app, m, prev, snap) => {
+  let messages = withoutKnownBugs(check(snap, m, prev), m);
+  if (messages.some((x) => x.startsWith('os focus lost')) && m.focus) {
+    await perform(app, m, { type: 'focus', id: m.focus });
+    snap = await settle(app);
+    messages = withoutKnownBugs(check(snap, m, prev), m);
+  }
+  return { messages, snap };
+};
+
 const describe = (seed, i, actions, messages) => `seed=${seed} step=${i} actions=${JSON.stringify(actions.slice(0, i + 1))}\n${messages.join('\n')}`;
 
 test('covering array rows', async t => {
@@ -120,9 +132,9 @@ test('covering array rows', async t => {
     for (const action of [{ type: 'openEditor', name: 'Row1' }, { type: 'openTracer' }]) {
       await perform(app, m, action);
       m = apply(m, action);
-      const snap = await settle(app);
-      t.deepEqual(withoutKnownBugs(check(snap, m, prev), m), [], `row ${JSON.stringify(row)} after ${action.type}`);
-      prev = snap;
+      const checked = await checkSnapshot(app, m, prev, await settle(app));
+      t.deepEqual(checked.messages, [], `row ${JSON.stringify(row)} after ${action.type}`);
+      prev = checked.snap;
     }
     t.deepEqual(await sessionCheck(app, m), [], `session in row ${JSON.stringify(row)}`);
     await perform(app, m, { type: 'close', via: 'CAW' });
@@ -157,10 +169,10 @@ async function runWalk(t, seed) {
     try {
       await perform(app, m, action);
       m = apply(m, action);
-      const snap = await settle(app);
-      messages = withoutKnownBugs(check(snap, m, prev), m);
+      const checked = await checkSnapshot(app, m, prev, await settle(app));
+      ({ messages } = checked);
       if (heavyStep(action, i)) messages.push(...await sessionCheck(app, m));
-      prev = snap;
+      prev = checked.snap;
     } catch (e) {
       messages = [`error: ${e.message}`];
     }

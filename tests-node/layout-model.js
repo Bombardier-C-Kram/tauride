@@ -364,20 +364,55 @@ test('check expects the editor toolbar only with an editor tab in front', () => 
   assert.equal(messages(mk(true, false), off).filter((x) => x.includes('toolbar')).length, 1);
 });
 
-test('known bug filter drops only the matching symptom', () => {
-  const max = { ...L.initialModel({}), maximised: 'session' };
+test('known bug filter drops only the latched symptom', () => {
   const none = L.initialModel({});
+  const latch = (n) => ({ ...none, bugLatch: { [n]: true } });
+  const small = 'window main: pane session too small (12x289)';
+  const other = 'window main: pane ed0 too small (12x289)';
   const fill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
-  assert.deepEqual(L.withoutKnownBugs([fill], max), []);
-  assert.deepEqual(L.withoutKnownBugs([fill], none), [fill]);
-  assert.deepEqual(L.withoutKnownBugs([fill, 'editor ed0: text changed'], max), ['editor ed0: text changed']);
-  assert.deepEqual(L.withoutKnownBugs(['window main: pane session too small (12x289)'], none), []);
-  assert.deepEqual(L.withoutKnownBugs(['window main: pane ed0 too small (12x289)'], none), ['window main: pane ed0 too small (12x289)']);
+  const overlap = 'window main: panes wse and session overlap';
+  const unrelatedOverlap = 'window main: panes wse and ed0 overlap';
+  assert.deepEqual(L.withoutKnownBugs([small, fill], none), [small, fill]);
+  for (const n of [204, 205]) {
+    assert.deepEqual(L.withoutKnownBugs([small, fill, overlap], latch(n)), []);
+    assert.deepEqual(L.withoutKnownBugs([other, unrelatedOverlap, 'editor ed0: text changed'], latch(n)),
+      [other, unrelatedOverlap, 'editor ed0: text changed']);
+  }
   const floating = L.apply(L.initialModel({ floating: true }), { type: 'openTracer' });
   const focus = 'focus: window main is not focused for session';
   assert.deepEqual(L.withoutKnownBugs([focus], floating), []);
   assert.deepEqual(L.withoutKnownBugs([focus], L.apply(none, { type: 'openTracer' })), [focus]);
   assert.deepEqual(L.withoutKnownBugs(['focus: window main is not focused for ed0'], floating), ['focus: window main is not focused for ed0']);
+});
+
+test('the model latches the triggers of bugs 204 and 205', () => {
+  let m = L.initialModel({ wse: true, dbg: true });
+  m = L.apply(m, { type: 'maximise', id: 'session' });
+  const opened = L.apply(m, { type: 'openTracer' });
+  assert.deepEqual(opened.bugLatch, { 204: true });
+  assert.deepEqual(L.apply(L.initialModel({ wse: true }), { type: 'maximise', id: 'session' }).bugLatch, {});
+  assert.deepEqual(L.apply(L.apply(L.initialModel({ wse: true }), { type: 'maximise', id: 'session' }), { type: 'openTracer' }).bugLatch, {});
+  let c = L.apply(L.initialModel({}), { type: 'openTracer' });
+  c = L.apply(c, { type: 'maximise', id: 'session' });
+  assert.deepEqual(L.apply(c, { type: 'close', via: 'CAW' }).bugLatch, { 205: true });
+  assert.deepEqual(L.apply(opened, { type: 'reconnect' }).bugLatch, {});
+});
+
+test('check tells a lost OS focus from focus in another window', () => {
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const mk = (mainFocused, otherFocused) => snapshot([
+    win({ focused: mainFocused }, {
+      panes: [pane('session', 'session', rect(0, 0, 500, 700)), pane(id, 'editor', rect(500, 0, 500, 700))],
+      gl: ['session', id], wins: [id], activeElementPane: id, chrome,
+    }),
+    win({ label: 'w9', visible: true, pooled: true, focused: otherFocused, width: 600, height: 600 }, {}),
+  ]);
+  const focusMessages = (s) => messages(s, m).filter((x) => /focus/.test(x));
+  assert.ok(focusMessages(mk(false, false)).every((x) => x.startsWith('os focus lost')) && focusMessages(mk(false, false)).length === 1);
+  assert.ok(focusMessages(mk(false, true)).every((x) => x.startsWith('focus: window main is not focused')) && focusMessages(mk(false, true)).length === 1);
 });
 
 test('focusing a pane outside the maximised stack restores the layout', () => {

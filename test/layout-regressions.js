@@ -14,7 +14,13 @@ const reproduce = async (t, setup, symptom) => {
     t.pass(`setup failed: ${error.message}`);
     return;
   }
-  await symptom(context);
+  try {
+    await symptom(context);
+  } catch (error) {
+    // Assertion failures are recorded by AVA and are the bug; an error thrown here is not.
+    console.error(`SYMPTOM PHASE ERROR, not the bug: ${error.message}`);
+    t.pass(`symptom phase error: ${error.message}`);
+  }
 };
 
 const must = (condition, message) => { if (!condition) throw new Error(`precondition: ${message}`); };
@@ -102,9 +108,28 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
     await act(ctx, { type: 'openTracer' });
     must(ctx.model.panes.some((p) => p.kind === 'tracer' && p.floating), 'a floating tracer is open');
     return ctx;
-  }, async ({ app }) => {
-    await settle(app);
-    const main = (await app.getWindowState()).find((w) => w.label === 'main');
-    t.true(main.focused, 'the main window is the OS-focused window');
+  }, async ({ app, c, model }) => {
+    // The floating window that holds the tracer, found through the main window's proxy for it.
+    const tracer = await c.execute(() => {
+      const w = Object.values(D.ide.wins).find((x) => x.tc);
+      return D.wm.get(w.bwId).label;
+    });
+    const sample = async () => {
+      const states = await app.getWindowState();
+      const of = (label) => !!(states.find((w) => w.label === label) || {}).focused;
+      return { main: of('main'), tracer: of(tracer) };
+    };
+    // The same sample three times, 200 ms apart.
+    let last = [];
+    await c.waitUntil(async () => {
+      last = [...last.slice(-2), JSON.stringify(await sample())];
+      return last.length === 3 && last.every((x) => x === last[0]);
+    }, { timeout: 10000, interval: 200, timeoutMsg: 'window focus did not settle' });
+    const state = JSON.parse(last[0]);
+    if (!state.main && !state.tracer) throw new Error('no Tauride window has the focus: another application took it');
+    t.true(model.panes.some((p) => p.floating), 'a floating tracer is open');
+    // Expected: a stop gives the session, in the main window, the focus.
+    t.true(state.main, 'the main window is the OS-focused window');
+    t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
   });
 });
