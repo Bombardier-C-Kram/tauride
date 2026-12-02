@@ -253,7 +253,7 @@ pub fn run() {
         .manage(winstate::WinState::load())
         .manage(net::Net::default())
         .manage(proc::Procs::default())
-        .manage(ssh::Ssh::default())
+        .manage(ssh::Ssh::<tauri::Wry>::default())
         .manage(agent::Agent::default())
         .manage(companion::Companion::default())
         .manage(transcript::Transcript::default())
