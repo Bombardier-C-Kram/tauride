@@ -2,6 +2,7 @@ const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply } = require('./_layout');
 const { perform, settle } = require('./_layout_driver');
+const { click, drag } = require('./_utils');
 
 // Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
 // expected failure: they are reported with t.pass, so AVA flags the test as unexpectedly passing.
@@ -133,3 +134,48 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
     t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
   });
 });
+
+// Ride rebinds a tab press to focus its editor (src/ide.js), so a layout gesture on an editor is
+// expected to leave the keyboard focus in that editor.
+const focusAfterGesture = (gesture) => async (t) => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, {});
+    await ctx.c.waitUntil(() => ctx.c.execute(async () => {
+      await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+    }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
+    await act(ctx, { type: 'openEditor', name: 'Focus1' });
+    await settle(ctx.app);
+    must(await inEditor(ctx.c), 'the editor has the keyboard focus before the gesture');
+    await gesture(ctx);
+    await settle(ctx.app);
+    return ctx;
+  }, async ({ c }) => {
+    t.true(await inEditor(c), 'document.activeElement lies inside the editor after the gesture');
+  });
+};
+const inEditor = (c) => c.execute(() => {
+  const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');
+  return !!(w && w.dom && w.dom.contains(document.activeElement));
+});
+const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
+  const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
+    && (name == null || e.textContent.trim() === name))[0];
+  if (!el) throw new Error(`no visible ${sel}`);
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, selector, text || null);
+
+test.failing('#TBD keyboard focus is lost after a tab drag', focusAfterGesture(async ({ c }) => {
+  // The held tab's stack is removed, so the session spans the layout: drop on its bottom 25%.
+  const root = await c.execute(() => {
+    const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
+    return { left: b.left, top: b.top, width: b.width, height: b.height };
+  });
+  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+}));
+
+test.failing('#TBD keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
+  await click(c, await visibleCentre(c, '.lm_maximise'));
+}));

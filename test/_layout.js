@@ -227,6 +227,13 @@ const apply = (model, action) => {
       m.focus = action.id;
       reveal(m, action.id);
       break;
+    case 'gesture':
+      // A pointer gesture performed by a test: the layout changes outside the model's actions.
+      // `focus` is the pane that should hold the keyboard focus afterwards. `focusLoss` latches
+      // the known bug that a gesture drops that focus.
+      m.focus = action.focus || null;
+      if (action.focusLoss) m.bugLatch.focusGesture = true;
+      break;
     case 'reconnect':
       m.bugLatch = {};
       m.panes = [];
@@ -457,6 +464,11 @@ const KNOWN_BUGS = [
     issue: 207,
     matches: (message, model) => /^focus: window .* is not focused for session$/.test(message)
       && model.panes.some((p) => p.kind === 'tracer' && p.floating),
+  },
+  // Reproducer: '#TBD keyboard focus is lost after a tab drag' and the like, one per gesture.
+  {
+    issue: 'TBD',
+    matches: (message, model) => !!model.bugLatch.focusGesture && /^focus: activeElement is in null not /.test(message),
   },
 ];
 const withoutKnownBugs = (messages, model) => messages.filter((x) => !KNOWN_BUGS.some((b) => b.matches(x, model)));

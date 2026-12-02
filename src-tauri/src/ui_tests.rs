@@ -369,7 +369,7 @@ async fn geometry(window: &WebviewWindow) -> Result<Geometry, String> {
 /// Maps a point in logical units, measured from the webview's or the outer frame's
 /// top-left corner, to a screen position. A point outside that frame is an error, except
 /// for the end of a drag in the outer frame (`leaving`): dragging a window edge outwards
-/// ends beyond the frame.
+/// ends beyond the frame, by at most `LEAVING_MARGIN` logical units.
 async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, leaving: bool) -> Result<(i32, i32), String> {
     if !x.is_finite() || !y.is_finite() { return Err("Pointer coordinates must be finite".into()); }
     let name = frame.unwrap_or("webview");
@@ -377,13 +377,16 @@ async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, 
     let geometry = geometry(window).await?;
     let rect = if name == "outer" { geometry.outer } else { geometry.webview };
     let (dx, dy) = (x * geometry.unit, y * geometry.unit);
-    if !(leaving && name == "outer") && (x < 0.0 || y < 0.0 || dx >= rect.width || dy >= rect.height) {
+    let margin = if leaving && name == "outer" { LEAVING_MARGIN * geometry.unit } else { 0.0 };
+    if dx < -margin || dy < -margin || dx >= rect.width + margin || dy >= rect.height + margin {
         return Err(format!("Pointer target is outside the {}", if name == "outer" { "window frame" } else { "webview" }));
     }
     Ok(((rect.x + dx).round() as i32, (rect.y + dy).round() as i32))
 }
 
 const STEP: Duration = Duration::from_millis(16);
+/// How far beyond the window a drag in the outer frame may end, in logical units.
+const LEAVING_MARGIN: f64 = 200.0;
 const SETTLE: Duration = Duration::from_millis(100);
 
 /// Native pointer that releases the left button when dropped, whichever way a gesture ends.
@@ -438,7 +441,7 @@ pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<
     let target = to_screen(&window, x, y, frame.as_deref(), false).await?;
     gesture(lock, move |mut pointer| {
         pointer.move_to(target)?;
-        std::thread::sleep(STEP);
+        std::thread::sleep(SETTLE);
         pointer.press()?;
         std::thread::sleep(STEP);
         pointer.release()

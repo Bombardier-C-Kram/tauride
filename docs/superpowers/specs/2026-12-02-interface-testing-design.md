@@ -233,6 +233,10 @@ GoldenLayout API, and WebDriver window commands.
 - **Where gestures run.**
   - Gestures inside the webview run on all three platforms: tab drag, splitter drag,
     and the maximise and close buttons.
+  - The tab-into-a-stack gesture drops onto an editor stack's tab header, never the
+    session's: Ride hides the session stack's header, so it has no header drop zone.
+  - While the only tab of a stack is held, GoldenLayout has removed that stack, so
+    drop points on the remaining stack are computed from the whole layout's rect.
   - Dragging the title bar or a window edge runs on macOS and Windows only, because
     Xvfb has no window manager.
 - **The gesture tests.** `test/layout-gestures.js` holds them. They reuse the checks

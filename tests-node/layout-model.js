@@ -432,3 +432,26 @@ test('focusing a pane outside the maximised stack restores the layout', () => {
   assert.equal(L.apply(inStack, { type: 'openEditor', name: 'c' }).maximised, ed);
   assert.equal(L.apply(inStack, { type: 'focus', id: 'session' }).maximised, null);
 });
+
+test('a gesture sets the expected focus and latches a known focus loss only when told to', () => {
+  let m = L.apply(L.initialModel({}), { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const plain = L.apply(m, { type: 'gesture', focus: id });
+  assert.equal(plain.focus, id);
+  assert.deepEqual(plain.bugLatch, {});
+  const latched = L.apply(m, { type: 'gesture', focus: id, focusLoss: true });
+  assert.deepEqual(latched.bugLatch, { focusGesture: true });
+  assert.equal(L.apply(m, { type: 'gesture' }).focus, null);
+  assert.deepEqual(L.apply(latched, { type: 'reconnect' }).bugLatch, {});
+});
+
+test('known bug filter drops a lost focus only after a latched gesture', () => {
+  const m = L.apply(L.initialModel({}), { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const lost = `focus: activeElement is in null not ${id}`;
+  const elsewhere = `focus: activeElement is in session not ${id}`;
+  const latched = L.apply(m, { type: 'gesture', focus: id, focusLoss: true });
+  assert.deepEqual(L.withoutKnownBugs([lost], latched), []);
+  assert.deepEqual(L.withoutKnownBugs([elsewhere, 'editor ed0: text changed'], latched), [elsewhere, 'editor ed0: text changed']);
+  assert.deepEqual(L.withoutKnownBugs([lost], L.apply(m, { type: 'gesture', focus: id })), [lost]);
+});

@@ -33,11 +33,11 @@ const act = async (ctx, action) => {
   ctx.model = apply(ctx.model, action);
 };
 
-// Checks the layout after a gesture against `ctx.model` and returns the snapshot. A pointer
-// gesture has no focus expectation of its own: pressing on a tab or splitter takes the focus
-// away from the editor, and the layout does not have to give it back.
+// Records in the model that a gesture was performed and which pane should have the keyboard focus.
+const gestured = (ctx, focus, focusLoss = false) => { ctx.model = apply(ctx.model, { type: 'gesture', focus, focusLoss }); };
+
+// Checks the layout after a gesture against `ctx.model` and returns the snapshot.
 const verify = async (t, ctx, label) => {
-  ctx.model = { ...ctx.model, focus: null };
   await installDialogRecorders(ctx.app);
   await ctx.c.waitUntil(() => ctx.c.execute(() => document.querySelectorAll('.lm_dragProxy').length === 0),
     { timeout: TIMEOUT, interval: 100, timeoutMsg: `${label}: the drag proxy is still shown` });
@@ -107,11 +107,13 @@ test('drag editor tab beside session', async t => {
   await verify(t, ctx, 'before the drag');
   // The editor starts to the right of the session: dropping it on the left 25% swaps them.
   await drag(ctx.c, await tabPoint(ctx.c, 'Beside'), await dropPoint(ctx.c, 'left'), { steps: 30 });
+  gestured(ctx, editor, true);
   let snap = await verify(t, ctx, 'after the drop on the left 25%');
   let [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
   t.true(s.active && e.active && s.display !== 'none' && e.display !== 'none', 'both panes are visible');
   t.true(e.rect.left + e.rect.width <= s.rect.left + 5, 'the editor is left of the session');
   await drag(ctx.c, await tabPoint(ctx.c, 'Beside'), await dropPoint(ctx.c, 'right'), { steps: 30 });
+  gestured(ctx, editor, true);
   snap = await verify(t, ctx, 'after the drop on the right 25%');
   [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
   t.true(s.active && e.active && s.display !== 'none' && e.display !== 'none', 'both panes are visible');
@@ -126,6 +128,7 @@ test('drag editor tab below session', async t => {
   const editor = ctx.model.panes[0].id;
   await verify(t, ctx, 'before the drag');
   await drag(ctx.c, await tabPoint(ctx.c, 'Below'), await dropPoint(ctx.c, 'bottom'), { steps: 30 });
+  gestured(ctx, editor, true);
   const snap = await verify(t, ctx, 'after the drop on the bottom 25%');
   const [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
   t.true(s.rect.top + s.rect.height <= e.rect.top + 5, `the editor is below the session: ${JSON.stringify([s.rect, e.rect])}`);
@@ -145,6 +148,7 @@ test('drag editor tab into a stack', async t => {
     const [session] = await stacks(ctx.c);
     return { x: session.left + session.width / 2, y: session.top + session.height * 0.875 };
   })(), { steps: 30 });
+  gestured(ctx, second, true);
   await verify(t, ctx, 'after the tab left its stack');
   t.deepEqual((await stacks(ctx.c)).map((x) => x.tabs.length).sort(), [1, 1, 1], 'three stacks of one tab');
   // Back onto the tab header of the first editor.
@@ -155,6 +159,7 @@ test('drag editor tab into a stack', async t => {
     return { x: b.right + (h.right - b.right) / 2, y: h.top + h.height / 2 };
   }, 'First');
   await drag(ctx.c, await tabPoint(ctx.c, 'Second'), target, { steps: 30 });
+  gestured(ctx, second, true);
   const snap = await verify(t, ctx, 'after the tab joined the first editor');
   const all = await stacks(ctx.c);
   const joined = all.filter((x) => x.tabs.length === 2);
@@ -176,6 +181,7 @@ test('drag splitter', async t => {
   const splitter = await centreOf(ctx.c, '.lm_splitter', null);
   t.truthy(splitter, 'a splitter is shown');
   await drag(ctx.c, splitter, { x: splitter.x + 100, y: splitter.y }, { steps: 20 });
+  gestured(ctx, editor);
   const after = await verify(t, ctx, 'after the drag');
   const [s1, e1] = [paneOf(after, 'session'), paneOf(after, editor)];
   near(t, s1.rect.width - s0.rect.width, 100, 4, 'the session grew by the drag distance');
@@ -202,6 +208,7 @@ test('maximise and restore buttons', async t => {
   };
   await click(ctx.c, await button());
   ctx.model = apply(ctx.model, { type: 'maximise', id: editor });
+  gestured(ctx, editor, true);
   const maxed = await verify(t, ctx, 'after the first click');
   const w = maxed.windows[0];
   t.true(await ctx.c.execute(() => !!D.ide.gl._maximisedItem), 'GoldenLayout reports a maximised item');
@@ -215,6 +222,7 @@ test('maximise and restore buttons', async t => {
   }), 'the session is covered by the maximised editor');
   await click(ctx.c, await button());
   ctx.model = apply(ctx.model, { type: 'restore' });
+  gestured(ctx, editor, true);
   const restored = await verify(t, ctx, 'after the second click');
   t.false(await ctx.c.execute(() => !!D.ide.gl._maximisedItem), 'nothing is maximised');
   for (const id of ['session', editor]) {
@@ -268,6 +276,7 @@ nativeTest('title bar drag moves floating window', async t => {
     rect = await stableRect(ctx.c);
     await drag(ctx.c, from, to, { steps: 30, frame: 'outer' });
   } finally { await ctx.c.switchToWindow('main'); }
+  gestured(ctx, ctx.model.panes[0].id);
   let moved;
   await ctx.c.waitUntil(async () => {
     await ctx.c.switchToWindow(label);
@@ -302,5 +311,6 @@ nativeTest('edge drag resizes main window', async t => {
   near(t, grown.width - rect.width, 120, 5, 'the width grew by the drag distance');
   near(t, grown.height - rect.height, 80, 5, 'the height grew by the drag distance');
   ctx.model = apply(ctx.model, { type: 'resize', target: 'main', width: grown.width, height: grown.height });
+  gestured(ctx, ctx.model.panes[0].id);
   await verify(t, ctx, 'after the drag');
 });

@@ -398,7 +398,7 @@ tests uses real input. Every state is checked by the same invariants.
   | Test | Gesture | What it asserts |
   |---|---|---|
   | `drag editor tab beside session` | Drag the editor's `.lm_tab` to the right 25% of the session stack. | The two panes are side by side and both are visible. |
-  | `drag editor tab into session stack` | Drag the tab onto the session's tab header. | There is one stack with two tabs. The inactive tab is hidden. |
+  | `drag editor tab into a stack` | Drag a second editor's tab out of the editors' stack and back onto the first editor's tab header. The session's header is hidden (`header.position(false)` in `src/ide.js`), so it has no header to drop onto. | There is one stack with two tabs. The inactive tab is hidden. |
   | `drag splitter` | Drag `.lm_splitter` 100 px. | Both panes change size by about 100 px, and Monaco fits. |
   | `maximise and restore buttons` | Click `.lm_maximise` twice. | Only the maximised stack is visible, then the layout is back as before. |
   | `close button on unmodified editor` | Click `.lm_close_tab`. | No dialog appears, and the pane is gone from all three bookkeeping sources. |
