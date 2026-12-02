@@ -13,19 +13,25 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tauri::async_runtime::JoinHandle;
 
 pub(crate) enum Out {
     Data(Vec<u8>),
     End,
-    /// Drop the connection without flushing: the reader stops too.
-    Destroy,
+}
+
+/// A registered socket: the writer's queue and the destroy signal. Sending
+/// `true` on `destroy` stops the reader and the writer at once, without
+/// flushing queued writes, whether or not `end()` already ran.
+pub(crate) struct Socket {
+    tx: mpsc::UnboundedSender<Out>,
+    destroy: watch::Sender<bool>,
 }
 
 #[derive(Default)]
 pub struct Net {
-    pub(crate) sockets: Mutex<HashMap<String, mpsc::UnboundedSender<Out>>>,
+    pub(crate) sockets: Mutex<HashMap<String, Socket>>,
     servers: Mutex<HashMap<String, JoinHandle<()>>>,
 }
 
@@ -61,6 +67,22 @@ fn err_value(e: &std::io::Error, what: &str) -> Value {
     json!({ "code": code(e), "message": format!("{what}: {e}") })
 }
 
+/// Registers `id`: the receiving ends of its write queue and destroy signal.
+pub(crate) fn register<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+) -> (mpsc::UnboundedReceiver<Out>, watch::Receiver<bool>) {
+    let (tx, rx) = mpsc::unbounded_channel::<Out>();
+    let (destroy, destroyed) = watch::channel(false);
+    app.state::<Net>().sockets.lock().unwrap().insert(id.to_string(), Socket { tx, destroy });
+    (rx, destroyed)
+}
+
+/// Completes when the socket is destroyed (or its registration is dropped).
+pub(crate) async fn cancelled(destroyed: &mut watch::Receiver<bool>) {
+    let _ = destroyed.wait_for(|d| *d).await;
+}
+
 /// Registers a connected stream: a reader task emitting data/end/close and a
 /// writer task fed by the socket's channel.
 pub(crate) fn adopt<R: Runtime, S>(app: &AppHandle<R>, id: String, stream: S)
@@ -68,27 +90,30 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + 'static,
 {
     let (mut rd, mut wr) = tokio::io::split(stream);
-    let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
-    app.state::<Net>().sockets.lock().unwrap().insert(id.clone(), tx);
-    let destroyed = std::sync::Arc::new(tokio::sync::Notify::new());
-    let destroy = destroyed.clone();
+    let (mut rx, mut destroyed) = register(app, &id);
+    let mut write_destroyed = destroyed.clone();
 
     tauri::async_runtime::spawn(async move {
-        while let Some(m) = rx.recv().await {
+        loop {
+            let m = tokio::select! {
+                m = rx.recv() => m,
+                _ = cancelled(&mut write_destroyed) => None,
+            };
             match m {
-                Out::Data(d) => {
-                    if wr.write_all(&d).await.is_err() {
+                Some(Out::Data(d)) => {
+                    let sent = tokio::select! {
+                        r = wr.write_all(&d) => r.is_ok(),
+                        _ = cancelled(&mut write_destroyed) => false,
+                    };
+                    if !sent {
                         break;
                     }
                 }
-                Out::End => {
+                Some(Out::End) => {
                     let _ = wr.shutdown().await;
                     break;
                 }
-                Out::Destroy => {
-                    destroy.notify_one();
-                    break;
-                }
+                None => break,
             }
         }
     });
@@ -99,7 +124,7 @@ where
         loop {
             let read = tokio::select! {
                 r = rd.read(&mut buf) => r,
-                _ = destroyed.notified() => break,
+                _ = cancelled(&mut destroyed) => break,
             };
             match read {
                 Ok(0) => {
@@ -283,7 +308,7 @@ pub async fn net_connect_tls<R: Runtime>(
 #[tauri::command]
 pub fn net_write<R: Runtime>(app: AppHandle<R>, id: String, data: String) -> Result<(), String> {
     let bytes = B64.decode(data).map_err(|e| e.to_string())?;
-    let tx = app.state::<Net>().sockets.lock().unwrap().get(&id).cloned();
+    let tx = app.state::<Net>().sockets.lock().unwrap().get(&id).map(|s| s.tx.clone());
     tx.ok_or_else(|| format!("socket {id} is closed"))?
         .send(Out::Data(bytes))
         .map_err(|_| format!("socket {id} is closed"))
@@ -295,19 +320,34 @@ pub fn net_end<R: Runtime>(app: AppHandle<R>, id: String, destroy: bool) {
     let net = app.state::<Net>();
     let mut sockets = net.sockets.lock().unwrap();
     if destroy {
-        if let Some(tx) = sockets.remove(&id) {
-            let _ = tx.send(Out::Destroy);
+        if let Some(s) = sockets.remove(&id) {
+            let _ = s.destroy.send(true);
         }
-    } else if let Some(tx) = sockets.get(&id) {
-        let _ = tx.send(Out::End);
+    } else if let Some(s) = sockets.get(&id) {
+        let _ = s.tx.send(Out::End);
     }
+}
+
+/// `::` accepting IPv4 as well, as Node binds it; Windows and some Linux
+/// hosts otherwise default to IPv6 only.
+fn bind_dual_stack(port: u16) -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    socket.bind(&std::net::SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)).into())?;
+    socket.listen(1024)?;
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into())
 }
 
 #[tauri::command]
 pub async fn net_listen<R: Runtime>(app: AppHandle<R>, id: String, host: String, port: u16) -> Result<Value, Value> {
     // Node's listen(port, '') binds every interface.
     let host = if host.is_empty() { "::".to_string() } else { host };
-    let listener = match TcpListener::bind((host.as_str(), port)).await {
+    let bound = if host == "::" { bind_dual_stack(port) } else { TcpListener::bind((host.as_str(), port)).await };
+    let listener = match bound {
         Ok(l) => l,
         Err(_) if host == "::" => TcpListener::bind(("0.0.0.0", port))
             .await
@@ -458,6 +498,8 @@ pub(crate) mod test_support {
 mod tests {
     use super::test_support::*;
     use super::*;
+    use std::time::Duration;
+    const WAIT: Duration = Duration::from_secs(20);
     use rcgen::{
         BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair,
     };
@@ -895,6 +937,51 @@ mod tests {
     }
 
     #[test]
+    fn destroy_after_end_closes_while_the_peer_stays_open() {
+        run(async {
+            let mut h = Harness::new();
+            let (port, peer) = tcp_peer().await;
+            connect(&h, "c", port).await;
+            let mut s = peer.await.unwrap();
+            net_end(h.handle(), "c".into(), false);
+            let mut all = vec![];
+            s.read_to_end(&mut all).await.unwrap();
+            // The peer has not closed its side; only destroy() can end the socket.
+            net_end(h.handle(), "c".into(), true);
+            h.wait_event("c", "close").await;
+            assert_eq!(h.events("c"), ["close"]);
+            assert_eq!(h.open_sockets(), 0);
+        });
+    }
+
+    #[test]
+    fn destroy_does_not_flush_queued_writes() {
+        run(async {
+            let mut h = Harness::new();
+            let (port, peer) = tcp_peer().await;
+            connect(&h, "c", port).await;
+            let mut s = peer.await.unwrap();
+            // The peer reads nothing, so the writer blocks once the socket
+            // buffers fill; the queued tail must never be delivered.
+            let chunk = vec![7u8; 1 << 20];
+            for _ in 0..64 {
+                h.write("c", &chunk).unwrap();
+            }
+            net_end(h.handle(), "c".into(), true);
+            h.wait_event("c", "close").await;
+            let mut got = 0usize;
+            let mut buf = vec![0u8; 1 << 16];
+            loop {
+                match s.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => got += n,
+                }
+            }
+            assert!(got < 64 << 20, "queued writes were flushed ({got} bytes)");
+        });
+    }
+
+    #[test]
     fn write_to_an_unknown_socket_or_with_bad_base64_fails() {
         let h = Harness::new();
         assert!(net_write(h.handle(), "nope".into(), String::new()).unwrap_err().contains("closed"));
@@ -957,13 +1044,15 @@ mod tests {
             net_close_server(h.handle(), "srv".into());
             h.wait_event("srv", "close").await;
             // The aborted accept task released the port, so it can be bound again.
-            let again = loop {
-                match TcpListener::bind(("127.0.0.1", port)).await {
-                    Ok(l) => break l,
-                    Err(_) => tokio::task::yield_now().await,
+            let rebind = async {
+                loop {
+                    match TcpListener::bind(("127.0.0.1", port)).await {
+                        Ok(l) => break l,
+                        Err(_) => tokio::task::yield_now().await,
+                    }
                 }
             };
-            drop(again);
+            drop(tokio::time::timeout(WAIT, rebind).await.expect("port was not released"));
             assert_eq!(h.events("srv"), ["connection", "close"]);
 
             // A connection accepted earlier keeps working.
@@ -992,8 +1081,12 @@ mod tests {
             let r = net_listen(h.handle(), "all".into(), String::new(), 0).await.unwrap();
             let port = r["port"].as_u64().unwrap() as u16;
             // IPv6 may be unavailable; the listener then falls back to IPv4.
-            assert!(matches!(r["address"].as_str().unwrap(), "::" | "0.0.0.0"), "{r}");
+            let address = r["address"].as_str().unwrap();
+            assert!(matches!(address, "::" | "0.0.0.0"), "{r}");
             TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            if address == "::" && std::net::TcpListener::bind("[::1]:0").is_ok() {
+                TcpStream::connect(("::1", port)).await.unwrap();
+            }
         });
     }
 }

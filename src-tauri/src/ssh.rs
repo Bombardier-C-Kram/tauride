@@ -7,14 +7,13 @@
 //!
 //! Host keys are accepted unverified: RIDE never asked ssh2 to verify them.
 
-use crate::net::{adopt, emit, Net, Out};
+use crate::net::{adopt, cancelled, emit, register, Net, Out};
 use russh::client;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, Runtime};
-use tokio::sync::mpsc;
 
 pub struct Ssh<R: Runtime> {
     clients: Mutex<HashMap<String, Arc<client::Handle<Handler<R>>>>>,
@@ -149,27 +148,35 @@ pub async fn ssh_exec<R: Runtime>(app: AppHandle<R>, id: String, chan: String, c
     channel.exec(true, cmd).await.map_err(ssh_err)?;
     let (mut rd, wr) = channel.split();
 
-    let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
-    app.state::<Net>().sockets.lock().unwrap().insert(chan.clone(), tx);
-    let destroyed = Arc::new(tokio::sync::Notify::new());
-    let destroy = destroyed.clone();
+    let (mut rx, mut destroyed) = register(&app, &chan);
+    let mut write_destroyed = destroyed.clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(m) = rx.recv().await {
+        loop {
+            let m = tokio::select! {
+                m = rx.recv() => m,
+                _ = cancelled(&mut write_destroyed) => {
+                    let _ = wr.close().await;
+                    break;
+                }
+            };
             match m {
-                Out::Data(d) => {
-                    if wr.data_bytes(d).await.is_err() {
+                Some(Out::Data(d)) => {
+                    let sent = tokio::select! {
+                        r = wr.data_bytes(d) => r.is_ok(),
+                        _ = cancelled(&mut write_destroyed) => {
+                            let _ = wr.close().await;
+                            false
+                        }
+                    };
+                    if !sent {
                         break;
                     }
                 }
-                Out::End => {
+                Some(Out::End) => {
                     let _ = wr.eof().await;
                     break;
                 }
-                Out::Destroy => {
-                    let _ = wr.close().await;
-                    destroy.notify_one();
-                    break;
-                }
+                None => break,
             }
         }
     });
@@ -182,7 +189,7 @@ pub async fn ssh_exec<R: Runtime>(app: AppHandle<R>, id: String, chan: String, c
             // server to acknowledge the close.
             let m = tokio::select! {
                 m = rd.wait() => m,
-                _ = destroyed.notified() => None,
+                _ = cancelled(&mut destroyed) => None,
             };
             let Some(m) = m else { break };
             match m {
