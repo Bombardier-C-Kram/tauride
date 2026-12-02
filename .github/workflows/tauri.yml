@@ -55,6 +55,11 @@ jobs:
 
       - run: npm ci
 
+      # Linux runs the same suite in the zf job.
+      - name: Frontend unit tests
+        if: runner.os != 'Linux'
+        run: npm run test:unit
+
       - name: Build Tauri test app
         run: npm run test:build
 
