@@ -221,6 +221,8 @@ struct ConfiguredProvider {
 struct RegistryEntry {
     descriptor: &'static Descriptor,
     // Constructors are inert; dropping an unstarted instance must leave the shared child untouched.
+    // #167: clippy::type_complexity; kept as is while the AI feature's future is open (#209).
+    #[allow(clippy::type_complexity)]
     create: fn(&Settings, Arc<Mutex<Option<Child>>>) -> Box<dyn Provider>,
 }
 
@@ -260,6 +262,8 @@ pub struct Companion(Mutex<HashMap<String, Arc<Session>>>);
 
 #[derive(Default)]
 struct Session {
+    // #167: clippy::type_complexity; kept as is while the AI feature's future is open (#209).
+    #[allow(clippy::type_complexity)]
     active: Mutex<Option<(String, watch::Sender<bool>, watch::Receiver<bool>)>>,
     child: Arc<Mutex<Option<Child>>>,
     provider: tokio::sync::Mutex<Option<ConfiguredProvider>>,

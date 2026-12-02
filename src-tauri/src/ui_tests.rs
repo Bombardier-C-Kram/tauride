@@ -150,7 +150,7 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
             });
             let _ = send.send(app.isActive() && owned);
         }).map_err(input_error)?;
-        return receive.await.map_err(input_error);
+        receive.await.map_err(input_error)
     }
     #[cfg(not(target_os = "macos"))]
     Ok(true)

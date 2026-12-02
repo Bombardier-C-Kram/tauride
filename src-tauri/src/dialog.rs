@@ -361,7 +361,7 @@ pub fn message<R: Runtime>(_app: &AppHandle<R>, a: &Value) -> sync::Result {
     let r = alert.runModal();
     let response = if r >= NSAlertFirstButtonReturn { (r - NSAlertFirstButtonReturn) as i64 }
         else { cancellation_index(a) };
-    let checked = alert.suppressionButton().map_or(false, |b| b.state() == 1);
+    let checked = alert.suppressionButton().is_some_and(|b| b.state() == 1);
     Ok(json!({ "response": response, "checkboxChecked": checked }))
 }
 

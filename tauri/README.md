@@ -126,6 +126,11 @@ produces, so the walk still fails on anything else. Every entry has a matching
 known failure. When a bug is fixed, AVA fails its reproducer because it now
 passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.
 
+### Lint
+
+`npm run lint:rust` runs `cargo clippy --all-targets -D warnings` with and without
+`--features ui-tests`, as CI does. It needs the staged frontend (`npm run stage`).
+
 ### Coverage
 
 CI reports coverage and does not gate on it. Both commands print a per-file table
