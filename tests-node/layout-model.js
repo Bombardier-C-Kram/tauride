@@ -79,7 +79,7 @@ test('walk never resizes below minSize', () => {
 
 test('minSize counts panels and docked editor columns', () => {
   let m = L.initialModel({ floating: false, wse: true, dbg: true });
-  assert.deepEqual(L.minSize(m), { width: 200 + 300 + 220, height: 400 });
+  assert.deepEqual(L.minSize(m), { width: 200 + 300 + 220, height: 520 });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
   assert.equal(L.minSize(m).width, 200 + 300 + 440);
   m = L.apply(m, { type: 'openTracer' });
@@ -340,4 +340,57 @@ test('a failing action reports the dialog that blocks it', async () => {
     D.perform(app, m, action, fake(async () => { throw new Error('Unexpected dialog: Save?'); })),
     /Unexpected dialog: Save\?/);
   await assert.rejects(D.perform(app, m, action, fake(async () => {})), /panes did not close/);
+});
+
+test('check expects the editor toolbar only with an editor tab in front', () => {
+  // A tracer tab in front of the editor in the same stack hides the editor toolbar.
+  let m = L.initialModel({ floating: true });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  m = L.apply(m, { type: 'openTracer' });
+  const [ed, tr] = m.panes.map((p) => p.id);
+  const mk = (toolbar, edActive) => snapshot([
+    win({ focused: null }, { panes: [baseSession()], gl: ['session'], wins: [], chrome: { ...tb, toolbar: false } }),
+    win({ label: 'w1' }, {
+      panes: [pane(ed, 'editor', rect(0, 25, 1000, 600), { active: edActive, display: edActive ? 'block' : 'none' }),
+        pane(tr, 'tracer', rect(0, 25, 1000, 600), { active: !edActive, display: edActive ? 'none' : 'block' })],
+      gl: [ed, tr], wins: [ed, tr], chrome: { ...tb, toolbar },
+    }),
+  ]);
+  const toolbarMessages = (s) => messages(s, m).filter((x) => x.includes('toolbar'));
+  assert.deepEqual(toolbarMessages(mk(false, false)), []);
+  assert.deepEqual(toolbarMessages(mk(true, true)), []);
+  assert.equal(toolbarMessages(mk(false, true)).length, 1);
+  const off = { ...m, prefs: { ...m.prefs, showEditorToolbar: false } };
+  assert.equal(messages(mk(true, false), off).filter((x) => x.includes('toolbar')).length, 1);
+});
+
+test('a floating tracer window keeps the OS focus while the session has DOM focus', () => {
+  const docked = L.apply(L.initialModel({}), { type: 'openTracer' });
+  assert.equal(docked.focusSoft, false);
+  const floating = L.apply(L.initialModel({ floating: true }), { type: 'openTracer' });
+  assert.equal(floating.focus, 'session');
+  assert.equal(floating.focusSoft, true);
+  const snap = snapshot([win({ focused: false }, {
+    panes: [baseSession()], gl: ['session'], wins: [], activeElementPane: 'session',
+  })]);
+  assert.ok(messages(snap, docked).some((x) => x.includes('focus')));
+  assert.ok(!messages(snap, floating).some((x) => x.includes('focus')));
+});
+
+test('focusing a pane outside the maximised stack restores the layout', () => {
+  let m = L.initialModel({});
+  m = L.apply(m, { type: 'openEditor', name: 'a' });
+  const ed = m.panes[0].id;
+  m = L.apply(m, { type: 'maximise', id: 'session' });
+  assert.equal(L.apply(m, { type: 'openEditor', name: 'b' }).maximised, null);
+  assert.equal(L.apply(m, { type: 'focus', id: ed }).maximised, null);
+  assert.equal(L.apply(m, { type: 'focus', id: 'session' }).maximised, 'session');
+  // A stop focuses only the session, so a maximised session stays maximised.
+  assert.equal(L.apply(m, { type: 'openTracer' }).maximised, 'session');
+  const onEditor = L.apply(L.apply(L.initialModel({}), { type: 'openEditor', name: 'a' }), { type: 'maximise', id: 'ed0' });
+  assert.equal(L.apply(onEditor, { type: 'openTracer' }).maximised, null);
+  // A new docked editor joins the maximised editor stack.
+  const inStack = L.apply(L.apply(m, { type: 'restore' }), { type: 'maximise', id: ed });
+  assert.equal(L.apply(inStack, { type: 'openEditor', name: 'c' }).maximised, ed);
+  assert.equal(L.apply(inStack, { type: 'focus', id: 'session' }).maximised, null);
 });

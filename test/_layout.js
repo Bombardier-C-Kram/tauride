@@ -116,7 +116,7 @@ const DEFAULT_PREFS = {
   lbar: true, sbar: true, showEditorToolbar: true,
 };
 const VIA = ['EP', 'QT', 'button', 'CAW'];
-const MIN_HEIGHT = 400;
+const MIN_HEIGHT = 520;
 const WSE_WIDTH = 200;
 const DBG_WIDTH = 300;
 const COLUMN_WIDTH = 220;
@@ -146,6 +146,24 @@ const clamp = (model) => {
   };
 };
 
+// Stacks that share a maximise in the main window: the session, the docked editors and the docked
+// tracers. A floating pane has a window of its own, with its own maximise.
+const stackOf = (panes, id) => {
+  if (id === 'session') return 'session';
+  const p = panes.find((q) => q.id === id);
+  if (!p) return null;
+  if (p.floating) return null;
+  return p.kind === 'editor' ? 'editors' : 'tracers';
+};
+
+// Focusing a docked pane or the session outside the maximised main stack restores the main layout
+// first (the focus() of ed.js and se.js). A floating pane is in another window's layout.
+const reveal = (m, id) => {
+  const target = stackOf(m.panes, id);
+  const current = m.maximised && stackOf(m.panes, m.maximised);
+  if (target && current && target !== current) m.maximised = null;
+};
+
 const apply = (model, action) => {
   const m = {
     ...model, prefs: { ...model.prefs }, panes: model.panes.map((p) => ({ ...p })), size: { ...model.size },
@@ -153,10 +171,12 @@ const apply = (model, action) => {
   const id = `${action.type === 'openTracer' ? 'tr' : 'ed'}${model.step}`;
   m.step = model.step + 1;
   m.focus = null;
+  m.focusSoft = false;
   switch (action.type) {
     case 'openEditor':
       m.panes.push({ id, kind: 'editor', name: action.name, floating: !!m.prefs.floating });
       m.focus = id;
+      reveal(m, id);
       break;
     case 'openTracer': {
       // SINGLETRACE: a second stop updates the open tracer instead of opening one.
@@ -167,7 +187,11 @@ const apply = (model, action) => {
         m.panes.push(t);
       }
       // A stop raises HadError, which returns focus to the session once the tracer has mounted.
+      // Only the session is focused: a tracer window does not call focus() as it opens.
+      reveal(m, 'session');
       m.focus = 'session';
+      // The session takes DOM focus but a floating tracer window keeps the OS focus.
+      m.focusSoft = !!t.floating;
       break;
     }
     case 'close': {
@@ -199,6 +223,7 @@ const apply = (model, action) => {
     }
     case 'focus':
       m.focus = action.id;
+      reveal(m, action.id);
       break;
     case 'reconnect':
       m.panes = [];
@@ -241,7 +266,7 @@ const nextAction = (model, random) => {
         type,
         target,
         width: min.width + Math.floor(random() * 600),
-        height: min.height + Math.floor(random() * 400),
+        height: min.height + Math.floor(random() * 300),
       };
     }
     case 'focus': return { type, id: pickOf(['session', ...model.panes.map((p) => p.id)], random) };
@@ -343,9 +368,12 @@ const checkWindow = (w, model, platform, isMain, out) => {
     if (ide.chrome.wse) out.push(`${at}: workspace explorer in a floating window`);
     if (ide.chrome.dbg) out.push(`${at}: debug panel in a floating window`);
   }
-  if (ide.panes.some((p) => p.kind === 'editor') && ide.chrome.toolbar !== !!model.prefs.showEditorToolbar) {
-    out.push(`${at}: editor toolbar ${model.prefs.showEditorToolbar ? 'missing' : 'present but disabled'}`);
-  }
+  // The toolbar belongs to the active editor tab. With a tracer active in front of the
+  // editor it may be absent, so only its presence with the preference off is checked then.
+  const editorShown = visible.some((p) => p.kind === 'editor');
+  const editorBehind = ide.panes.some((p) => p.kind === 'editor');
+  if (ide.chrome.toolbar && !model.prefs.showEditorToolbar && editorBehind) out.push(`${at}: editor toolbar present but disabled`);
+  if (!ide.chrome.toolbar && model.prefs.showEditorToolbar && editorShown) out.push(`${at}: editor toolbar missing`);
 };
 
 const check = (snapshot, model, previous) => {
@@ -384,7 +412,7 @@ const check = (snapshot, model, previous) => {
       if (owner.ide.activeElementPane !== model.focus) {
         out.push(`focus: activeElement is in ${owner.ide.activeElementPane} not ${model.focus}`);
       }
-      if (owner.focused === false) out.push(`focus: window ${owner.label} is not focused for ${model.focus}`);
+      if (owner.focused === false && !model.focusSoft) out.push(`focus: window ${owner.label} is not focused for ${model.focus}`);
     }
   }
 

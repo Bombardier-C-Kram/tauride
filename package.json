@@ -8,6 +8,7 @@
     "dev": "tauri dev",
     "css": "grunt less",
     "test": "node tools/test-tauri.js",
+    "test:layout": "node tools/test-tauri.js test/layout-walk.js test/layout-gestures.js",
     "test:unit": "node --test tests-node/*.js",
     "build": "tauri build",
     "clean": "node ./mk c",

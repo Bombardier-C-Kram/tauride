@@ -400,6 +400,13 @@ const run = async (app, model, action, io) => {
     default:
       throw new Error(`unknown action ${action.type}`);
   }
+  // The model never lets the window get smaller than its panes need, but the app does not
+  // grow it, so the driver does.
+  if (action.type !== 'resize' && action.type !== 'reconnect'
+    && (next.size.width !== model.size.width || next.size.height !== model.size.height)) {
+    await inMain(app);
+    await c.setWindowRect(null, null, next.size.width, next.size.height);
+  }
   if (next.focus && action.type !== 'restore') {
     // The check reports focus that does not arrive; only wait for it here.
     const token = next.focus === 'session' ? '0' : tokenOf(state, next.focus);
