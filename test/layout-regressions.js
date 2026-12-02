@@ -167,7 +167,7 @@ const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }, selector, text || null);
 
-test.failing('#TBD keyboard focus is lost after a tab drag', focusAfterGesture(async ({ c }) => {
+test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(async ({ c }) => {
   // The held tab's stack is removed, so the session spans the layout: drop on its bottom 25%.
   const root = await c.execute(() => {
     const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
@@ -176,6 +176,6 @@ test.failing('#TBD keyboard focus is lost after a tab drag', focusAfterGesture(a
   await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
 }));
 
-test.failing('#TBD keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
+test.failing('#208 keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
   await click(c, await visibleCentre(c, '.lm_maximise'));
 }));

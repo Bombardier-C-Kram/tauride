@@ -465,9 +465,9 @@ const KNOWN_BUGS = [
     matches: (message, model) => /^focus: window .* is not focused for session$/.test(message)
       && model.panes.some((p) => p.kind === 'tracer' && p.floating),
   },
-  // Reproducer: '#TBD keyboard focus is lost after a tab drag' and the like, one per gesture.
+  // Reproducer: '#208 keyboard focus is lost after a tab drag' and the one for the maximise button.
   {
-    issue: 'TBD',
+    issue: 208,
     matches: (message, model) => !!model.bugLatch.focusGesture && /^focus: activeElement is in null not /.test(message),
   },
 ];
