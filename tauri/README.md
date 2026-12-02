@@ -128,7 +128,7 @@ passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.
 
 ### Lint
 
-`npm run lint:rust` runs `cargo clippy --all-targets -D warnings` with and without
+`npm run lint:rust` runs `cargo clippy --all-targets -- -D warnings` with and without
 `--features ui-tests`, as CI does. It needs the staged frontend (`npm run stage`).
 
 ### Coverage
