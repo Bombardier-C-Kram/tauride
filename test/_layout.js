@@ -15,13 +15,16 @@
  *   monaco: {width:number, height:number}|null,
  *   text: string,
  *   selection: *,
+ *   above: number,
  * }} PaneSnapshot
  *   `id` is 'session', 'wse' or 'dbg' for those panes and the model pane id for editors
  *   and tracers. `active` is the active tab of its stack and `display` the computed
  *   display of the pane's element; an inactive tab must have 'none'. `rect` is the
  *   pane's content element, the parent that `monaco` (Monaco's layout size) is
  *   compared with; it is not measured for an inactive tab. `selection` is compared
- *   with JSON equality.
+ *   with JSON equality. `above` is the distance in px from the top of the pane's stack to
+ *   `rect.top`: the tab header plus the editor toolbar. The row-gap check allows it
+ *   between stacked panes, so it is 0 when absent.
  * @typedef {{
  *   lbar:boolean, sbar:boolean, toolbar:boolean, menuBar:boolean, wse:boolean, dbg:boolean,
  * }} Chrome  Presence of the language bar, status bar, editor toolbar, HTML menu bar,
@@ -268,8 +271,6 @@ const SIZE_TOL = 2; // px, as test/window-layout.js
 const EDGE_TOL = 5;
 const MIN_PANE = 100;
 const GAP_TOL = 8; // splitters are narrower than this
-// Between stacked panes lie a splitter, a tab header and the editor toolbar; pane rects exclude them.
-const ROW_GAP_TOL = 7 + 25 + 40;
 const PANELS = new Set(['wse', 'dbg']);
 const SIZED = new Set(['session', 'editor', 'tracer']);
 const SBAR_ALLOWANCE = 40;
@@ -321,7 +322,7 @@ const checkWindow = (w, model, platform, isMain, out) => {
     const minTop = Math.min(...rs.map((r) => r.top));
     const maxBottom = Math.max(...rs.map(bottom));
     if (largestGap(rs.map((r) => [r.left, right(r)])) > GAP_TOL) out.push(`${at}: empty column between panes`);
-    if (largestGap(rs.map((r) => [r.top, bottom(r)])) > ROW_GAP_TOL) out.push(`${at}: empty row between panes`);
+    if (largestGap(visible.map((p) => [p.rect.top - (p.above || 0), bottom(p.rect)])) > GAP_TOL) out.push(`${at}: empty row between panes`);
     const bottomSlack = ide.chrome.sbar ? SBAR_ALLOWANCE : EDGE_TOL;
     if (minLeft > EDGE_TOL || Math.abs(maxRight - w.width) > EDGE_TOL
       || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL || maxBottom < w.height - bottomSlack) {

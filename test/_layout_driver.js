@@ -92,6 +92,7 @@ const readIde = (ids) => {
         id, kind, active: isActive, display,
         rect: isActive ? rectOf(parent) : { left: 0, top: 0, width: 0, height: 0 },
         monaco: isActive ? { width: info.width, height: info.height } : null,
+        above: isActive && stack ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
         text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
         selection: sel ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn] : null,
       };
@@ -107,6 +108,7 @@ const readIde = (ids) => {
       pane = {
         id: name, kind: name, active: isActive, display,
         rect: isActive ? rectOf(el) : { left: 0, top: 0, width: 0, height: 0 },
+        above: isActive && stack ? el.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
         monaco: null, text: '', selection: null,
       };
       if (el.contains(active)) out.activeElementPane = name;
@@ -145,10 +147,46 @@ const collect = async (app) => {
   return { platform: process.platform, windows };
 };
 
+// Native message boxes cannot be seen from the page. Every window records the last one
+// as window.__lastDialog and answers it with its cancel button, so that no native dialog
+// is left open.
+const recordDialogs = () => {
+  const dialog = window.D && D.el && D.el.dialog;
+  if (!dialog || dialog.__recording) return;
+  dialog.__recording = true;
+  const record = (o) => { window.__lastDialog = { title: (o && o.title) || '', message: (o && o.message) || '' }; };
+  const answer = (o) => (o && o.cancelId >= 0 ? o.cancelId : 0);
+  dialog.showMessageBox = (w, o) => { record(o); return Promise.resolve({ response: answer(o) }); };
+  dialog.showMessageBoxSync = (w, o) => { record(o); return answer(o); };
+};
+
+const installDialogRecorders = async (app) => {
+  const state = await inMain(app);
+  const { client: c } = app;
+  try {
+    for (const h of [state.main, ...await floatingLabels(app)]) {
+      await c.switchToWindow(h);
+      await c.execute(recordDialogs);
+    }
+  } finally { await c.switchToWindow(state.main); }
+};
+
 const assertNoModal = async (app) => {
   const c = app.client;
   const state = await inMain(app);
-  const floating = new Set(await floatingLabels(app));
+  const labels = await floatingLabels(app);
+  const floating = new Set(labels);
+  try {
+    for (const h of [state.main, ...labels]) {
+      await c.switchToWindow(h);
+      const last = await c.execute(() => {
+        const d = window.__lastDialog;
+        window.__lastDialog = null;
+        return d || null;
+      });
+      if (last) throw new Error(`Unexpected dialog: ${last.title || last.message}`);
+    }
+  } finally { await c.switchToWindow(state.main); }
   const native = await app.getWindowState();
   const stray = native.find((w) => w.visible && w.label !== state.main && !floating.has(w.label));
   if (stray) throw new Error(`Unexpected dialog: ${stray.title || stray.label}`);
@@ -237,8 +275,21 @@ const PANE_FOCUS = (token) => {
 // Performs `action`, which the model applies to `model`, and waits for its effect.
 const perform = async (app, model, action, client) => {
   const io = client || realClient(app);
+  try {
+    await run(app, model, action, io);
+  } catch (error) {
+    // A prompt that blocks the action is the cause, not the timeout it leads to.
+    try { await io.assertNoModal(); } catch (dialog) {
+      if (/^Unexpected dialog/.test(dialog.message)) throw dialog;
+    }
+    throw error;
+  }
+};
+
+const run = async (app, model, action, io) => {
   const state = stateOf(app);
   const c = app.client;
+  if (action.type !== 'reconnect') await installDialogRecorders(app);
   const next = apply(model, action);
   const newId = `${action.type === 'openTracer' ? 'tr' : 'ed'}${model.step}`;
   switch (action.type) {

@@ -296,16 +296,48 @@ test('a tracer opened by a stop leaves focus in the session', () => {
   assert.equal(m.focus, 'session');
 });
 
-test('check allows a tab header, splitter and toolbar between stacked panes', () => {
-  // Pane rects are content elements: between stacked panes lie a splitter (7 px), a tab
-  // header (25 px) and the editor toolbar.
+test('check allows a tab header, splitter and toolbar between stacked panes, no more', () => {
+  // Pane rects are content elements; `above` is the stack chrome over the lower pane
+  // (tab header 25 px, plus the toolbar when it is on) and a splitter is 7 px.
   const sbarOff = { lbar: true, sbar: false, toolbar: false, menuBar: false, wse: false, dbg: false };
-  const stacked = (gap) => snapshot([win({}, {
+  const m = baseModel({ prefs: { ...baseModel().prefs, sbar: false } });
+  const stacked = (above, gap) => snapshot([win({}, {
     panes: [pane('session', 'session', rect(0, 0, 1000, 300)),
-      pane('tr1', 'tracer', rect(0, 300 + gap, 1000, 700 - 300 - gap))],
+      pane('tr1', 'tracer', rect(0, 300 + gap, 1000, 700 - 300 - gap), { above })],
     gl: ['session', 'tr1'], chrome: sbarOff,
   })]);
-  const m = baseModel({ prefs: { ...baseModel().prefs, sbar: false } });
-  assert.deepEqual(messages(stacked(63), L.apply(m, { type: 'openTracer' })).filter((x) => x.includes('empty')), []);
-  assert.ok(messages(stacked(200), m).some((x) => x.includes('empty row')));
+  const empty = (above, gap) => messages(stacked(above, gap), m).some((x) => x.includes('empty row'));
+  // Toolbar off: header 25 + splitter 7.
+  assert.equal(empty(25, 25 + 7), false);
+  assert.equal(empty(25, 25 + 8), false);
+  assert.equal(empty(25, 25 + 9), true);
+  // Toolbar on adds its height.
+  assert.equal(empty(56, 56 + 7), false);
+  assert.equal(empty(56, 56 + 8), false);
+  assert.equal(empty(56, 56 + 9), true);
+  // Without stack chrome the same gap is stale space.
+  assert.equal(empty(0, 40), true);
+});
+
+test('a lone pane with chrome above it is not an empty row', () => {
+  const only = pane('session', 'session', rect(0, 56, 1000, 600), { above: 56 });
+  assert.equal(messages(snapshot([win({}, { panes: [only], gl: ['session'] })])).some((x) => x.includes('empty row')), false);
+});
+
+test('a failing action reports the dialog that blocks it', async () => {
+  const D = require('../test/_layout_driver');
+  const fake = (assertNoModal) => ({
+    newSession: async () => 'w2000001',
+    ready: async () => {},
+    close: async () => { throw new Error('panes did not close'); },
+    switchTo: async () => {},
+    assertNoModal,
+  });
+  const app = { refreshOwned: async () => {} };
+  const m = L.initialModel({});
+  const action = { type: 'reconnect' };
+  await assert.rejects(
+    D.perform(app, m, action, fake(async () => { throw new Error('Unexpected dialog: Save?'); })),
+    /Unexpected dialog: Save\?/);
+  await assert.rejects(D.perform(app, m, action, fake(async () => {})), /panes did not close/);
 });

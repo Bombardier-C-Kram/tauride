@@ -137,7 +137,8 @@ GoldenLayout API, and WebDriver window commands.
      - The HTML menu bar (23 px) exists only on Windows and Linux.
 4. **Focus**
    - After an action that opens or focuses a pane, `document.activeElement` is inside
-     that pane.
+     that pane. The exception is a tracer opened by a stop: the interpreter reports
+     `HadError`, and Ride returns focus to the session once the tracer has mounted.
    - When the last floating editor closes, focus returns to the main window's session,
      both in the DOM and at the OS level.
    - In the floating case, the OS focus is on that pane's window.
