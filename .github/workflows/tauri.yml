@@ -49,7 +49,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: llvm-tools-preview
+          components: clippy, llvm-tools-preview
 
       - uses: taiki-e/install-action@v2
         with:
@@ -68,6 +68,14 @@ jobs:
 
       - name: Build Tauri test app
         run: npm run test:build
+
+      # Lints the crate with and without the ui-tests feature, warnings as
+      # errors. After the test app build because tauri::generate_context!
+      # needs the staged frontend (_/tauri-dist). Uses the default target
+      # directory, so it reuses the dependency metadata Swatinem/rust-cache
+      # restores and compiles no extra code generation.
+      - name: Rust lint
+        run: npm run lint:rust
 
       # Runs the Rust unit tests once, instrumented; a failing test fails the
       # step. Writes src-tauri/target/lcov.info and summary.txt (reporting
