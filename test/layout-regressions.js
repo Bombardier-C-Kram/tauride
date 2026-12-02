@@ -1,58 +1,110 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply } = require('./_layout');
-const { perform } = require('./_layout_driver');
+const { perform, settle } = require('./_layout_driver');
 
-// Saving the position of the floating window with editWinsRememberPos on assigns into the
-// object that D.prf.editWins() returns while the preference holds its default, and that
-// object is the one getDefault() returns.
-test.failing('#TBD saving a remembered window position overwrites editWins.getDefault()', async t => {
-  const app = new TauriApplication({ src: 'se', interpreter: true });
-  t.teardown(() => app.stop());
-  await app.start();
-  const c = app.client;
-  await c.execute(() => { D.prf.indentOnOpen(0); D.prf.floating(1); D.prf.floatSingle(1); D.prf.editWinsRememberPos(1); });
-  const before = await c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
-  let m = initialModel({ floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
-  const open = { type: 'openEditor', name: 'Rem1' };
-  await perform(app, m, open);
-  m = apply(m, open);
-  const label = await c.execute(() => D.wm.get(D.pwins[0].bwId).label);
-  await c.switchToWindow(label);
-  try { await c.setWindowRect(300, 250, 700, 500); } finally { await c.switchToWindow('main'); }
-  await perform(app, m, { type: 'close', id: m.panes[0].id, via: 'EP' });
-  await c.waitUntil(() => c.execute(() => D.prf.editWins().width === 700), { timeout: 10000, interval: 100 });
-  t.is(await c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
-});
-
-const { settle } = require('./_layout_driver');
-const { check } = require('./_layout');
-
-const run = async (t, prefs, actions) => {
-  const app = new TauriApplication({ src: 'se', interpreter: true });
-  t.teardown(() => app.stop());
-  await app.start();
-  const c = app.client;
-  await c.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, { floatSingle: 0, ...prefs });
-  let m = initialModel(prefs);
-  let messages = [];
-  for (const action of actions) {
-    await perform(app, m, action);
-    m = apply(m, action);
-    messages = check(await settle(app), m, null);
+// Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
+// expected failure: they are reported with t.pass, so AVA flags the test as unexpectedly passing.
+const reproduce = async (t, setup, symptom) => {
+  let context;
+  try {
+    context = await setup();
+  } catch (error) {
+    console.error(`SETUP FAILED, not the bug: ${error.message}`);
+    t.pass(`setup failed: ${error.message}`);
+    return;
   }
-  return messages;
+  await symptom(context);
 };
 
-test.failing('#TBD a docked tracer opening while the session is maximised resizes the session pane', async t => {
-  t.deepEqual(await run(t, { wse: 1, dbg: 1 }, [
-    { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
-    { type: 'resize', target: 'main', width: 811, height: 616 }, { type: 'openTracer' },
-  ]), []);
+const must = (condition, message) => { if (!condition) throw new Error(`precondition: ${message}`); };
+
+const start = async (t, prefs) => {
+  const app = new TauriApplication({ src: 'se', interpreter: true });
+  t.teardown(() => app.stop());
+  await app.start();
+  await app.client.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, { floatSingle: 0, ...prefs });
+  return { app, c: app.client, model: initialModel(prefs) };
+};
+
+const act = async (ctx, action) => {
+  await perform(ctx.app, ctx.model, action);
+  ctx.model = apply(ctx.model, action);
+};
+
+const maximised = (c) => c.execute(() => ({ item: !!D.ide.gl._maximisedItem, marked: document.querySelectorAll('.lm_maximised').length }));
+
+// The maximised session pane fills the viewport.
+const sessionFills = async (app) => {
+  const main = (await settle(app)).windows[0];
+  const session = main.ide.panes.find((p) => p.id === 'session');
+  return { session: session.rect, width: main.width };
+};
+
+test.failing('#206 saving a remembered window position overwrites editWins.getDefault()', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
+    ctx.before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
+    await act(ctx, { type: 'openEditor', name: 'Rem1' });
+    const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
+    await ctx.c.switchToWindow(label);
+    try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
+    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
+    await ctx.c.waitUntil(() => ctx.c.execute(() => D.prf.editWins().width === 700),
+      { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' });
+    return ctx;
+  }, async ({ c, before }) => {
+    t.is(await c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
+  });
 });
 
-test.failing('#TBD closing the docked tracer while the session is maximised leaves the session at its old size', async t => {
-  t.deepEqual(await run(t, { wse: 1 }, [
-    { type: 'openTracer' }, { type: 'maximise', id: 'session' }, { type: 'close', via: 'CAW' },
-  ]), []);
+test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { wse: 1, dbg: 1 });
+    for (const action of [
+      { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
+      { type: 'resize', target: 'main', width: 811, height: 616 },
+    ]) await act(ctx, action);
+    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the stop');
+    const before = await sessionFills(ctx.app);
+    must(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
+    await act(ctx, { type: 'openTracer' });
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+    return ctx;
+  }, async (ctx) => {
+    const mx = await maximised(ctx.c);
+    t.deepEqual(mx, { item: true, marked: 1 }, 'still maximised');
+    const { session, width } = await sessionFills(ctx.app);
+    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+  });
+});
+
+test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { wse: 1 });
+    await act(ctx, { type: 'openTracer' });
+    await act(ctx, { type: 'maximise', id: 'session' });
+    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the close');
+    await act(ctx, { type: 'close', via: 'CAW' });
+    must(ctx.model.panes.length === 0, 'the tracer is closed');
+    return ctx;
+  }, async (ctx) => {
+    t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+    const { session, width } = await sessionFills(ctx.app);
+    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+  });
+});
+
+test.failing('#207 a floating tracer window keeps the OS focus after a stop', async t => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle: 1 });
+    await act(ctx, { type: 'openEditor', name: 'Fl1' });
+    await act(ctx, { type: 'openTracer' });
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && p.floating), 'a floating tracer is open');
+    return ctx;
+  }, async ({ app }) => {
+    await settle(app);
+    const main = (await app.getWindowState()).find((w) => w.label === 'main');
+    t.true(main.focused, 'the main window is the OS-focused window');
+  });
 });

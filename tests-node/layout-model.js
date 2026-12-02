@@ -364,17 +364,20 @@ test('check expects the editor toolbar only with an editor tab in front', () => 
   assert.equal(messages(mk(true, false), off).filter((x) => x.includes('toolbar')).length, 1);
 });
 
-test('a floating tracer window keeps the OS focus while the session has DOM focus', () => {
-  const docked = L.apply(L.initialModel({}), { type: 'openTracer' });
-  assert.equal(docked.focusSoft, false);
+test('known bug filter drops only the matching symptom', () => {
+  const max = { ...L.initialModel({}), maximised: 'session' };
+  const none = L.initialModel({});
+  const fill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
+  assert.deepEqual(L.withoutKnownBugs([fill], max), []);
+  assert.deepEqual(L.withoutKnownBugs([fill], none), [fill]);
+  assert.deepEqual(L.withoutKnownBugs([fill, 'editor ed0: text changed'], max), ['editor ed0: text changed']);
+  assert.deepEqual(L.withoutKnownBugs(['window main: pane session too small (12x289)'], none), []);
+  assert.deepEqual(L.withoutKnownBugs(['window main: pane ed0 too small (12x289)'], none), ['window main: pane ed0 too small (12x289)']);
   const floating = L.apply(L.initialModel({ floating: true }), { type: 'openTracer' });
-  assert.equal(floating.focus, 'session');
-  assert.equal(floating.focusSoft, true);
-  const snap = snapshot([win({ focused: false }, {
-    panes: [baseSession()], gl: ['session'], wins: [], activeElementPane: 'session',
-  })]);
-  assert.ok(messages(snap, docked).some((x) => x.includes('focus')));
-  assert.ok(!messages(snap, floating).some((x) => x.includes('focus')));
+  const focus = 'focus: window main is not focused for session';
+  assert.deepEqual(L.withoutKnownBugs([focus], floating), []);
+  assert.deepEqual(L.withoutKnownBugs([focus], L.apply(none, { type: 'openTracer' })), [focus]);
+  assert.deepEqual(L.withoutKnownBugs(['focus: window main is not focused for ed0'], floating), ['focus: window main is not focused for ed0']);
 });
 
 test('focusing a pane outside the maximised stack restores the layout', () => {

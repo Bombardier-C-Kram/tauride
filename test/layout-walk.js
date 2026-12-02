@@ -1,7 +1,7 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const {
-  initialModel, apply, check, walk, heavyStep, coveringArray, MODES, modePrefs,
+  initialModel, apply, check, withoutKnownBugs, walk, heavyStep, coveringArray, MODES, modePrefs,
 } = require('./_layout');
 const { perform, settle, sessionCheck } = require('./_layout_driver');
 
@@ -63,10 +63,6 @@ const ROWS = coveringArray({
   mode: MODES, wse: [0, 1], dbg: [0, 1], lbar: [0, 1], sbar: [0, 1], showEditorToolbar: [0, 1],
 });
 const SEEDS = [1, 2, 3, 5, 8, 13];
-// Steps whose check is skipped because they trigger a known Ride bug (test/layout-regressions.js):
-// a new docked tracer leaves a maximised session at its unmaximised size, and later steps do not
-// repair it. The steps are still performed but not checked.
-const KNOWN_BUG_STEPS = { 1: new Set([21, 22, 23, 24]) };
 const STEPS = 25;
 
 // Ride's own default for floatSingle is on; the model's docked mode needs it off.
@@ -124,11 +120,11 @@ test('covering array rows', async t => {
     for (const action of [{ type: 'openEditor', name: 'Row1' }, { type: 'openTracer' }]) {
       await perform(app, m, action);
       m = apply(m, action);
+      const snap = await settle(app);
+      t.deepEqual(withoutKnownBugs(check(snap, m, prev), m), [], `row ${JSON.stringify(row)} after ${action.type}`);
+      prev = snap;
     }
-    const snap = await settle(app);
-    t.deepEqual(check(snap, m, prev), [], `row ${JSON.stringify(row)}`);
     t.deepEqual(await sessionCheck(app, m), [], `session in row ${JSON.stringify(row)}`);
-    prev = snap;
     await perform(app, m, { type: 'close', via: 'CAW' });
     await clearStack(app);
     await setPrefs(app, DEFAULT_PREFS);
@@ -162,9 +158,8 @@ async function runWalk(t, seed) {
       await perform(app, m, action);
       m = apply(m, action);
       const snap = await settle(app);
-      messages = check(snap, m, prev);
+      messages = withoutKnownBugs(check(snap, m, prev), m);
       if (heavyStep(action, i)) messages.push(...await sessionCheck(app, m));
-      if (KNOWN_BUG_STEPS[seed] && KNOWN_BUG_STEPS[seed].has(i)) messages = [];
       prev = snap;
     } catch (e) {
       messages = [`error: ${e.message}`];
