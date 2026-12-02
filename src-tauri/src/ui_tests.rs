@@ -1,4 +1,4 @@
-use enigo::{Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use enigo::{Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use std::time::Duration;
 use tauri::menu::MenuItemKind;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
@@ -282,59 +282,211 @@ fn send_keys(keys: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Rectangle in screen units: points on macOS, physical pixels elsewhere.
+#[derive(Clone, Copy)]
+struct Rect { x: f64, y: f64, width: f64, height: f64 }
+
+/// Window geometry in screen units, with the screen units per logical point.
+struct Geometry { outer: Rect, webview: Rect, unit: f64 }
+
+#[cfg(target_os = "macos")]
+fn mac_geometry(inner: *mut std::ffi::c_void) -> Result<Geometry, String> {
+    use objc2_app_kit::{NSScreen, NSView};
+    use objc2_foundation::NSPoint;
+    let marker = objc2::MainThreadMarker::new().expect("Tauri main thread");
+    // Tauri supplies the live WKWebView on its main thread; use its own origin.
+    let content = unsafe { &*(inner.cast::<NSView>()) };
+    let native = content.window().ok_or_else(|| input_error("webview has no window"))?;
+    let bounds = content.bounds();
+    let insets = content.safeAreaInsets();
+    let screens = NSScreen::screens(marker);
+    if screens.count() == 0 { return Err(input_error("desktop has no screens")); }
+    // AppKit has a bottom-left origin; CoreGraphics uses the primary screen's top-left.
+    let primary = screens.objectAtIndex(0).frame();
+    let flip = |y: f64| primary.origin.y + primary.size.height - y;
+    // WebKit's CSS viewport starts inside the native view's safe area.
+    let local_x = bounds.origin.x + insets.left;
+    let local_y = if content.isFlipped() { bounds.origin.y + insets.top }
+        else { bounds.origin.y + bounds.size.height - insets.top };
+    let origin = native.convertPointToScreen(content.convertPoint_toView(NSPoint::new(local_x, local_y), None));
+    let frame = native.frame();
+    Ok(Geometry {
+        outer: Rect { x: frame.origin.x, y: flip(frame.origin.y + frame.size.height), width: frame.size.width, height: frame.size.height },
+        webview: Rect {
+            x: origin.x, y: flip(origin.y),
+            width: bounds.size.width - insets.left - insets.right,
+            height: bounds.size.height - insets.top - insets.bottom,
+        },
+        unit: 1.0,
+    })
+}
+
+#[cfg(target_os = "macos")]
+async fn geometry(window: &WebviewWindow) -> Result<Geometry, String> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    window.with_webview(move |webview| {
+        let _ = send.send(mac_geometry(webview.inner()));
+    }).map_err(input_error)?;
+    receive.await.map_err(input_error)?
+}
+
+/// The window's visible frame. The DWM extended bounds exclude the invisible resize border.
+#[cfg(windows)]
+fn outer_rect(window: &WebviewWindow) -> Result<Rect, String> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    let hwnd = window.hwnd().map_err(input_error)?;
+    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let status = unsafe {
+        DwmGetWindowAttribute(hwnd.0 as _, DWMWA_EXTENDED_FRAME_BOUNDS, (&mut rect as *mut RECT).cast(), std::mem::size_of::<RECT>() as u32)
+    };
+    if status != 0 { return Err(input_error(format!("DwmGetWindowAttribute failed: {status:#x}"))); }
+    Ok(Rect {
+        x: f64::from(rect.left), y: f64::from(rect.top),
+        width: f64::from(rect.right - rect.left), height: f64::from(rect.bottom - rect.top),
+    })
+}
+
+#[cfg(all(not(target_os = "macos"), not(windows)))]
+fn outer_rect(window: &WebviewWindow) -> Result<Rect, String> {
+    let origin = window.outer_position().map_err(input_error)?;
+    let size = window.outer_size().map_err(input_error)?;
+    Ok(Rect { x: f64::from(origin.x), y: f64::from(origin.y), width: f64::from(size.width), height: f64::from(size.height) })
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn geometry(window: &WebviewWindow) -> Result<Geometry, String> {
+    let unit = window.scale_factor().map_err(input_error)?;
+    let origin = window.inner_position().map_err(input_error)?;
+    let size = window.inner_size().map_err(input_error)?;
+    Ok(Geometry {
+        outer: outer_rect(window)?,
+        webview: Rect { x: f64::from(origin.x), y: f64::from(origin.y), width: f64::from(size.width), height: f64::from(size.height) },
+        unit,
+    })
+}
+
+/// Maps a point in logical units, measured from the webview's or the outer frame's
+/// top-left corner, to a screen position. A point outside that frame is an error.
+async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>) -> Result<(i32, i32), String> {
+    if !x.is_finite() || !y.is_finite() { return Err("Pointer coordinates must be finite".into()); }
+    let name = frame.unwrap_or("webview");
+    if name != "webview" && name != "outer" { return Err(format!("Unknown pointer frame {name:?}")); }
+    let geometry = geometry(window).await?;
+    let rect = if name == "outer" { geometry.outer } else { geometry.webview };
+    let (dx, dy) = (x * geometry.unit, y * geometry.unit);
+    if x < 0.0 || y < 0.0 || dx >= rect.width || dy >= rect.height {
+        return Err(format!("Pointer target is outside the {}", if name == "outer" { "window frame" } else { "webview" }));
+    }
+    Ok(((rect.x + dx).round() as i32, (rect.y + dy).round() as i32))
+}
+
+const STEP: Duration = Duration::from_millis(16);
+
+/// Native pointer that releases the left button when dropped, whichever way a gesture ends.
+struct Pointer { input: Enigo, down: bool }
+
+impl Pointer {
+    fn new() -> Result<Self, String> { Ok(Pointer { input: native_input()?, down: false }) }
+    fn move_to(&mut self, (x, y): (i32, i32)) -> Result<(), String> {
+        self.input.move_mouse(x, y, Coordinate::Abs).map_err(input_error)
+    }
+    fn press(&mut self) -> Result<(), String> {
+        // Set before the call: a failure after the OS saw the press must still release.
+        self.down = true;
+        self.input.button(Button::Left, Direction::Press).map_err(input_error)
+    }
+    fn release(&mut self) -> Result<(), String> {
+        self.down = false;
+        self.input.button(Button::Left, Direction::Release).map_err(input_error)
+    }
+}
+
+impl Drop for Pointer {
+    fn drop(&mut self) {
+        if self.down { let _ = self.input.button(Button::Left, Direction::Release); }
+    }
+}
+
+/// Runs a pointer gesture off the main thread, which stays free to deliver the events.
+async fn gesture(action: impl FnOnce(Pointer) -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || action(Pointer::new()?))
+        .await.map_err(input_error)?
+}
+
 #[tauri::command]
 pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<(), String> {
-    if !x.is_finite() || !y.is_finite() { return Err("Pointer coordinates must be finite".into()); }
     let _lock = INPUT.lock().await;
     focus(&window).await?;
-    #[cfg(target_os = "macos")]
-    {
-        let (send, receive) = tokio::sync::oneshot::channel();
-        window.with_webview(move |webview| {
-            let result = (|| {
-                use objc2_app_kit::{NSScreen, NSView};
-                use objc2_foundation::NSPoint;
-                let marker = objc2::MainThreadMarker::new().expect("Tauri main thread");
-                // Tauri supplies the live WKWebView on its main thread; use its own origin.
-                let content = unsafe { &*(webview.inner().cast::<NSView>()) };
-                let native = content.window().ok_or_else(|| input_error("webview has no window"))?;
-                let bounds = content.bounds();
-                let insets = content.safeAreaInsets();
-                let width = bounds.size.width - insets.left - insets.right;
-                let height = bounds.size.height - insets.top - insets.bottom;
-                if x < 0.0 || y < 0.0 || x >= width || y >= height {
-                    return Err("Pointer target is outside the webview".into());
-                }
-                // WebKit's CSS viewport starts inside the native view's safe area.
-                let local_x = bounds.origin.x + insets.left + x;
-                let top_y = insets.top + y;
-                let local_y = if content.isFlipped() { bounds.origin.y + top_y }
-                    else { bounds.origin.y + bounds.size.height - top_y };
-                let point = content.convertPoint_toView(NSPoint::new(local_x, local_y), None);
-                let screen = native.convertPointToScreen(point);
-                // AppKit has a bottom-left origin; CoreGraphics uses the primary screen's top-left.
-                let screens = NSScreen::screens(marker);
-                if screens.count() == 0 { return Err(input_error("desktop has no screens")); }
-                let primary = screens.objectAtIndex(0).frame();
-                let screen_y = primary.origin.y + primary.size.height - screen.y;
-                native_input()?.move_mouse(screen.x.round() as i32, screen_y.round() as i32, Coordinate::Abs).map_err(input_error)
-            })();
-            let _ = send.send(result);
-        }).map_err(input_error)?;
-        return receive.await.map_err(input_error)?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let scale = window.scale_factor().map_err(input_error)?;
-        let origin = window.inner_position().map_err(input_error)?;
-        let size = window.inner_size().map_err(input_error)?;
-        if x < 0.0 || y < 0.0 || x * scale >= f64::from(size.width) || y * scale >= f64::from(size.height) {
-            return Err("Pointer target is outside the webview".into());
+    let target = to_screen(&window, x, y, None).await?;
+    gesture(move |mut pointer| pointer.move_to(target)).await
+}
+
+#[tauri::command]
+pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<String>) -> Result<(), String> {
+    let _lock = INPUT.lock().await;
+    focus(&window).await?;
+    let target = to_screen(&window, x, y, frame.as_deref()).await?;
+    gesture(move |mut pointer| {
+        pointer.move_to(target)?;
+        std::thread::sleep(STEP);
+        pointer.press()?;
+        std::thread::sleep(STEP);
+        pointer.release()
+    }).await
+}
+
+#[tauri::command]
+pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], steps: u32, frame: Option<String>) -> Result<(), String> {
+    if !(1..=200).contains(&steps) { return Err("Drag steps must be between 1 and 200".into()); }
+    let _lock = INPUT.lock().await;
+    focus(&window).await?;
+    // Both ends are resolved before the press, in screen space, so a drag that moves
+    // the window still follows the pointer.
+    let start = to_screen(&window, from[0], from[1], frame.as_deref()).await?;
+    let end = to_screen(&window, to[0], to[1], frame.as_deref()).await?;
+    gesture(move |mut pointer| {
+        pointer.move_to(start)?;
+        std::thread::sleep(STEP);
+        pointer.press()?;
+        std::thread::sleep(STEP);
+        for step in 1..=steps {
+            let t = f64::from(step) / f64::from(steps);
+            let at = |a: i32, b: i32| (f64::from(a) + f64::from(b - a) * t).round() as i32;
+            pointer.move_to((at(start.0, end.0), at(start.1, end.1)))?;
+            std::thread::sleep(STEP);
         }
-        let screen_x = f64::from(origin.x) + x * scale;
-        let screen_y = f64::from(origin.y) + y * scale;
-        native_input()?.move_mouse(screen_x.round() as i32, screen_y.round() as i32, Coordinate::Abs).map_err(input_error)
-    }
+        pointer.release()
+    }).await
+}
+
+#[derive(serde::Serialize)]
+struct FrameRect { x: f64, y: f64, width: f64, height: f64 }
+
+#[derive(serde::Serialize)]
+struct FrameInset { left: f64, top: f64 }
+
+#[derive(serde::Serialize)]
+pub struct FrameInfo { outer: FrameRect, inset: FrameInset, scale: f64 }
+
+/// Window geometry in logical points: the outer frame on screen, the offset of the
+/// webview inside it, and the scale factor.
+#[tauri::command]
+pub async fn ui_test_frame(window: WebviewWindow) -> Result<FrameInfo, String> {
+    let geometry = geometry(&window).await?;
+    let scale = window.scale_factor().map_err(input_error)?;
+    let unit = geometry.unit;
+    Ok(FrameInfo {
+        outer: FrameRect {
+            x: geometry.outer.x / unit, y: geometry.outer.y / unit,
+            width: geometry.outer.width / unit, height: geometry.outer.height / unit,
+        },
+        inset: FrameInset {
+            left: (geometry.webview.x - geometry.outer.x) / unit,
+            top: (geometry.webview.y - geometry.outer.y) / unit,
+        },
+        scale,
+    })
 }
 
 #[cfg(test)]

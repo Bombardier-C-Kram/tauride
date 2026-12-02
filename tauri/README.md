@@ -69,6 +69,12 @@ did not record are never inspected or killed. Inherited
 `RIDE_*` startup settings are cleared. Existing Ride preferences and sessions are
 not used.
 
+Native pointer commands (`ui_test_click`, `ui_test_drag`, `ui_test_frame`; helpers
+`click`, `drag`, `frame` in `test/_utils.js`) take logical coordinates measured from
+the webview or, with `frame: 'outer'`, from the window's outer frame. A drag posts
+one move per 16 ms from a worker thread, never the main thread, and releases the
+left button on every exit path.
+
 Keyboard, clipboard and hover cases use native input because the embedded
 WebDriver's synthetic events do not implement those interactions faithfully.
 They require an unlocked desktop with Tauride focused. macOS also needs

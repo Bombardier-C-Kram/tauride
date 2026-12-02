@@ -1,0 +1,74 @@
+const test = require('ava');
+const { tfw, click, drag, frame } = require('./_utils');
+
+tfw.init({ src: 'se', interpreter: true });
+
+const nativeTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
+
+async function ready(c) {
+  await c.waitUntil(() => c.execute(() => !!(window.D && D.ide && D.ide.promptReceived
+    && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent())), { timeout: 15000 });
+}
+
+async function focus(c) {
+  await c.waitUntil(() => c.execute(async () => {
+    await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+  }), { timeout: 10000 });
+}
+
+async function addProbe(c) {
+  await ready(c);
+  await focus(c);
+  await c.execute(() => {
+    const button = document.createElement('button');
+    button.id = 'probe-button';
+    button.style.cssText = 'position:fixed;left:200px;top:200px;width:40px;height:40px;z-index:99999';
+    button.onclick = () => { window.probeClicks = (window.probeClicks || 0) + 1; };
+    const track = document.createElement('div');
+    track.id = 'probe-track';
+    track.style.cssText = 'position:fixed;left:300px;top:300px;width:400px;height:40px;z-index:99999;background:#888;touch-action:none';
+    window.probeMoves = [];
+    // Only moves after the press belong to the drag; the approach to the start point precedes it.
+    track.addEventListener('pointerdown', () => { window.probeMoves = []; });
+    track.addEventListener('pointermove', (e) => window.probeMoves.push(e.buttons));
+    document.body.append(button, track);
+  });
+}
+
+nativeTest('click hits the element under the point', async (t) => {
+  const c = t.context.app.client;
+  await addProbe(c);
+  await click(c, await c.$('#probe-button'));
+  t.is(await c.execute(() => window.probeClicks), 1);
+});
+
+nativeTest('drag delivers intermediate moves', async (t) => {
+  const c = t.context.app.client;
+  await addProbe(c);
+  await drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 20 });
+  const moves = await c.execute(() => window.probeMoves);
+  t.true(moves.length >= 10, `only ${moves.length} pointermove events`);
+  t.true(moves.every((buttons) => buttons === 1), `buttons seen: ${moves}`);
+});
+
+nativeTest('failed drag releases the button', async (t) => {
+  const c = t.context.app.client;
+  await addProbe(c);
+  await t.throwsAsync(drag(c, { x: 210, y: 210 }, { x: 1e9, y: 1e9 }, { steps: 5 }));
+  await click(c, await c.$('#probe-button'));
+  await click(c, await c.$('#probe-button'));
+  t.is(await c.execute(() => window.probeClicks), 2);
+});
+
+nativeTest('frame matches webdriver window rect', async (t) => {
+  const c = t.context.app.client;
+  await ready(c);
+  const f = await frame(c);
+  const rect = await c.getWindowRect();
+  t.true(Math.abs(f.outer.width - rect.width) <= 2, `outer ${f.outer.width} vs rect ${rect.width}`);
+  t.true(f.scale > 0);
+  t.true(f.inset.left >= 0);
+  t.true(f.inset.top > 0, `inset.top ${f.inset.top}`);
+});

@@ -267,6 +267,12 @@ pub fn run() {
             #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_move_to,
             #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_click,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_drag,
+            #[cfg(feature = "ui-tests")]
+            ui_tests::ui_test_frame,
+            #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_menu_command,
             #[cfg(feature = "ui-tests")]
             ui_tests::ui_test_spawned_pids,
