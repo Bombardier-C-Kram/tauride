@@ -397,8 +397,10 @@ impl Pointer {
         self.input.button(Button::Left, Direction::Press).map_err(input_error)
     }
     fn release(&mut self) -> Result<(), String> {
+        // Cleared only once the OS accepted the release, so Drop retries a failed one.
+        self.input.button(Button::Left, Direction::Release).map_err(input_error)?;
         self.down = false;
-        self.input.button(Button::Left, Direction::Release).map_err(input_error)
+        Ok(())
     }
 }
 
@@ -409,25 +411,29 @@ impl Drop for Pointer {
 }
 
 /// Runs a pointer gesture off the main thread, which stays free to deliver the events.
-async fn gesture(action: impl FnOnce(Pointer) -> Result<(), String> + Send + 'static) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || action(Pointer::new()?))
+/// The input lock moves into the task so cancelling the command cannot free it mid-gesture.
+async fn gesture(lock: tokio::sync::MutexGuard<'static, ()>, action: impl FnOnce(Pointer) -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock;
+        action(Pointer::new()?)
+    })
         .await.map_err(input_error)?
 }
 
 #[tauri::command]
 pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<(), String> {
-    let _lock = INPUT.lock().await;
+    let lock = INPUT.lock().await;
     focus(&window).await?;
     let target = to_screen(&window, x, y, None).await?;
-    gesture(move |mut pointer| pointer.move_to(target)).await
+    gesture(lock, move |mut pointer| pointer.move_to(target)).await
 }
 
 #[tauri::command]
 pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<String>) -> Result<(), String> {
-    let _lock = INPUT.lock().await;
+    let lock = INPUT.lock().await;
     focus(&window).await?;
     let target = to_screen(&window, x, y, frame.as_deref()).await?;
-    gesture(move |mut pointer| {
+    gesture(lock, move |mut pointer| {
         pointer.move_to(target)?;
         std::thread::sleep(STEP);
         pointer.press()?;
@@ -437,19 +443,21 @@ pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<
 }
 
 #[tauri::command]
-pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], steps: u32, frame: Option<String>) -> Result<(), String> {
+pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], steps: u32, frame: Option<String>, fail_after_press: Option<bool>) -> Result<(), String> {
     if !(1..=200).contains(&steps) { return Err("Drag steps must be between 1 and 200".into()); }
-    let _lock = INPUT.lock().await;
+    let lock = INPUT.lock().await;
     focus(&window).await?;
     // Both ends are resolved before the press, in screen space, so a drag that moves
     // the window still follows the pointer.
     let start = to_screen(&window, from[0], from[1], frame.as_deref()).await?;
     let end = to_screen(&window, to[0], to[1], frame.as_deref()).await?;
-    gesture(move |mut pointer| {
+    gesture(lock, move |mut pointer| {
         pointer.move_to(start)?;
         std::thread::sleep(STEP);
         pointer.press()?;
         std::thread::sleep(STEP);
+        // Lets a test prove the guard releases the button when a gesture fails mid-drag.
+        if fail_after_press.unwrap_or(false) { return Err("Injected failure after the press".into()); }
         for step in 1..=steps {
             let t = f64::from(step) / f64::from(steps);
             let at = |a: i32, b: i32| (f64::from(a) + f64::from(b - a) * t).round() as i32;

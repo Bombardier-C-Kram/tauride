@@ -39,10 +39,10 @@ exports.click = async (client, target) => {
   await exports.clickAt(client, x, y);
 };
 
-exports.drag = async (client, from, to, { steps = 20, frame = 'webview' } = {}) => {
+exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAfterPress = false } = {}) => {
   const start = await pointOf(client, from);
   const end = await pointOf(client, to);
-  await nativeInput(client, 'ui_test_drag', { from: [start.x, start.y], to: [end.x, end.y], steps, frame });
+  await nativeInput(client, 'ui_test_drag', { from: [start.x, start.y], to: [end.x, end.y], steps, frame, failAfterPress });
 };
 
 // Window geometry in logical points: `{ outer: {x, y, width, height}, inset: {left, top}, scale }`.

@@ -1,5 +1,5 @@
 const test = require('ava');
-const { tfw, click, drag, frame } = require('./_utils');
+const { tfw, click, drag, frame, moveTo } = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -57,9 +57,13 @@ nativeTest('failed drag releases the button', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await t.throwsAsync(drag(c, { x: 210, y: 210 }, { x: 1e9, y: 1e9 }, { steps: 5 }));
-  await click(c, await c.$('#probe-button'));
-  await click(c, await c.$('#probe-button'));
-  t.is(await c.execute(() => window.probeClicks), 2);
+  // The failure comes after the press, so only the guard can have released the button.
+  await t.throwsAsync(drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 5, failAfterPress: true }));
+  await c.execute(() => { window.probeMoves = []; });
+  await moveTo(c, await c.$('#probe-track'));
+  await c.waitUntil(() => c.execute(() => window.probeMoves.length > 0), { timeout: 5000 });
+  const moves = await c.execute(() => window.probeMoves);
+  t.true(moves.every((buttons) => buttons === 0), `buttons seen after the failure: ${moves}`);
 });
 
 nativeTest('frame matches webdriver window rect', async (t) => {
