@@ -1,0 +1,272 @@
+// npm run test:unit
+// The pure layout model of the UI tests (test/_layout.js): the seeded
+// generator, the state transitions and the invariant checks, without a display.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../test/_layout');
+
+const rect = (left, top, width, height) => ({ left, top, width, height });
+const pane = (id, kind, r, over) => ({
+  id, kind, active: true, display: 'block', rect: r, monaco: null, text: '', selection: null, ...over,
+});
+const win = (over, ide) => ({
+  label: 'main', visible: true, focused: null, pooled: false, width: 1000, height: 700,
+  ide: {
+    gl: [], panes: [], wins: [], activeElementPane: null,
+    chrome: { lbar: true, sbar: true, toolbar: false, menuBar: false, wse: false, dbg: false },
+    ...ide,
+  },
+  ...over,
+});
+const snapshot = (windows, platform) => ({ platform: platform || 'darwin', windows });
+const baseSession = () => pane('session', 'session', rect(0, 0, 1000, 700));
+const tb = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+const baseModel = (over) => ({ ...L.initialModel({ floating: false, floatSingle: false }), ...over });
+const messages = (s, m, p) => L.check(s, m || baseModel(), p);
+
+test('rng is deterministic', () => {
+  const run = (seed) => { const r = L.rng(seed); return [1, 2, 3, 4, 5].map(() => r()); };
+  assert.deepEqual(run(7), run(7));
+  assert.notDeepEqual(run(7), run(8));
+  for (const v of run(7)) assert.ok(v >= 0 && v < 1);
+});
+
+test('coveringArray covers every pair', () => {
+  const factors = {
+    mode: L.MODES, wse: [0, 1], dbg: [0, 1], lbar: [0, 1], sbar: [0, 1], showEditorToolbar: [0, 1],
+  };
+  const rows = L.coveringArray(factors);
+  assert.ok(rows.length <= 10, `${rows.length} rows`);
+  assert.deepEqual(rows, L.coveringArray(factors));
+  const names = Object.keys(factors);
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      for (const a of factors[names[i]]) {
+        for (const b of factors[names[j]]) {
+          assert.ok(rows.some((r) => r[names[i]] === a && r[names[j]] === b),
+            `${names[i]}=${a} ${names[j]}=${b} missing`);
+        }
+      }
+    }
+  }
+});
+
+test('modePrefs maps each mode to floating and floatSingle', () => {
+  assert.deepEqual(L.modePrefs('docked'), { floating: false, floatSingle: false });
+  assert.deepEqual(L.modePrefs('floatSingle'), { floating: true, floatSingle: true });
+  assert.deepEqual(L.modePrefs('floatMany'), { floating: true, floatSingle: false });
+});
+
+test('walk is reproducible', () => {
+  assert.deepEqual(L.walk(3, 25), L.walk(3, 25));
+  assert.equal(L.walk(3, 25).length, 25);
+});
+
+test('walk never resizes below minSize', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    let model = L.initialModel(L.modePrefs('docked'));
+    const random = L.rng(seed);
+    for (let i = 0; i < 25; i++) {
+      const action = L.nextAction(model, random);
+      if (action.type === 'resize') {
+        const min = L.minSize(model);
+        assert.ok(action.width >= min.width && action.height >= min.height, `seed ${seed} step ${i}`);
+      }
+      model = L.apply(model, action);
+    }
+  }
+});
+
+test('minSize counts panels and docked editor columns', () => {
+  let m = L.initialModel({ floating: false, wse: true, dbg: true });
+  assert.deepEqual(L.minSize(m), { width: 200 + 300 + 220, height: 400 });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  assert.equal(L.minSize(m).width, 200 + 300 + 440);
+  m = L.apply(m, { type: 'openTracer' });
+  assert.equal(L.minSize(m).width, 200 + 300 + 440);
+});
+
+test('floating toggle does not move open panes', () => {
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  m = L.apply(m, { type: 'togglePref', name: 'floating' });
+  assert.equal(m.prefs.floating, true);
+  assert.equal(m.panes[0].floating, false);
+  m = L.apply(m, { type: 'openEditor', name: 'f' });
+  assert.equal(m.panes[1].floating, true);
+  m = L.apply(m, { type: 'togglePref', name: 'floating' });
+  assert.equal(m.panes[1].floating, true);
+});
+
+test('SINGLETRACE reuses tracer', () => {
+  let m = L.initialModel({});
+  m = L.apply(m, { type: 'openTracer' });
+  m = L.apply(m, { type: 'openTracer' });
+  assert.equal(m.panes.filter((p) => p.kind === 'tracer').length, 1);
+  assert.equal(m.si, 2);
+  const id = m.panes[0].id;
+  m = L.apply(m, { type: 'close', id, via: 'EP' });
+  assert.equal(m.si, 2);
+  assert.equal(m.panes.length, 0);
+});
+
+test('reconnect clears panes', () => {
+  let m = L.initialModel({});
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  m = L.apply(m, { type: 'openTracer' });
+  m = L.apply(m, { type: 'reconnect' });
+  assert.deepEqual(m.panes, []);
+  assert.equal(m.si, 0);
+  assert.equal(m.maximised, null);
+});
+
+test('apply does not mutate its input', () => {
+  const m = L.apply(L.initialModel({}), { type: 'openEditor', name: 'e' });
+  const copy = JSON.parse(JSON.stringify(m));
+  for (const a of [{ type: 'togglePref', name: 'wse' }, { type: 'maximise', id: m.panes[0].id },
+    { type: 'close', id: m.panes[0].id, via: 'QT' }, { type: 'reconnect' }]) {
+    L.apply(m, a);
+    assert.deepEqual(m, copy);
+  }
+});
+
+test('heavyStep marks layout changes and every fifth step', () => {
+  assert.equal(L.heavyStep({ type: 'openEditor' }, 0), true);
+  assert.equal(L.heavyStep({ type: 'togglePref', name: 'dbg' }, 0), true);
+  assert.equal(L.heavyStep({ type: 'togglePref', name: 'lbar' }, 0), false);
+  assert.equal(L.heavyStep({ type: 'togglePref', name: 'lbar' }, 4), true);
+  assert.equal(L.heavyStep({ type: 'focus', id: 'session' }, 3), false);
+});
+
+test('check accepts a consistent snapshot', () => {
+  assert.deepEqual(messages(snapshot([win({}, { panes: [baseSession()], gl: ['session'] })])), []);
+});
+
+test('check flags overlap of visible panes', () => {
+  const a = pane('a', 'editor', rect(0, 0, 1000, 700));
+  const b = pane('b', 'editor', rect(400, 0, 600, 700));
+  const s = snapshot([win({}, { panes: [a, b], gl: ['a', 'b'], chrome: tb })]);
+  assert.ok(messages(s).some((m) => m.includes('overlap')));
+  assert.deepEqual(messages(s, baseModel({ maximised: 'a' })), []);
+});
+
+test('check ignores inactive tabs but requires them hidden', () => {
+  const a = pane('a', 'editor', rect(0, 0, 1000, 700));
+  const hidden = pane('b', 'editor', rect(0, 0, 0, 0), { active: false, display: 'none' });
+  assert.deepEqual(messages(snapshot([win({}, { panes: [a, hidden], gl: ['a', 'b'], chrome: tb })])), []);
+  const shown = pane('b', 'editor', rect(0, 0, 1000, 700), { active: false, display: 'block' });
+  const out = messages(snapshot([win({}, { panes: [a, shown], gl: ['a', 'b'], chrome: tb })]));
+  assert.ok(out.some((m) => m.includes('inactive tab visible')));
+});
+
+test('check exempts wse/dbg from 100px minimum', () => {
+  const session = pane('session', 'session', rect(60, 0, 940, 700));
+  const wse = pane('wse', 'wse', rect(0, 0, 60, 700));
+  const m = baseModel({ prefs: { ...baseModel().prefs, wse: true } });
+  const chrome = { lbar: true, sbar: true, toolbar: false, menuBar: false, wse: true, dbg: false };
+  assert.deepEqual(messages(snapshot([win({}, { panes: [wse, session], gl: ['wse', 'session'], chrome })]), m), []);
+  const narrow = pane('a', 'editor', rect(0, 0, 60, 700));
+  const rest = pane('session', 'session', rect(60, 0, 940, 700));
+  const out = messages(snapshot([win({}, { panes: [narrow, rest], gl: ['a', 'session'], chrome: tb })]));
+  assert.ok(out.some((x) => x.includes('too small')));
+});
+
+test('check finds an empty column and an IDE short of the viewport', () => {
+  const left = pane('a', 'editor', rect(0, 0, 400, 700));
+  const right = pane('session', 'session', rect(600, 0, 400, 700));
+  assert.ok(messages(snapshot([win({}, { panes: [left, right], gl: ['a', 'session'] })]))
+    .some((m) => m.includes('empty column')));
+  const short = pane('session', 'session', rect(0, 0, 700, 700));
+  assert.ok(messages(snapshot([win({}, { panes: [short], gl: ['session'] })]))
+    .some((m) => m.includes('viewport')));
+});
+
+test('check requires monaco to match its parent', () => {
+  const ed = pane('e', 'editor', rect(0, 0, 1000, 700), { monaco: { width: 900, height: 700 } });
+  assert.ok(messages(snapshot([win({}, { panes: [ed], gl: ['e'], chrome: tb })])).some((m) => m.includes('monaco')));
+});
+
+test('check requires pooled windows to be empty', () => {
+  const main = win({}, { panes: [baseSession()], gl: ['session'] });
+  const pooled = win({ label: 'p0', visible: false, pooled: true }, { gl: ['x'] });
+  assert.ok(messages(snapshot([main, pooled])).some((m) => m.includes('pooled')));
+  const empty = win({ label: 'p0', visible: false, pooled: true }, {});
+  assert.deepEqual(messages(snapshot([main, empty])), []);
+});
+
+test('check chrome per platform', () => {
+  const s = (platform) => snapshot([win({}, { panes: [baseSession()], gl: ['session'] })], platform);
+  assert.deepEqual(messages(s('darwin')), []);
+  assert.ok(messages(s('linux')).some((m) => m.includes('menu bar')));
+});
+
+test('check finds status bar and panels that disagree with preferences', () => {
+  const chrome = { lbar: true, sbar: false, toolbar: false, menuBar: false, wse: true, dbg: false };
+  const out = messages(snapshot([win({}, { panes: [baseSession()], gl: ['session'], chrome })]));
+  assert.ok(out.some((m) => m.includes('status bar')));
+  assert.ok(out.some((m) => m.includes('workspace explorer')));
+});
+
+test('check bookkeeping for open panes', () => {
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const ed = pane(id, 'editor', rect(500, 0, 500, 700));
+  const session = pane('session', 'session', rect(0, 0, 500, 700));
+  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const ok = snapshot([win({}, { panes: [session, ed], gl: ['session', id], wins: [id], activeElementPane: id, chrome })]);
+  assert.deepEqual(messages(ok, m), []);
+  const noWins = snapshot([win({}, { panes: [session, ed], gl: ['session', id], wins: [], chrome })]);
+  assert.ok(messages(noWins, m).some((x) => x.includes('wins')));
+  const noGl = snapshot([win({}, { panes: [session, ed], gl: ['session'], wins: [id], chrome })]);
+  assert.ok(messages(noGl, m).some((x) => x.includes('GoldenLayout')));
+  const noToolbar = snapshot([win({}, {
+    panes: [session, ed], gl: ['session', id], wins: [id], chrome: { ...chrome, toolbar: false },
+  })]);
+  assert.ok(messages(noToolbar, m).some((x) => x.includes('toolbar')));
+});
+
+test('check floating panes need a visible floating window', () => {
+  let m = L.initialModel({ floating: true });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const main = win({}, { panes: [baseSession()], gl: ['session'], wins: [id], chrome });
+  const fl = (visible) => win({ label: 'f0', visible, pooled: true, width: 600, height: 400 }, {
+    panes: [pane(id, 'editor', rect(0, 0, 600, 400))], gl: [id], activeElementPane: id, chrome,
+  });
+  assert.deepEqual(messages(snapshot([main, fl(true)]), m), []);
+  assert.ok(messages(snapshot([main, fl(false)]), m).length > 0);
+  // No floating pane open: a visible floating window is left behind.
+  const stray = win({ label: 'f0', visible: true, pooled: true, width: 600, height: 400 }, {});
+  assert.ok(messages(snapshot([main, stray])).some((x) => x.includes('floating window')));
+});
+
+test('check focus follows the model', () => {
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const mk = (active, focused) => snapshot([win({ focused }, {
+    panes: [pane('session', 'session', rect(0, 0, 500, 700)), pane(id, 'editor', rect(500, 0, 500, 700))],
+    gl: ['session', id], wins: [id], activeElementPane: active, chrome,
+  })]);
+  assert.deepEqual(messages(mk(id, null), m), []);
+  assert.ok(messages(mk('session', null), m).some((x) => x.includes('focus')));
+  assert.ok(messages(mk(id, false), m).some((x) => x.includes('focus')));
+  assert.deepEqual(messages(mk(id, true), m), []);
+});
+
+test('check flags editor text that changed without an action', () => {
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  const id = m.panes[0].id;
+  const chrome = { lbar: true, sbar: true, toolbar: true, menuBar: false, wse: false, dbg: false };
+  const mk = (text) => snapshot([win({}, {
+    panes: [pane('session', 'session', rect(0, 0, 500, 700)),
+      pane(id, 'editor', rect(500, 0, 500, 700), { text, selection: [1, 1, 1, 1] })],
+    gl: ['session', id], wins: [id], activeElementPane: id, chrome,
+  })]);
+  assert.deepEqual(messages(mk('a'), m, mk('a')), []);
+  assert.ok(messages(mk('b'), m, mk('a')).some((x) => x.includes('text')));
+});
