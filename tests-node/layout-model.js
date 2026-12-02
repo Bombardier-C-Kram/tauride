@@ -270,3 +270,42 @@ test('check flags editor text that changed without an action', () => {
   assert.deepEqual(messages(mk('a'), m, mk('a')), []);
   assert.ok(messages(mk('b'), m, mk('a')).some((x) => x.includes('text')));
 });
+
+test('reconnect order', async () => {
+  const D = require('../test/_layout_driver');
+  const calls = [];
+  const client = {
+    newSession: async () => { calls.push('newSession'); return 'w2000001'; },
+    ready: async (label) => { calls.push(`ready ${label}`); },
+    close: async (label) => { calls.push(`close ${label}`); },
+    switchTo: async (label) => { calls.push(`switchTo ${label}`); },
+    assertNoModal: async () => { calls.push('assertNoModal'); },
+  };
+  const app = { refreshOwned: async () => { calls.push('refreshOwned'); } };
+  let m = L.initialModel({ floating: false });
+  m = L.apply(m, { type: 'openEditor', name: 'e' });
+  await D.perform(app, m, { type: 'reconnect' }, client);
+  assert.deepEqual(calls, [
+    'newSession', 'ready w2000001', 'close main', 'switchTo w2000001', 'refreshOwned', 'assertNoModal',
+  ]);
+});
+
+test('a tracer opened by a stop leaves focus in the session', () => {
+  // The stop raises HadError, and Ride returns focus to the session once the tracer has mounted.
+  const m = L.apply(L.initialModel({}), { type: 'openTracer' });
+  assert.equal(m.focus, 'session');
+});
+
+test('check allows a tab header, splitter and toolbar between stacked panes', () => {
+  // Pane rects are content elements: between stacked panes lie a splitter (7 px), a tab
+  // header (25 px) and the editor toolbar.
+  const sbarOff = { lbar: true, sbar: false, toolbar: false, menuBar: false, wse: false, dbg: false };
+  const stacked = (gap) => snapshot([win({}, {
+    panes: [pane('session', 'session', rect(0, 0, 1000, 300)),
+      pane('tr1', 'tracer', rect(0, 300 + gap, 1000, 700 - 300 - gap))],
+    gl: ['session', 'tr1'], chrome: sbarOff,
+  })]);
+  const m = baseModel({ prefs: { ...baseModel().prefs, sbar: false } });
+  assert.deepEqual(messages(stacked(63), L.apply(m, { type: 'openTracer' })).filter((x) => x.includes('empty')), []);
+  assert.ok(messages(stacked(200), m).some((x) => x.includes('empty row')));
+});

@@ -163,7 +163,8 @@ const apply = (model, action) => {
         t = { id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating };
         m.panes.push(t);
       }
-      m.focus = t.id;
+      // A stop raises HadError, which returns focus to the session once the tracer has mounted.
+      m.focus = 'session';
       break;
     }
     case 'close': {
@@ -267,6 +268,8 @@ const SIZE_TOL = 2; // px, as test/window-layout.js
 const EDGE_TOL = 5;
 const MIN_PANE = 100;
 const GAP_TOL = 8; // splitters are narrower than this
+// Between stacked panes lie a splitter, a tab header and the editor toolbar; pane rects exclude them.
+const ROW_GAP_TOL = 7 + 25 + 40;
 const PANELS = new Set(['wse', 'dbg']);
 const SIZED = new Set(['session', 'editor', 'tracer']);
 const SBAR_ALLOWANCE = 40;
@@ -318,7 +321,7 @@ const checkWindow = (w, model, platform, isMain, out) => {
     const minTop = Math.min(...rs.map((r) => r.top));
     const maxBottom = Math.max(...rs.map(bottom));
     if (largestGap(rs.map((r) => [r.left, right(r)])) > GAP_TOL) out.push(`${at}: empty column between panes`);
-    if (largestGap(rs.map((r) => [r.top, bottom(r)])) > GAP_TOL) out.push(`${at}: empty row between panes`);
+    if (largestGap(rs.map((r) => [r.top, bottom(r)])) > ROW_GAP_TOL) out.push(`${at}: empty row between panes`);
     const bottomSlack = ide.chrome.sbar ? SBAR_ALLOWANCE : EDGE_TOL;
     if (minLeft > EDGE_TOL || Math.abs(maxRight - w.width) > EDGE_TOL
       || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL || maxBottom < w.height - bottomSlack) {
