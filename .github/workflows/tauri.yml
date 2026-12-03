@@ -252,7 +252,7 @@ jobs:
 
       - run: npm run css
 
-      # Fails on ESLint problems that are not in tools/lint-baseline.json.
+      # Fails on any ESLint problem.
       # Platform-independent, so it runs only here.
       - run: npm run lint
 
