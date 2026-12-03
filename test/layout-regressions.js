@@ -96,6 +96,20 @@ test('#205 closing the docked tracer while the session is maximised leaves the s
   t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
+test.failing('#222 a docked editor opening beside the docked tracer squeezes the session', async (t) => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { wse: 1, dbg: 1 });
+    await act(ctx, { type: 'openTracer' });
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+    await act(ctx, { type: 'openEditor', name: 'Sq1' });
+    return ctx;
+  }, async (ctx) => {
+    const main = (await settle(ctx.app)).windows[0];
+    const session = main.ide.panes.find((p) => p.id === 'session');
+    t.true(session.rect.width >= 100, `session is ${session.rect.width} wide in a ${main.width} px window`);
+  });
+});
+
 test.failing('#207 a floating tracer window keeps the OS focus after a stop', async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { floating: 1, floatSingle: 1 });
