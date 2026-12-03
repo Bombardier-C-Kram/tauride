@@ -20,7 +20,12 @@ use std::path::PathBuf;
 use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-const SHIM: &str = include_str!("../../tauri/shim.js");
+// shim_core.js is the shim's pure part; both are injected as one script.
+const SHIM: &str = concat!(
+    include_str!("../../tauri/shim_core.js"),
+    "\n",
+    include_str!("../../tauri/shim.js")
+);
 
 #[tauri::command]
 fn log(level: String, msg: String) {

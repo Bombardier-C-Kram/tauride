@@ -25,7 +25,8 @@ through Tauri's build hooks. `npm run stage` performs those steps without
 building the native app. The staging script copies the
 files the pages load into `_/tauri-dist`, with bundled Monaco and only the
 `node_modules` trees the pages use, and generates
-`tauri-modules.js` (see below). The staged dist and `tauri/shim.js` are
+`tauri-modules.js` (see below). The staged dist, `tauri/shim.js` and
+`tauri/shim_core.js` are
 embedded in the binary at compile time, so after a change to `src/`, `lib/`,
 `style/` or the HTML pages run `npm run stage` and then rebuild
 (`touch src-tauri/src/lib.rs` so cargo notices, then
@@ -298,7 +299,13 @@ floating Trace/Edit windows are not available (`docs/ride_in_the_browser.md`).
 ## How it works
 
 `tauri/shim.js` is injected into every Ride window ahead of the page's own
-scripts. It provides the subset of Node and Electron Ride uses:
+scripts. It provides the subset of Node and Electron Ride uses. Its
+built-ins that need neither the page nor Tauri (`path`, `querystring`, the
+event emitter, the sync bridge's error translation) are in `tauri/shim_core.js`,
+which `src-tauri/src/lib.rs` concatenates ahead of `shim.js` with `concat!`, so
+the webview still receives one script; the core publishes itself as
+`window.__rideShimCore` and `npm run test:unit` loads it with `require`.
+`shim.js` is the only file the Rust side injects by name.
 
 | Ride uses | Provided by |
 |---|---|
