@@ -174,6 +174,58 @@ pub fn kill_all<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(all(not(unix), not(all(windows, feature = "ui-tests"))))]
 pub fn kill_all<R: Runtime>(_app: &AppHandle<R>) {}
 
+/// On Windows, every spawned process is put in one job object that ends its
+/// members when the job's last handle closes. Tauride holds that handle for
+/// its whole life and never lets a child inherit it, so whichever way
+/// Tauride ends, including a crash or being killed, its interpreters and
+/// what they started end with it. Processes a member starts join the job.
+#[cfg(windows)]
+mod job {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    struct Job(HANDLE);
+    // The handle is only passed to thread-safe Win32 calls.
+    unsafe impl Send for Job {}
+    unsafe impl Sync for Job {}
+
+    static JOB: OnceLock<Option<Job>> = OnceLock::new();
+
+    pub(super) fn handle() -> Option<HANDLE> {
+        JOB.get_or_init(|| unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                eprintln!("tauride: cannot create a job object: {}", std::io::Error::last_os_error());
+                return None;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+            if SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), size) == 0 {
+                eprintln!("tauride: cannot configure the job object: {}", std::io::Error::last_os_error());
+                CloseHandle(job);
+                return None;
+            }
+            Some(Job(job))
+        })
+        .as_ref()
+        .map(|j| j.0)
+    }
+
+    /// Puts the process behind `process` in the job. A failure is logged and
+    /// the process keeps running outside it.
+    pub(super) fn adopt(process: HANDLE, pid: u32) {
+        let Some(job) = handle() else { return };
+        if unsafe { AssignProcessToJobObject(job, process) } == 0 {
+            eprintln!("tauride: cannot add process {pid} to the job object: {}", std::io::Error::last_os_error());
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnOpts {
@@ -231,6 +283,10 @@ pub async fn proc_spawn<R: Runtime>(
     }
     let mut child = cmd.spawn().map_err(|e| spawn_err(&e, &exe))?;
     let pid = child.id().unwrap_or(0);
+    #[cfg(windows)]
+    if let Some(process) = child.raw_handle() {
+        job::adopt(process as _, pid);
+    }
     let stdin = child.stdin.take();
     // A process put in its own group leads it, so the group id is its pid.
     let group = (detached && pid > 0).then_some(pid as i32);
@@ -958,6 +1014,27 @@ mod command_tests {
             run(&h, "p1", long_running(), json!({ "detached": true })).await.unwrap();
             proc_kill(h.handle(), "p1".into(), None).unwrap();
             assert_eq!(h.exit_of("p1").await["code"], json!(1));
+        }
+
+        #[tokio::test]
+        async fn a_spawned_process_is_in_the_job_that_ends_it_with_tauride() {
+            use windows_sys::Win32::Foundation::CloseHandle;
+            use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+            use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+            let mut h = Harness::new();
+            let pid = run(&h, "p1", long_running(), json!({})).await.unwrap();
+            let job = job::handle().expect("the job object exists");
+            let mut inside = 0;
+            unsafe {
+                let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                assert!(!process.is_null(), "{}", std::io::Error::last_os_error());
+                let ok = IsProcessInJob(process, job, &mut inside);
+                CloseHandle(process);
+                assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+            }
+            proc_kill(h.handle(), "p1".into(), None).unwrap();
+            h.exit_of("p1").await;
+            assert_ne!(inside, 0, "the spawned process is in Tauride's job");
         }
 
         #[tokio::test]

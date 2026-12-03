@@ -56,11 +56,13 @@ only arrive over Remote Control; a send is not confirmation that it was read.
 
 ## Processes
 
-Ride spawns Dyalog interpreters; `proc::kill_all` ends them when the app exits. When
-testing, quit with Cmd-Q rather than `pkill`, which leaves interpreters (and their
-`mapl` wrappers) running and keeps the Dock icon marked as running. After a crashed or
-killed run, check `ps -axo pid,ppid,command | grep 'dyalog +s'` for survivors whose
-parent is 1 before killing anything: the Dyalog app's own sessions look the same.
+Ride spawns Dyalog interpreters; `proc::kill_all` ends them when the app exits. On
+Windows every spawned process is also in a kill-on-close job object, so interpreters end
+when Tauride does even if it crashes or is killed. When testing, quit with Cmd-Q rather
+than `pkill`, which leaves interpreters (and their `mapl` wrappers) running and keeps the
+Dock icon marked as running. After a crashed or killed run, check
+`ps -axo pid,ppid,command | grep 'dyalog +s'` for survivors whose parent is 1 before
+killing anything: the Dyalog app's own sessions look the same.
 
 ## Releases
 
