@@ -691,8 +691,17 @@
   };
 
   // ------------------------------------------------------ @electron/remote
+  // A remote global's nested writes reach the main process, so an object read
+  // from winstate writes the whole entry back when one of its fields is set.
+  const winstateEntry = (key, value) => (value && typeof value === 'object' ? new Proxy(value, {
+    set: (t, k, v) => {
+      t[k] = v;
+      sync('winstate/set', { key, value: t });
+      return true;
+    },
+  }) : value);
   const winstate = new Proxy({}, {
-    get: (t, k) => (typeof k === 'string' ? sync('winstate/get')[k] : undefined),
+    get: (t, k) => (typeof k === 'string' ? winstateEntry(k, sync('winstate/get')[k]) : undefined),
     set: (t, k, v) => { sync('winstate/set', { key: k, value: v }); return true; },
     has: (t, k) => k in sync('winstate/get'),
     ownKeys: () => Object.keys(sync('winstate/get')),
