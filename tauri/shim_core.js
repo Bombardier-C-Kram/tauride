@@ -160,6 +160,5 @@
     fmt,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  // eslint-disable-next-line no-underscore-dangle
   else root.__rideShimCore = api;
 }(typeof window !== 'undefined' ? window : {}));

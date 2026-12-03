@@ -13,7 +13,8 @@
       let errorHelpSequence = 0;
       const errorHelpQueries = new Map();
       D.errorHelpTarget = (token, line) => new Promise((resolve) => {
-        const request = ++errorHelpSequence;
+        errorHelpSequence += 1;
+        const request = errorHelpSequence;
         const timer = setTimeout(() => { errorHelpQueries.delete(request); resolve(null); }, 1500);
         errorHelpQueries.set(request, (id) => { clearTimeout(timer); resolve(id); });
         rm.emit('errorHelpTarget', { request, token, line });
@@ -40,11 +41,11 @@
         rm.emit('clearAllStopsReply', [id, request, w ? w.countUnsavedStops() : 0]);
       });
       rm.on('caption', (c) => {
-        const { ide } = D;
-        ide.caption = c;
-        const focused = ide.focusedWin;
-        const w = focused && ide.wins[focused.id] === focused && focused.container
-          ? focused : ide.getMRUWin();
+        const current = D.ide;
+        current.caption = c;
+        const focused = current.focusedWin;
+        const w = focused && current.wins[focused.id] === focused && focused.container
+          ? focused : current.getMRUWin();
         w && w.container && w.updateTitle();
       });
       rm.on('close', ([id]) => {
@@ -405,9 +406,7 @@
     TVO() { D.prf.fold.toggle(); },
     TVB() { D.prf.breakPts.toggle(); },
   };
-  function handlerFor(k) {
-    return function handler(...x) { this.emit(k, ...x); };
-  }
+  const handlerFor = (k) => function handler(...x) { this.emit(k, ...x); };
   pm.forEach((k) => {
     D.IPC_WindowProxy.prototype[k] || (D.IPC_WindowProxy.prototype[k] = handlerFor(k));
   });

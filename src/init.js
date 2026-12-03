@@ -225,6 +225,7 @@ const Console = console;
           $.confirm('Quit Tauride and all its sessions. Are you sure?', document.title, (x) => {
             quitPending = false;
             if (x) D.el.app.quit();
+          // eslint-disable-next-line no-console -- reported in the webview log
           }).catch((error) => { quitPending = false; console.error(error); });
         } else {
           D.el.app.quit();
@@ -258,6 +259,7 @@ const Console = console;
             if (confirmation && typeof confirmation.catch === 'function') {
               confirmation.catch((error) => {
                 delete ide.closePromptPending;
+                // eslint-disable-next-line no-console -- reported in the webview log
                 console.error(error);
               });
             }

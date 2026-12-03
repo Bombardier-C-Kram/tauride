@@ -204,13 +204,13 @@
       const bt = this;
       const rect = bt.dom.getBoundingClientRect();
       const trs = bt.dom.getElementsByTagName('tr');
-      for (const tr of trs) {
+      Array.from(trs).forEach((tr) => {
         const trrect = tr.getBoundingClientRect();
         const node = bt.nodes[tr.dataset.id];
         if (!node.value && trrect.top > 0 && trrect.bottom < rect.bottom) {
           bt.requestValueTip(node);
         }
-      }
+      });
     }
   }
   D.Bonsai = Bonsai;

@@ -615,6 +615,7 @@ D.Ed.prototype = {
         if (pending && typeof pending.catch === 'function') {
           pending.catch((error) => {
             delete ed.closePromptPending;
+            // eslint-disable-next-line no-console -- reported in the webview log
             console.error(error);
           });
         }

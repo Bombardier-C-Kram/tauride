@@ -1,8 +1,12 @@
 (() => {
-  const byteLength = (value) => Array.from(value).reduce((size, c) => {
-    const point = c.codePointAt(0);
-    return size + (point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4);
-  }, 0);
+  const utf8Size = (point) => {
+    if (point <= 0x7f) return 1;
+    if (point <= 0x7ff) return 2;
+    if (point <= 0xffff) return 3;
+    return 4;
+  };
+  const byteLength = (value) => Array.from(value)
+    .reduce((size, c) => size + utf8Size(c.codePointAt(0)), 0);
   // Only code delimiters are interpreted; every other character stays inert text.
   const renderExplanation = (element, value) => {
     const doc = element.ownerDocument;
@@ -219,7 +223,7 @@
         error.textContent = v.context ? `${message || 'Selected error'}${v.context.stale ? '\nEarlier error — session state has changed.' : ''}` : '';
         panel.setAttribute('aria-busy', String(v.busy));
         guidance.hidden = !v.setup || v.setup === 'ready';
-        guidance.textContent = v.provider && v.provider.guidance[v.setup] || '';
+        guidance.textContent = (v.provider && v.provider.guidance[v.setup]) || '';
         title.textContent = v.provider ? `Explain error with ${v.provider.name}` : 'Explain error';
         docs.href = v.provider ? v.provider.docs_url : '';
         docs.textContent = v.provider ? `${v.provider.name} setup guide` : 'Provider setup guide';

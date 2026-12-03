@@ -1,12 +1,18 @@
 (() => {
-  const byteLength = (value) => Array.from(value).reduce((size, c) => {
-    const point = c.codePointAt(0);
-    return size + (point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4);
-  }, 0);
+  const utf8Size = (point) => {
+    if (point <= 0x7f) return 1;
+    if (point <= 0x7ff) return 2;
+    if (point <= 0xffff) return 3;
+    return 4;
+  };
+  const byteLength = (value) => Array.from(value)
+    .reduce((size, c) => size + utf8Size(c.codePointAt(0)), 0);
   const validateProviders = (providers, selected, settings) => {
     if (!providers.some((p) => p.id === selected)) return 'Choose a known error explanation provider.';
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return 'Provider settings must be a map.';
-    for (const id of Object.keys(settings)) {
+    const ids = Object.keys(settings);
+    for (let n = 0; n < ids.length; n += 1) {
+      const id = ids[n];
       const provider = providers.find((p) => p.id === id);
       if (!provider) return `Unknown provider: ${id}`;
       const config = settings[id];
@@ -23,6 +29,7 @@
   // Preferences > Code
   // Is this now Preferences > General?
 
+  let q; // DOM elements whose ids start with "code_", keyed by the rest of the id
   let providers = null; let providerError = ''; let drafts = {}; let selected; let loading = 0;
   const capture = () => {
     if (selected && drafts && typeof drafts === 'object' && !Array.isArray(drafts)) {
@@ -41,13 +48,12 @@
   };
   const display = () => {
     const provider = providers && providers.find((p) => p.id === selected);
-    const config = drafts && drafts[selected] || {};
+    const config = (drafts && drafts[selected]) || {};
     q.provider_executable.value = config.executable || ''; q.provider_model.value = config.model || '';
     q.provider_args.value = config.args || '';
     q.provider_modelrow.hidden = !!provider && !provider.supports_model;
     q.provider_argsrow.hidden = !provider || !provider.supports_args;
   };
-  let q; // DOM elements whose ids start with "code_", keyed by the rest of the id
   D.prf_tabs.code = {
     name: 'Code',
     init() {
@@ -102,7 +108,8 @@
       providers = null; providerError = '';
       display();
       if (window.__RIDE__) {
-        const ticket = ++loading;
+        loading += 1;
+        const ticket = loading;
         q.provider.disabled = true; q.provider_status.textContent = 'Loading providers…';
         window.__TAURI_INTERNALS__.invoke('companion_providers', {}).then((result) => {
           if (ticket !== loading) return;
@@ -160,7 +167,11 @@
         const message = validateProviders(providers, selected, drafts);
         if (message) return { msg: message, el: q.provider };
       }
-      const isInt = (x, minX) => +x === (+x | 0) && +x >= minX;
+      // An integer that fits in 32 bits, at least minX.
+      const isInt = (x, minX) => {
+        const n = +x;
+        return Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31 && n >= minX;
+      };
       if (q.ac.value === 'classic' && !isInt(q.acd.value, 0)) return { msg: 'Autocompletion delay must be a non-negative integer.', el: q.acd };
       if (q.ac.value === 'classic' && !isInt(q.acl.value, 0)) return { msg: 'Autocompletion after N characters must be a non-negative integer.', el: q.acl };
       if (q.ph.checked && !isInt(q.phs.value, 1)) return { msg: 'Persistent history size must be a positive integer.', el: q.phs };

@@ -72,6 +72,7 @@
         navigator.clipboard.readText().then((text) => {
           me.executeEdits('D', me.getSelections().map((range) => ({ range, text, forceMoveMarkers: true })));
         }, (error) => {
+          // eslint-disable-next-line no-console -- reported in the webview log
           console.log('Failed to read clipboard', error);
         });
       }
@@ -252,6 +253,7 @@
           openURI(url);
         },
         (e) => {
+          // eslint-disable-next-line no-console -- reported in the webview log
           console.log(e.msg);
           if (e.supported) return;
           s = s.toLowerCase();

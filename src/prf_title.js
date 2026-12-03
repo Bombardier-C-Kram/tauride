@@ -1,14 +1,14 @@
 // Preferences > Title
-(function () {
+(() => {
   let wt; // <input> element for Window Title
   D.prf_tabs.title = {
     name: 'Title',
-    init(t) {
+    init() {
       wt = I.title_inp;
       const subs = I.title_subs;
-      subs.onclick = function (x) { x.target.nodeName === 'A' && D.util.insert(wt, x.target.textContent); wt.focus(); };
+      subs.onclick = (x) => { x.target.nodeName === 'A' && D.util.insert(wt, x.target.textContent); wt.focus(); };
       const a = subs.querySelectorAll('a'); for (let i = 0; i < a.length; i++) { a[i].href = '#'; a[i].title = 'Click to insert'; }
-      I.title_rst.onclick = function () {
+      I.title_rst.onclick = () => {
         wt.value = D.prf.title.getDefault();
         wt.focus();
         return !1;
@@ -18,4 +18,4 @@
     load() { wt.value = D.prf.title(); },
     save() { D.prf.title(wt.value); },
   };
-}());
+})();

@@ -469,6 +469,8 @@
     const confirm = (m, controller) => new Promise((resolve) => {
       const { signal } = controller;
       let done = false;
+      let timer;
+      let onAbort;
       const finish = (allowed) => {
         if (done) return;
         done = true;
@@ -476,8 +478,8 @@
         signal.removeEventListener('abort', onAbort);
         resolve(allowed);
       };
-      const onAbort = () => finish(false);
-      const timer = setTimeout(() => controller.abort(), CONFIRM_MS);
+      onAbort = () => finish(false);
+      timer = setTimeout(() => controller.abort(), CONFIRM_MS);
       signal.addEventListener('abort', onAbort, { once: true });
       Promise.resolve().then(
         () => (signal.aborted ? false : io.confirm(m, signal)),
@@ -492,12 +494,13 @@
     // a waiter, so a disconnect drops it along with the request.
     const settle = (deadline, signal) => new Promise((resolve) => {
       const w = { feed: () => false };
+      let onAbort;
       const finish = (ready) => {
         remove(w);
         signal.removeEventListener('abort', onAbort);
         resolve(ready);
       };
-      const onAbort = () => finish(false);
+      onAbort = () => finish(false);
       const poll = () => {
         const i = io.ide();
         if (!i || i.quiescent) {
@@ -533,6 +536,7 @@
       let owner = null;
       let controller = null;
       let cancelled = false;
+      let pending;
       const cancel = (reason) => {
         if (cancelled) return;
         cancelled = true;
@@ -541,7 +545,7 @@
         pendingActions.delete(pending);
         if (reason === 'refused') fail('refused', `${req} needs control`);
       };
-      const pending = { control: spec.level === 'control', cancel };
+      pending = { control: spec.level === 'control', cancel };
       let fields = m;
       try {
         if (spec.confirm) {

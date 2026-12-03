@@ -1,3 +1,4 @@
+/* global globalThis -- ES2020, which the lint environment does not declare */
 (function errorContextModule(root) {
   const errorLine = (output) => output.flatMap((o) => o.text.split('\n')).find((line) => /(?:^|\b)(?:[A-Z][A-Z ]* ERROR|DOMAIN ERROR|SYNTAX ERROR|INTERRUPT|WS FULL|LIMIT ERROR)(?::|$)/.test(line.trim()));
   const freeze = (x) => {
@@ -44,10 +45,10 @@
         }
         if (Array.isArray(x)) {
           const a = [];
-          for (const item of x) {
+          for (let n = 0; n < x.length; n += 1) {
             if (lines >= maxLines || chars >= maxChars) { truncated.add(field); break; }
             lines += 1;
-            a.push(copy(item));
+            a.push(copy(x[n]));
           }
           return a;
         }
@@ -89,13 +90,13 @@
           if (!field) break;
           delete compact[field];
           compact.truncated.push(field, 'bundle');
-          continue;
+        } else {
+          longest.object[longest.key] = longest.object[longest.key].slice(
+            0,
+            Math.floor(longest.object[longest.key].length / 2),
+          );
+          if (!compact.truncated.includes('bundle')) compact.truncated.push('bundle');
         }
-        longest.object[longest.key] = longest.object[longest.key].slice(
-          0,
-          Math.floor(longest.object[longest.key].length / 2),
-        );
-        if (!compact.truncated.includes('bundle')) compact.truncated.push('bundle');
       }
       e.frozen = freeze(compact);
     };
@@ -155,8 +156,9 @@
         outputTruncated = false;
         const capturedOutput = bounded(output, truncated, 'output');
         const message = (errorLine(capturedOutput) || `Interpreter error ${code || ''}`).slice(0, 500);
+        serial += 1;
         const e = {
-          id: `error-${++serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated,
+          id: `error-${serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated,
         };
         latest = e; entries.set(e.id, e);
         while (entries.size > maxErrors) entries.delete(entries.keys().next().value);
@@ -210,11 +212,9 @@
           const parts = header.split(';');
           const formal = parts[0].split('←').pop().trim().split(/\s+/);
           const functionName = tracer.name && tracer.name.split('.').pop();
-          const functionIndex = functionName
-            ? formal.indexOf(functionName)
-            : formal.length === 3
-              ? 1
-              : 0;
+          let functionIndex = 0;
+          if (functionName) functionIndex = formal.indexOf(functionName);
+          else if (formal.length === 3) functionIndex = 1;
           names = [
             ...new Set(
               [
@@ -266,9 +266,11 @@
       captured(timeout) {
         if (!latest || !latest.pending) return Promise.resolve();
         return new Promise((resolve) => {
-          const check = () => { if (!latest || !latest.pending) done(); };
+          let timer;
+          let check;
           const done = () => { clearTimeout(timer); listeners.delete(check); resolve(); };
-          const timer = setTimeout(done, timeout);
+          check = () => { if (!latest || !latest.pending) done(); };
+          timer = setTimeout(done, timeout);
           listeners.add(check);
         });
       },

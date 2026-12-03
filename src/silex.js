@@ -155,7 +155,9 @@
   const pfKeySteps = (def) => {
     const steps = [];
     def.replace(/<SILEX\((.*?)\)>|<(.+?)>|([^<>]+)/g, (_, x, cmd, text) => {
-      steps.push(x != null ? { silex: x } : cmd ? { cmd } : { text });
+      if (x != null) steps.push({ silex: x });
+      else if (cmd) steps.push({ cmd });
+      else steps.push({ text });
     });
     return steps;
   };

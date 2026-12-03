@@ -23,10 +23,10 @@
   s.startBlock = `:class|:disposable|:for|:hold|:if|:interface|:namespace|:property|:repeat|:section|:select|:trap|:while|:with${s.restartBlock}`;
   s.endBlock = `:end|:endclass|:enddisposable|:endfor|:endhold|:endif|:endinterface|:endnamespace|:endproperty|:endrepeat|:endsection|:endselect|:endtrap|:endwhile|:endwith|:until${D.syntax.restartBlock}`;
 
-  function escRE(t) { return t.replace(/[()[\]{}.?+*/\\^$|]/g, (x) => `\\${x}`); }
-  function escIdiom(t) {
-    return t.replace(/«(.*?)»|(.)/g, (_, g1, g2) => { const g = g1 || g2; return ` *${(g === '_' ? "' '" : escRE(g))}`; }).slice(2);
-  }
+  const escRE = (t) => t.replace(/[()[\]{}.?+*/\\^$|]/g, (x) => `\\${x}`);
+  const escIdiom = (t) => t
+    .replace(/«(.*?)»|(.)/g, (_, g1, g2) => { const g = g1 || g2; return ` *${(g === '_' ? "' '" : escRE(g))}`; })
+    .slice(2);
 
   D.defineSyntaxRegex = () => {
     s.idiomsRE = RegExp(`^(?:${s.idioms.sort((x, y) => y.length - x.length).map(escIdiom).join('|')})`, 'i');

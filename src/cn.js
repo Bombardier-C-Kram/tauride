@@ -177,6 +177,7 @@
           }
         }));
       }
+    // eslint-disable-next-line no-console -- reported in the webview log
     } catch (e) { console.error(e); }
     formatInterpreters(interpreters);
   };
@@ -204,7 +205,7 @@
           $(q.fav_name).focus();
         },
       );
-      return;
+      return undefined;
     }
     if (savePending) return savePending;
     const write = () => {
@@ -223,7 +224,8 @@
         .finally(() => { savePending = null; });
       return savePending;
     }
-    return write();
+    write();
+    return undefined;
   };
   const favDOM = (x) => {
     const e = document.createElement('div');
@@ -427,6 +429,7 @@
           const mismatch = core.subjectMismatch(x, cert);
           if (!mismatch) return;
           err(mismatch);
+          // eslint-disable-next-line no-console -- reported in the webview log
           try { clt.end(); } catch (e) { console.error(e); }
           throw new Error();
         };
@@ -1188,6 +1191,7 @@
       if (protocolLogFile) {
         try {
           fs.appendFileSync(protocolLogFile, `${new Date().toISOString()} ${x}\n`);
+        // eslint-disable-next-line no-console -- reported in the webview log
         } catch (e) { console.error(e); }
       }
       a[i] = msg;

@@ -1203,8 +1203,7 @@
     acProviders.push(ml.registerCompletionItemProvider('apl', ac));
     acProviders.push(ml.registerCompletionItemProvider('apl-session', ac));
     D.prf.prefixKey((x) => {
-      let p;
-      while (p = acProviders.pop()) p.dispose();
+      while (acProviders.length) acProviders.pop().dispose();
       const acs = aplCompletions(x);
       acProviders.push(ml.registerCompletionItemProvider('apl', acs));
       acProviders.push(ml.registerCompletionItemProvider('apl-session', acs));

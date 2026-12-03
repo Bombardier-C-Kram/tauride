@@ -34,7 +34,7 @@ function copy(rel) {
   if (skip(rel, st.isDirectory())) return;
   if (st.isDirectory()) {
     // rel stays /-separated on Windows too, for skip() and the vendor/ rewrite.
-    for (const name of fs.readdirSync(src)) copy(path.posix.join(rel, name));
+    fs.readdirSync(src).forEach((name) => copy(path.posix.join(rel, name)));
   } else {
     const dst = path.join(out, rel.replace(/^node_modules\//, 'vendor/'));
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -77,4 +77,5 @@ fs.writeFileSync(path.join(out, 'tauri-modules.js'), reg);
   if (i < 0) { fs.writeFileSync(f, html); return; }
   fs.writeFileSync(f, `${html.slice(0, i)}<script src="tauri-modules.js"></script>\n${html.slice(i)}`);
 });
+// eslint-disable-next-line no-console -- build script output
 console.log(`stage: ${out}`);

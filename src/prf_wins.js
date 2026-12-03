@@ -47,11 +47,11 @@
       };
       q.del.onclick = delQns;
       q.sel_all.onclick = () => {
-        [...q.qns.options].forEach((x) => x.selected = true);
+        [...q.qns.options].forEach((x) => { x.selected = true; });
         return !1;
       };
       q.qns.onkeydown = (x) => {
-        if (x.which == 46) return delQns(); // on del
+        if (x.which === 46) return delQns(); // on del
         return !0;
       };
     },
@@ -108,13 +108,17 @@
         oy: +q.oy.value,
       });
       const conf = {};
-      [...q.qns.options].forEach((x) => conf[x.label] = +x.value);
+      [...q.qns.options].forEach((x) => { conf[x.label] = +x.value; });
       D.prf.confirmations(conf);
     },
     validate() {
+      // An integer that fits in 32 bits, at least minX.
+      const isInt = (x, minX) => {
+        const n = +x;
+        return Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31 && n >= minX;
+      };
       if (q.ai.checked && !isInt(q.isw.value, 0)) return { msg: 'Auto-indent must be a non-negative integer.', el: q.isw };
       if (q.aim.checked && !isInt(q.swm.value, 0)) return { msg: 'Auto-indent in methods must be a non-negative integer.', el: q.swm };
-      function isInt(x, minX) { x = +x; return x === (x | 0) && x >= minX; }
       if (q.sw.value && !isInt(q.sw.value, 400)) return { msg: 'Width must be at least 400.', el: q.sw };
       if (q.sh.value && !isInt(q.sh.value, 400)) return { msg: 'Height must be at least 400.', el: q.sh };
       // if (q.px.value && !isInt(q.px.value, 0)) return { msg: 'Position x must be a positive

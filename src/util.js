@@ -7,7 +7,10 @@
   D.util = {
     dict(x) {
       const r = {};
-      for (let i = 0; i < x.length; i++) r[x[i][0]] = x[i][1];
+      for (let i = 0; i < x.length; i++) {
+        const [key, value] = x[i];
+        r[key] = value;
+      }
       return r;
     }, // dictionary from key-value pairs
     ESC: {
@@ -16,11 +19,12 @@
     esc(s) { return s.replace(/[<>&'"]/g, (x) => D.util.ESC[x]); },
     dlg(d, opts) {
       let o = opts || {}; // .dlg(d) shows an element d in a movable dom-only dialog
-      d.style.zIndex = zCtr++;
+      d.style.zIndex = zCtr;
+      zCtr += 1;
       d.hidden = 0;
-      d.style.left = `${(0 | (innerWidth - (o.w || d.clientWidth)) / 2)}px`;
+      d.style.left = `${Math.trunc((window.innerWidth - (o.w || d.clientWidth)) / 2)}px`;
       if (o.w) d.style.width = `${o.w}px`;
-      d.style.top = `${(0 | (innerHeight - (o.h || d.clientHeight)) / 2)}px`;
+      d.style.top = `${Math.trunc((window.innerHeight - (o.h || d.clientHeight)) / 2)}px`;
       if (o.h) d.style.height = `${o.h}px`;
       I.dlg_modal_overlay.hidden = !o.modal;
       if (d.__dlg) return;
@@ -36,7 +40,7 @@
         });
       }
       o = null;
-      d.onmousedown = () => { d.style.zIndex = zCtr++; };
+      d.onmousedown = () => { d.style.zIndex = zCtr; zCtr += 1; };
       d.onclick = (e) => {
         if (e.target.className === 'dlg_close') {
           d.hidden = 1;
@@ -149,6 +153,7 @@
         D.util.dlg(I.gd, { w: 400, modal: true });
         setTimeout(() => { b.focus(); }, 1);
       }
+      return undefined;
     },
     stringDialog(x, f) {
       if (D.ensureHelper) {
@@ -332,8 +337,8 @@
       });
       I.gd_close.onclick = () => { ret(-1); };
       const clickCb = (e) => {
-        let t = e.currentTarget == gd_footer_btns ? e.target : e.currentTarget;
-        let i = e.currentTarget == gd_footer_btns ? -1 : 99;
+        let t = e.currentTarget === I.gd_footer_btns ? e.target : e.currentTarget;
+        let i = e.currentTarget === I.gd_footer_btns ? -1 : 99;
         while (t) { t = t.previousSibling; i += 1; }
         if (I.gd_footer_qn.checked) {
           conf[x.questionkey] = i;
@@ -352,19 +357,24 @@
     if (D.el && window.__RIDE__) {
       return D.el.dialog.showMessageBox(D.wm.main().native, options).then(() => { f && f(); });
     }
-    D.el ? D.el.dialog.showMessageBoxSync(D.wm.main().native, options) : alert(m);
+    // eslint-disable-next-line no-alert -- the browser build has no native dialog
+    D.el ? D.el.dialog.showMessageBoxSync(D.wm.main().native, options) : window.alert(m);
     f && f();
+    return undefined;
   };
-  $.err = (m, t, f) => {
-    if (typeof t === 'function') { f = t; t = ''; }
+  $.err = (m, titleOrCallback, callback) => {
+    const t = typeof titleOrCallback === 'function' ? '' : titleOrCallback;
+    const f = typeof titleOrCallback === 'function' ? titleOrCallback : callback;
     const options = {
       type: 'error', message: m, title: t || 'Error', buttons: ['OK'],
     };
     if (D.el && window.__RIDE__) {
       return D.el.dialog.showMessageBox(D.wm.current().native, options).then(() => { f && f(); });
     }
-    D.el ? D.el.dialog.showMessageBoxSync(D.wm.current().native, options) : alert(m);
+    // eslint-disable-next-line no-alert -- the browser build has no native dialog
+    D.el ? D.el.dialog.showMessageBoxSync(D.wm.current().native, options) : window.alert(m);
     f && f();
+    return undefined;
   };
   $.confirm = (m, t, f) => {
     const options = {
@@ -379,7 +389,8 @@
     }
     const answer = D.el
       ? +(D.el.dialog.showMessageBoxSync(D.wm.main().native, options) === 0)
-      : +confirm(m);
+      // eslint-disable-next-line no-alert -- the browser build has no native dialog
+      : +window.confirm(m);
     f && f(answer);
     return answer;
   };

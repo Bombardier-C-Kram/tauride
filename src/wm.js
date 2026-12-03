@@ -25,7 +25,6 @@
     const { labelOf, idOf } = D.wmCore;
     const currentLabel = () => window.__TAURI_INTERNALS__.metadata.currentWindow.label;
 
-    // eslint-disable-next-line no-underscore-dangle
     const fileScheme = D.wmCore.fileSchemeFor(window.__RIDE__.platform);
     const appUrl = (u) => D.wmCore.appUrl(u, fileScheme);
 
