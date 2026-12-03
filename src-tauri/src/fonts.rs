@@ -48,10 +48,8 @@ fn distance(f: &fontdb::FaceInfo) -> u16 {
     f.weight.0.abs_diff(Weight::NORMAL.0)
 }
 
-fn scan(glyphs: &str) -> Vec<AplFont> {
-    let chars: Vec<char> = glyphs.chars().filter(|c| !c.is_whitespace()).collect();
-    let mut db = Database::new();
-    db.load_system_fonts();
+/// Each family's upright face nearest regular weight.
+fn regular_faces(db: &Database) -> BTreeMap<&str, &fontdb::FaceInfo> {
     let mut best: BTreeMap<&str, &fontdb::FaceInfo> = BTreeMap::new();
     for info in db.faces().filter(|f| f.style == Style::Normal) {
         let Some((family, _)) = info.families.first() else { continue };
@@ -59,10 +57,16 @@ fn scan(glyphs: &str) -> Vec<AplFont> {
             best.insert(family, info);
         }
     }
+    best
+}
+
+/// The fonts of `db` that fit `glyphs`, by family.
+fn list(db: &Database, glyphs: &str) -> Vec<AplFont> {
+    let chars: Vec<char> = glyphs.chars().filter(|c| !c.is_whitespace()).collect();
     // Only the face the family is listed by is tested: the font is stored by
     // that face's names, so a family whose regular face fails is not listed
     // under another weight or style.
-    let mut fonts: Vec<AplFont> = best
+    let mut fonts: Vec<AplFont> = regular_faces(db)
         .into_iter()
         .filter_map(|(family, info)| {
             let full_name = db
@@ -76,6 +80,12 @@ fn scan(glyphs: &str) -> Vec<AplFont> {
         .collect();
     fonts.sort_by_key(|f| f.family.to_lowercase());
     fonts
+}
+
+fn scan(glyphs: &str) -> Vec<AplFont> {
+    let mut db = Database::new();
+    db.load_system_fonts();
+    list(&db, glyphs)
 }
 
 /// The last scan and the glyphs it was for. Fonts installed while the app
@@ -100,4 +110,55 @@ pub async fn list_apl_fonts(glyphs: String) -> Result<Vec<AplFont>, String> {
     .map_err(|e| e.to_string())?;
     *CACHE.lock().unwrap() = Some((glyphs, fonts.clone()));
     Ok(fonts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Language-bar characters outside ASCII.
+    const APL: &str = "← + - × ÷ * ⍟ ⌹ ○ ! ? | ⌈ ⌊ ⊥ ⊤ ⊣ ⊢ = ≠ ≤ < > ≥ ≡ ≢ ∨ ∧ ⍲ ⍱ ↑ ↓ ⊂ ⊃ ⊆ ⌷ ⍋ ⍒ ⍳ ⍸ ∊ ⍷ ∪ ∩ ~ / \\ ⌿ ⍀ , ⍪ ⍴ ⌽ ⊖ ⍉ ¨ ⍨ ⍣ . ∘ ⍤ ⍥ @ ⍞ ⎕ ⍠ ⌸ ⌺ ⌶ ⍎ ⍕ ⋄ ⍝ → ⍵ ⍺ ∇ & ¯ ⍬";
+
+    /// The fonts the repository ships, by file name.
+    fn db(files: &[&str]) -> Database {
+        let mut db = Database::new();
+        for f in files {
+            db.load_font_file(format!("{}/../style/fonts/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        }
+        db
+    }
+
+    #[test]
+    fn a_fixed_width_apl_font_is_listed_by_the_names_local_matches() {
+        let fonts = list(&db(&["Apl385.ttf", "Roboto-Regular.ttf"]), APL);
+        let names: Vec<_> = fonts.iter().map(|f| (f.family.as_str(), f.full_name.as_str(), f.postscript.as_str())).collect();
+        assert_eq!(names, [("APL385 Unicode", "APL385 Unicode", "APL385")]);
+    }
+
+    #[test]
+    fn a_proportional_font_is_not_listed_even_for_no_glyphs() {
+        assert!(list(&db(&["Roboto-Regular.ttf"]), "").is_empty());
+    }
+
+    #[test]
+    fn a_font_without_a_requested_glyph_is_not_listed() {
+        // U+E000 is a private-use code point that APL385 leaves empty.
+        assert!(list(&db(&["Apl385.ttf"]), "⍳\u{e000}").is_empty());
+        assert_eq!(list(&db(&["Apl385.ttf"]), "⍳").len(), 1);
+    }
+
+    #[test]
+    fn a_family_is_represented_by_its_upright_face_nearest_regular_weight() {
+        let db = self::db(&[
+            "Roboto-Black.ttf", "Roboto-Bold.ttf", "Roboto-Italic.ttf", "Roboto-Light.ttf",
+            "Roboto-Regular.ttf", "Roboto-BoldItalic.ttf",
+        ]);
+        let faces = regular_faces(&db);
+        let roboto = faces["Roboto"];
+        assert_eq!((roboto.weight, roboto.style), (Weight::NORMAL, Style::Normal));
+        assert_eq!(roboto.post_script_name, "Roboto-Regular");
+
+        let db = self::db(&["Roboto-Black.ttf", "Roboto-Bold.ttf", "Roboto-Italic.ttf", "Roboto-Light.ttf"]);
+        assert_eq!(regular_faces(&db)["Roboto"].post_script_name, "Roboto-Light");
+    }
 }

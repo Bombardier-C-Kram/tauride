@@ -145,11 +145,12 @@ mod portal {
     }
 
     /// A GTK_THEME such as "Adwaita:dark" names a dark variant.
+    fn theme_named(gtk_theme: &str) -> Theme {
+        if gtk_theme.ends_with(":dark") || gtk_theme.ends_with("-dark") { Theme::Dark } else { Theme::Light }
+    }
+
     fn from_env() -> Theme {
-        match std::env::var("GTK_THEME") {
-            Ok(t) if t.ends_with(":dark") || t.ends_with("-dark") => Theme::Dark,
-            _ => Theme::Light,
-        }
+        std::env::var("GTK_THEME").map_or(Theme::Light, |t| theme_named(&t))
     }
 
     fn proxy() -> zbus::Result<Proxy<'static>> {
@@ -194,6 +195,40 @@ mod portal {
         // A missing portal can take D-Bus activation's full timeout to fail.
         let t = rx.recv_timeout(Duration::from_millis(500)).unwrap_or_else(|_| from_env());
         SYSTEM.lock().unwrap().get_or_insert(t);
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_a_dark_preference_is_dark() {
+            assert_eq!(theme_of(&ZValue::U32(0)), Some(Theme::Light));
+            assert_eq!(theme_of(&ZValue::U32(1)), Some(Theme::Dark));
+            assert_eq!(theme_of(&ZValue::U32(2)), Some(Theme::Light));
+        }
+
+        #[test]
+        fn the_value_is_read_through_the_variants_read_wraps_it_in() {
+            let once = ZValue::Value(Box::new(ZValue::U32(1)));
+            assert_eq!(theme_of(&once), Some(Theme::Dark));
+            assert_eq!(theme_of(&ZValue::Value(Box::new(once))), Some(Theme::Dark));
+        }
+
+        #[test]
+        fn a_value_of_another_type_is_no_answer() {
+            assert_eq!(theme_of(&ZValue::from("dark")), None);
+            assert_eq!(theme_of(&ZValue::I32(1)), None);
+        }
+
+        #[test]
+        fn gtk_theme_names_a_dark_variant_by_its_suffix() {
+            assert_eq!(theme_named("Adwaita:dark"), Theme::Dark);
+            assert_eq!(theme_named("Yaru-dark"), Theme::Dark);
+            assert_eq!(theme_named("Adwaita"), Theme::Light);
+            assert_eq!(theme_named("Adwaita:light"), Theme::Light);
+            assert_eq!(theme_named("darkness"), Theme::Light);
+        }
     }
 }
 
