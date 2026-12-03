@@ -622,7 +622,7 @@ impl Drop for PrivateDir {
 }
 
 impl Server {
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     async fn start(executable: &str) -> Result<Self, String> {
         Self::start_owned(executable, Arc::default()).await
     }
