@@ -15,6 +15,8 @@ const deps = {
   reset() { Object.assign(deps, defaults); },
 };
 
+// A process's identity is its start time, which a reused PID does not share.
+// The command name is not part of it: Node renames its main thread after start.
 async function identity(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) {
     throw new Error(`Invalid interpreter PID: ${pid}`);
@@ -24,7 +26,7 @@ async function identity(pid) {
     const { stdout } = windows
       ? await deps.run('powershell', ['-NoProfile', '-NonInteractive', '-Command',
         `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToString('o')`])
-      : await deps.run('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'comm=']);
+      : await deps.run('ps', ['-p', String(pid), '-o', 'lstart=']);
     return stdout.trim() || null;
   } catch (error) {
     if (error.code === 1 && !String(error.stdout || '').trim()) return null;
