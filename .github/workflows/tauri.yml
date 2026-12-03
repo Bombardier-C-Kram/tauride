@@ -107,6 +107,14 @@ jobs:
           RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
         run: xvfb-run --auto-servernum dbus-run-session -- npm run test:connection
 
+      # Replays recorded sessions from a fake interpreter: connect, TLS, Listen
+      # and framing tests that need no Dyalog.
+      - name: Tauri fake-interpreter connection tests
+        if: runner.os == 'Linux'
+        env:
+          RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
+        run: xvfb-run --auto-servernum dbus-run-session -- npm run test:fake-interpreter
+
       - name: Tauri interpreter startup failure regression
         if: runner.os == 'Linux'
         env:

@@ -53,7 +53,9 @@ function isolatedEnv(userData, port, options = {}, inherited = process.env) {
     TAURI_UI_TEST_STDIN: '1',
   });
   if (options.interpreter || options.RIDE_SPAWN) env.RIDE_SPAWN = resolveDyalog(inherited);
-  if (options.RIDE_CONNECT) env.RIDE_CONNECT = options.RIDE_CONNECT;
+  ['RIDE_CONNECT', 'RIDE_LISTEN', 'RIDE_CONNECT_TIMEOUT']
+    .filter((key) => options[key] !== undefined)
+    .forEach((key) => { env[key] = String(options[key]); });
   return env;
 }
 
@@ -218,13 +220,42 @@ class TauriApplication {
       try { dialog = JSON.parse(line.slice('[ui-test-dialog] '.length)); } catch (_) { continue; }
       if (!dialog || typeof dialog.message !== 'string') continue;
       this.nativeDialog = dialog;
-      this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}`
-        + (dialog.detail ? `\n${dialog.detail}` : ''));
-      this.reportNativeDialog(this.nativeDialogError);
+      // A test that provokes a startup dialog names the one it expects.
+      const expected = this.options.expectStartupDialog;
+      if (!(expected && expected.test(dialog.message))) {
+        this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}`
+          + (dialog.detail ? `\n${dialog.detail}` : ''));
+        this.reportNativeDialog(this.nativeDialogError);
+      }
       this.startupStderr = '';
       return;
     }
     this.startupStderr = this.startupStderr.slice(-20000);
+  }
+
+  // Waits for a native dialog whose message matches `pattern` to be shown, and
+  // returns its parsed description. The dialog is then accounted for, so that
+  // teardown ends the app through its stdin rather than through the webview a
+  // modal dialog may be blocking.
+  async waitForDialog(pattern, timeout = 15000) {
+    const deadline = Date.now() + timeout;
+    const prefix = '[ui-test-dialog] ';
+    const parse = (line) => {
+      try { return JSON.parse(line.slice(prefix.length)); } catch (_) { return null; }
+    };
+    const poll = async () => {
+      const dialog = this.output.split('\n')
+        .filter((line) => line.startsWith(prefix))
+        .map(parse)
+        .find((d) => d && pattern.test(d.message));
+      if (dialog) { this.nativeDialog = dialog; return dialog; }
+      if (Date.now() > deadline) {
+        throw new Error(`No native dialog matching ${pattern} was shown; output:\n${this.output.slice(-2000)}`);
+      }
+      await delay(50);
+      return poll();
+    };
+    return poll();
   }
 
   checkStartupDialog() {
@@ -280,6 +311,7 @@ class TauriApplication {
     const prefs = path.join(this.userData, 'Ride-4.8');
     fs.mkdirSync(prefs);
     fs.writeFileSync(path.join(prefs, 'prefs.json'), JSON.stringify({ sqp: '0' }));
+    if (this.options.connections) fs.writeFileSync(path.join(prefs, 'connections.json'), JSON.stringify(this.options.connections));
     active.add(this);
     try {
       this.markStartupPhase('spawn app');
@@ -313,7 +345,9 @@ class TauriApplication {
       this.markStartupPhase('frontend readiness');
       await this.waitForFrontend(state => state.ride && state.windowManager && state.documentReady === 'complete',
         'Tauride main webview did not load');
-      if (this.options.src === 'cn') {
+      if (this.options.noSession) {
+        // The caller drives the connection; no IDE tab is expected yet.
+      } else if (this.options.src === 'cn') {
         this.markStartupPhase('connection readiness');
         await this.waitForFrontend(state => state.connectionVisible, 'Tauride connection screen did not appear');
       } else {
