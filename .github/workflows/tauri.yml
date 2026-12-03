@@ -146,7 +146,7 @@ jobs:
     env:
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
-      RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
+      DYALOG_DEB: ${{ runner.temp }}/dyalog.deb
     steps:
       - uses: actions/checkout@v5
         with:
@@ -161,21 +161,21 @@ jobs:
         id: dyalog-cache
         uses: actions/cache@v4
         with:
-          path: dyalog.deb
+          path: ${{ env.DYALOG_DEB }}
           key: dyalog-deb-${{ env.DYALOG_VERSION }}
 
       - name: Download Dyalog
         if: steps.dyalog-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL --retry 5 --retry-all-errors -o dyalog.deb \
+          curl -fsSL --retry 5 --retry-all-errors -o "$DYALOG_DEB" \
             "https://www.dyalog.com/uploads/php/download.dyalog.com/download.php?file=21.0/linux_64_${DYALOG_VERSION}_unicode.x86_64.deb"
 
       # The package installs /opt/mdyalog/21.0/64/unicode and registers `dyalog`
       # in /usr/bin through update-alternatives; it asks no licence question.
       - name: Install Dyalog
         run: |
-          echo "${DYALOG_SHA256}  dyalog.deb" | sha256sum -c -
-          sudo apt-get install -y ./dyalog.deb
+          echo "${DYALOG_SHA256}  ${DYALOG_DEB}" | sha256sum -c -
+          sudo apt-get install -y "$DYALOG_DEB"
           command -v dyalog
           dyalog -v 2>&1 | head -3 || true
 
@@ -196,18 +196,29 @@ jobs:
       - name: Build Tauri test app
         run: npm run test:build
 
-      # bash runs with pipefail, so tee does not hide a failing suite.
+      # bash runs with pipefail, so tee does not hide a failing suite. The
+      # screen is 24-bit and wide enough for the layout suites.
       - name: Interpreter UI suite
+        env:
+          RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
         run: |
           mkdir -p ci-diagnostics
-          xvfb-run --auto-servernum dbus-run-session -- npm test 2>&1 | tee ci-diagnostics/ava-all.log
+          xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- npm test 2>&1 | tee ci-diagnostics/ava-all.log
 
       - name: Layout suites
-        run: xvfb-run --auto-servernum dbus-run-session -- npm run test:layout 2>&1 | tee ci-diagnostics/ava-layout.log
+        if: ${{ !cancelled() }}
+        env:
+          RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
+        run: |
+          mkdir -p ci-diagnostics
+          xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- npm run test:layout 2>&1 | tee ci-diagnostics/ava-layout.log
 
-      - name: Process listing
+      - name: Collect diagnostics
         if: failure()
-        run: ps -axo pid,ppid,command > ci-diagnostics/processes.txt || true
+        run: |
+          mkdir -p ci-diagnostics
+          ps -axo pid,ppid,command > ci-diagnostics/processes.txt || true
+          cp -r /tmp/tauride-startup-diagnostics-* ci-diagnostics/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v6
         if: failure()
