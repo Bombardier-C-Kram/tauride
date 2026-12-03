@@ -464,7 +464,6 @@
    "if (!state || state.connected || !socket || socket.label !== state.helper.win.label) return false;": 1
   },
   "no-inner-declarations": {
-   "function WindowRect(id, prf) {": 1,
    "function handlerFor(k) {": 1
   },
   "no-multi-spaces": {
@@ -1602,9 +1601,6 @@
   }
  },
  "src/prf.js": {
-  "arrow-parens": {
-   "const str = t === 'object' ? JSON.stringify : x => `${x}`; // stringifier function": 1
-  },
   "comma-dangle": {
    "ox:0,oy:0": 1
   },
@@ -1640,12 +1636,6 @@
   },
   "lines-around-directive": {
    "'use strict'": 2
-  },
-  "max-len": {
-   "[ // name                 default (type is determined from default value; setter enforces type and handles encoding)": 1
-  },
-  "no-console": {
-   "} catch (e) { console.error(e); }": 1
   },
   "no-multi-spaces": {
    "['agent',              0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation": 1,
@@ -1926,30 +1916,8 @@
   }
  },
  "src/prf_menu.js": {
-  "no-continue": {
-   "if (/^\\s*$/.test(s = s.replace(/#.*/, ''))) continue;": 1
-  },
-  "no-multi-spaces": {
-   "let cond = ''; s = s.replace(/\\{(.*)\\}/,  (_, x) => { cond = x; return ''; });": 1
-  },
   "no-underscore-dangle": {
    "tauri: typeof window !== 'undefined' && !!window.__RIDE__, // the agent pairing port exists in Tauride only": 1
-  },
-  "no-useless-escape": {
-   "let cmd = ''; s = s.replace(/\\=([a-z][a-z0-9]+)/i, (_, x) => { cmd = x; return ''; });": 1,
-   "let url = ''; s = s.replace(/\\=(https?:\\/\\/\\S+)/, (_, x) => { url = x; return ''; });": 1
-  }
- },
- "src/prf_shc.js": {
-  "arrow-parens": {
-   "Object.keys(keys).forEach(command => {": 1,
-   "keys[command].forEach(stroke => { h[stroke] = command; });": 1
-  },
-  "max-len": {
-   "const equal = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());": 1
-  },
-  "no-shadow": {
-   "const equal = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());": 1
   }
  },
  "src/prf_title.js": {
@@ -2306,7 +2274,6 @@
   "no-underscore-dangle": {
    "const T = window.__TAURI__;": 1,
    "const currentLabel = () => window.__TAURI_INTERNALS__.metadata.currentWindow.label;": 1,
-   "const fileScheme = window.__RIDE__.platform === 'windows' ? 'http://ridefile.localhost' : 'ridefile://localhost';": 1,
    "const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);": 1,
    "const report = (what) => (e) => window.__rideLog && window.__rideLog('warn', `window ${what}:`, e);": 2,
    "if (window.__RIDE__) {": 1
@@ -2340,7 +2307,6 @@
    "_flush() {": 1,
    "_stop() { if (this._un) this._un.then((f) => f()); }": 1,
    "_stream(cmd, args, cb) {": 1,
-   "addListener(n, f) { return this.on(n, f); }": 1,
    "address() { return this._addr || null; }": 1,
    "address() { return { address: this.localAddress, port: this.localPort }; }": 1,
    "append(i) { this.items.push(i); }": 1,
@@ -2350,7 +2316,6 @@
    "connect(o) {": 1,
    "destroy() { this.destroyed = true; invoke('net_end', { id: this._id, destroy: true }); return this; }": 1,
    "emit(event, data) { ipcSend(sessionLabel(), { from: myLabel(), event, data }); }": 1,
-   "emit(n, ...a) {": 1,
    "emit(socket, event, data) { ipcSend(socket.label, { event, data }); }": 1,
    "end() { invoke('ssh_end', { id: this._id }).catch(() => {}); return this; }": 1,
    "end(d) { if (d) this.write(d); invoke('net_end', { id: this._id, destroy: false }); return this; }": 1,
@@ -2360,17 +2325,10 @@
    "insert(n, i) { this.items.splice(n, 0, i); }": 1,
    "kill(signal) { invoke('proc_kill', { id: this._id, signal: signal || null }).catch(() => {}); return true; }": 1,
    "listen(...a) {": 1,
-   "listenerCount(n) { return (this._ev[n] || []).length; }": 1,
-   "listeners(n) { return (this._ev[n] || []).slice(); }": 1,
-   "off(n, f) { const l = this._ev[n]; if (l) this._ev[n] = l.filter((g) => g !== f && g.orig !== f); return this; }": 1,
    "on(n, f) {": 1,
-   "on(n, f) { (this._ev[n] = this._ev[n] || []).push(f); return this; }": 1,
-   "once(n, f) { const g = (...a) => { this.off(n, g); f.apply(this, a); }; g.orig = f; return this.on(n, g); }": 1,
    "popup() {": 1,
    "ref() { return this; }": 2,
    "ref() {}": 1,
-   "removeAllListeners(n) { if (n) delete this._ev[n]; else this._ev = {}; return this; }": 1,
-   "removeListener(n, f) { return this.off(n, f); }": 1,
    "setEncoding() { return this; }": 1,
    "setKeepAlive() { return this; }": 1,
    "setNoDelay() { return this; }": 1,
@@ -2392,13 +2350,10 @@
    "[IpcClient.prototype, IpcServer.prototype, EventEmitter.prototype].forEach((p) => traced(p, p.constructor.name));": 1,
    "const env = o.env ? Object.fromEntries(Object.entries(o.env).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : null;": 1,
    "const later = (cb, f) => setTimeout(() => { let r; try { r = f(); } catch (e) { cb(e); return; } cb(null, r); });": 1,
-   "const sessionLabelOf = (label) => idLabel(Math.floor(labelId(label) / SESSION_SPAN) * SESSION_SPAN + 1);": 1,
    "const sessionWindow = () => new window.__TAURI__.webviewWindow.WebviewWindow(sessionLabel(), { skip: true });": 1,
    "const tls = { cert: pemText(o.cert), key: pemText(o.key), ca: o.ca ? [].concat(o.ca).map(pemText) : [] };": 1,
    "if (Number.isNaN(n) || n < 0 || n >= buttons.length) return o.cancelId != null ? o.cancelId : buttons.length - 1;": 1,
    "new MutationObserver(sync).observe(document.head || document.documentElement, { subtree: true, childList: true, characterData: true });": 1,
-   "off(n, f) { const l = this._ev[n]; if (l) this._ev[n] = l.filter((g) => g !== f && g.orig !== f); return this; }": 1,
-   "once(n, f) { const g = (...a) => { this.off(n, g); f.apply(this, a); }; g.orig = f; return this.on(n, g); }": 1,
    "return k in s ? { value: s[k], enumerable: true, configurable: true, writable: true } : undefined;": 1,
    "static buildFromTemplate(t) { const m = new Menu(); t.forEach((o) => m.append(new MenuItem(o))); return m; }": 1,
    "this._un = ipcListen(({ event, data }) => EventEmitter.prototype.emit.call(this, event, data));": 1
@@ -2417,7 +2372,6 @@
    "if (!d || !d.configurable && !d.writable) return;": 2
   },
   "no-nested-ternary": {
-   "dirname(p) { const i = p.replace(/\\/+$/, '').lastIndexOf('/'); return i < 0 ? '.' : (i === 0 ? '/' : p.slice(0, i)); },": 1,
    "isIP: (s) => (/^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(s) ? 4 : (/:/.test(s) ? 6 : 0)),": 1,
    "kind: it.type === 'separator' ? 'separator' : (it.type === 'checkbox' || it.type === 'radio' ? 'checkbox' : 'normal'),": 1
   },
@@ -5595,7 +5549,6 @@
    "for (const hooks of [second, first, floating, helper]) {": 1,
    "for (const item of Menu.popup.items.find(item => item.label === 'Inline Tracing').submenu) {": 1,
    "for (const item of items) { if (item.rideCommand === command) return item;": 1,
-   "for (const name of ['prf', 'cmds', 'prf_menu', 'km']) vm.runInContext(read(`src/${name}.js`), context);": 1,
    "on(names, handler) { for (const name of names.split(' ')) this.handlers[name] = handler; return this; }": 1
   },
   "no-shadow": {
@@ -5929,16 +5882,12 @@
    "const read = file => fs.readFileSync(path.join(root, file), 'utf8');": 1,
    "focusedShortcutCommands: commands, runFocusedCommand: code => calls.push(code) };": 1,
    "focusedShortcutCommands: commands, runFocusedCommand: command => calls.push(command) };": 1,
-   "parseMenuDSL: menu => menu, installMenu: menu => installed.push(menu) };": 2,
    "prf: { keys: callback => { if (!callback) return {}; return undefined; } },": 1,
    "updateOutputCommandState: value => availability.push(['output', value]) },": 1
   },
   "brace-style": {
    "class Menu { constructor() { this.items = []; } append(item) { this.items.push(item); }": 1,
    "static setApplicationMenu(menu) { Menu.current = menu; } }": 1
-  },
-  "import/newline-after-import": {
-   "const vm = require('node:vm');": 1
   },
   "lines-between-class-members": {
    "append() { return this; } find() { return this; } on() { return this; }": 3,
@@ -5978,7 +5927,6 @@
    "focusedShortcutCommands: commands, runFocusedCommand: code => calls.push(code) };": 1,
    "focusedShortcutCommands: commands, runFocusedCommand: command => calls.push(command) };": 1,
    "invoke: () => Promise.resolve(), rlog() {} });": 1,
-   "parseMenuDSL: menu => menu, installMenu: menu => installed.push(menu) };": 1,
    "return { D, Menu, keys, calls, resolved, install };": 2,
    "sessionLabel: () => 'w1000001', tev: () => ({ emitTo: (target, event) => { refreshes.push([target, event]); return Promise.resolve(); } }), rlog() {} });": 1,
    "sessionWindow: { listen(name, callback) { listeners[name] = callback; } } });": 1,
@@ -6001,7 +5949,6 @@
    "focusedShortcutCommands: commands, runFocusedCommand: command => calls.push(command) };": 1,
    "invoke: () => Promise.resolve(), rlog() {} });": 1,
    "nodePlatform: 'darwin', currentId: () => 1000001, runRole() {}, menuReady: () => Promise.resolve(),": 3,
-   "parseMenuDSL: menu => menu, installMenu: menu => installed.push(menu) };": 1,
    "prf: { keys: () => ({}) }, effectiveKeys(prefs) { resolved.push(prefs); return keys; },": 1,
    "sessionLabel: () => 'w1000001', tev: () => ({ emitTo: (target, event) => { refreshes.push([target, event]); return Promise.resolve(); } }), rlog() {} });": 2,
    "vm.runInNewContext(text.slice(begin, end), { window, D, URLSearchParams, nodePlatform: 'darwin',": 3,
@@ -6013,7 +5960,6 @@
  },
  "tests-node/mac-shortcuts.js": {
   "arrow-parens": {
-   "['src/cmds.js', 'src/km.js', 'src/prf_shc.js', 'src/se.js', 'src/ed.js'].forEach(file => vm.runInContext(source(file), context));": 1,
    "api.context.setTimeout = callback => callback();": 1,
    "assert.deepEqual(plain(mac.cmds.filter(entry => /^PF/.test(entry[0]))), plain(other.cmds.filter(entry => /^PF/.test(entry[0]))));": 2,
    "assert.deepEqual(plain(mac.cmds.find(entry => entry[0] === command)[2]), keys);": 1,
@@ -6467,7 +6413,6 @@
    "for (const hooks of [second, first, floating, helper]) hooks.listeners.focus();": 1,
    "for (const item of items) {": 1,
    "for (const item of items) { if (item.rideCommand === command) return item;": 1,
-   "for (const name of ['prf', 'cmds', 'prf_menu', 'km']) vm.runInContext(read(`src/${name}.js`), context);": 1,
    "for (const owner of ['main', 'w1000001', 'w1000012']) {": 1,
    "on(names, handler) { for (const name of names.split(' ')) this.handlers[name] = handler; return this; }": 1
   },
@@ -6545,9 +6490,6 @@
   },
   "no-promise-executor-return": {
    "await new Promise(resolve => setImmediate(resolve));": 1
-  },
-  "no-restricted-syntax": {
-   "for (const name of ['wm', 'prf_ui']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/${name}.js`), 'utf8'), context);": 1
   },
   "object-curly-newline": {
    "D: { ...(desktop ? { el: {} } : {}), util: { fmtKey: event => event.key,": 2,
@@ -6771,9 +6713,6 @@
   },
   "comma-dangle": {
    "navigator: { language: 'en-US' }, $: { extend: Object.assign }, });": 1
-  },
-  "no-restricted-syntax": {
-   "for (const name of ['prf', 'cmds', 'prf_menu', 'km', 'ide']) {": 1
   },
   "object-curly-newline": {
    "const context = vm.createContext({ D, nodeRequire: null, localStorage: storage,": 1,

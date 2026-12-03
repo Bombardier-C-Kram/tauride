@@ -20,7 +20,10 @@ function preferences(desktop) {
     D: { ...(desktop ? { el: {} } : {}), util: { fmtKey: event => event.key,
       dlg(element) { element.hidden = false; } } },
   });
-  for (const name of ['wm', 'prf_ui']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/${name}.js`), 'utf8'), context);
+  context.window.D = context.D; // a page's D is a property of window
+  ['wm_core', 'wm', 'prf_ui'].forEach((name) => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/${name}.js`), 'utf8'), context);
+  });
   context.D.prf_ui();
   return { context, dialog, calls };
 }

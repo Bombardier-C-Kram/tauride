@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const core = require('../tauri/shim_core');
 
 // Loads the shim's net.Socket with net_write answered by `write`.
 function socketShim(write) {
@@ -13,6 +14,7 @@ function socketShim(write) {
   const calls = [];
   const context = vm.createContext({
     Buffer,
+    core,
     EventEmitter,
     queueMicrotask,
     window: { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } } },

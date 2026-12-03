@@ -123,28 +123,10 @@
     });
   };
 
-  function WindowRect(id, prf) {
-    let {
-      x, y, width, height,
-    } = prf;
-    x += prf.ox * (id - 1);
-    y += prf.oy * (id - 1);
-    return D.wm.displayBounds({
-      x, y, width, height,
-    }).then((b) => {
-      const vw = Math.max(0, Math.min(x + width, b.x + b.width) - Math.max(x, b.x));
-      const vh = Math.max(0, Math.min(y + height, b.y + b.height) - Math.max(y, b.y));
-      if (width * height > 2 * vw * vh) {
-        // saved window position is now mostly off screen
-        x = null; y = null;
-        width = Math.min(width, b.width);
-        height = Math.min(height, b.height);
-      }
-      return {
-        x, y, width, height,
-      };
-    });
-  }
+  const WindowRect = (id, prf) => {
+    const r = D.wmCore.cascade(id, prf);
+    return D.wm.displayBounds(r).then((b) => D.wmCore.fitToDisplay(r, b));
+  };
   D.IPC_CreateWindow = function IPCCreateWindow(seq) {
     const opts = {
       show: false,

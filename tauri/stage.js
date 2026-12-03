@@ -56,6 +56,7 @@ fs.copyFileSync(path.join(root, '_', 'ThirdPartyNotices.txt'), path.join(out, 'T
 // tag ahead of each page's own scripts.
 const cjs = [
   'src/cn.js',
+  'src/cn_core.js',
   'node_modules/buffer/index.js',
   'node_modules/base64-js/index.js',
   'node_modules/ieee754/index.js',

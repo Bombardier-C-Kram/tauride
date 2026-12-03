@@ -12,13 +12,12 @@
   if (window.__RIDE_SHIM__) return;
   window.__RIDE_SHIM__ = true;
   const R = window.__RIDE__;
+  // tauri/shim_core.js, injected ahead of this script
+  // eslint-disable-next-line no-underscore-dangle
+  const core = window.__rideShimCore;
 
   // ---------------------------------------------------------------- logging
-  const fmt = (x) => {
-    if (x instanceof Error) return `${x.name}: ${x.message}${x.stack ? `\n${x.stack}` : ''}`;
-    if (typeof x === 'string') return x;
-    try { return JSON.stringify(x); } catch (e) { return String(x); }
-  };
+  const { fmt } = core;
   const rlog = (level, ...a) => {
     try {
       const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
@@ -36,7 +35,7 @@
   // ------------------------------------------------------------ sync bridge
   // WebView2 serves custom schemes as http://<scheme>.localhost, not
   // <scheme>://localhost.
-  const schemeUrl = (scheme) => (R.platform === 'windows' ? `http://${scheme}.localhost` : `${scheme}://localhost`);
+  const schemeUrl = (scheme) => core.schemeUrl(R.platform, scheme);
   // POST bodies reach custom schemes on current WebKitGTK; the query form is
   // the fallback for engines that drop them.
   let useQuery = false;
@@ -62,68 +61,20 @@
   const sync = (op, args) => {
     const r = syncRaw(op, args);
     if (r.err) {
-      const e = new Error(r.err.message);
-      e.code = r.err.code;
-      if (!/^fs\/(exists|stat|readFile)$/.test(op) || e.code !== 'ENOENT') rlog('warn', `sync ${op} failed:`, r.err);
-      throw e;
+      const { error, expected } = core.syncError(op, r.err);
+      if (!expected) rlog('warn', `sync ${op} failed:`, r.err);
+      throw error;
     }
     return r.ok;
   };
   window.__rideSync = sync;
 
   // ----------------------------------------------------------- EventEmitter
-  class EventEmitter {
-    constructor() { this._ev = {}; }
-    on(n, f) { (this._ev[n] = this._ev[n] || []).push(f); return this; }
-    addListener(n, f) { return this.on(n, f); }
-    once(n, f) { const g = (...a) => { this.off(n, g); f.apply(this, a); }; g.orig = f; return this.on(n, g); }
-    off(n, f) { const l = this._ev[n]; if (l) this._ev[n] = l.filter((g) => g !== f && g.orig !== f); return this; }
-    removeListener(n, f) { return this.off(n, f); }
-    removeAllListeners(n) { if (n) delete this._ev[n]; else this._ev = {}; return this; }
-    listeners(n) { return (this._ev[n] || []).slice(); }
-    listenerCount(n) { return (this._ev[n] || []).length; }
-    emit(n, ...a) {
-      const l = this._ev[n];
-      if (!l || !l.length) { if (n === 'error') throw a[0]; return false; }
-      l.slice().forEach((f) => f.apply(this, a));
-      return true;
-    }
-  }
+  const { EventEmitter } = core;
   window.__rideEventEmitter = EventEmitter;
 
   // ------------------------------------------------------------------- path
-  const path = {
-    sep: '/',
-    delimiter: ':',
-    isAbsolute: (p) => p.startsWith('/'),
-    normalize(p) {
-      const abs = p.startsWith('/');
-      const out = [];
-      p.split('/').forEach((s) => {
-        if (!s || s === '.') return;
-        if (s === '..') { if (out.length && out[out.length - 1] !== '..') out.pop(); else if (!abs) out.push('..'); } else out.push(s);
-      });
-      const r = (abs ? '/' : '') + out.join('/');
-      return r || (abs ? '/' : '.');
-    },
-    join: (...a) => path.normalize(a.filter((s) => s !== '').join('/')),
-    resolve: (...a) => {
-      let r = '';
-      for (let i = a.length - 1; i >= 0 && !r.startsWith('/'); i -= 1) r = a[i] + (r ? `/${r}` : '');
-      return path.normalize(r.startsWith('/') ? r : `${R.cwd}/${r}`);
-    },
-    dirname(p) { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i < 0 ? '.' : (i === 0 ? '/' : p.slice(0, i)); },
-    basename(p, ext) { let b = p.replace(/\/+$/, '').split('/').pop(); if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length); return b; },
-    extname(p) { const b = path.basename(p); const i = b.lastIndexOf('.'); return i > 0 ? b.slice(i) : ''; },
-    relative(from, to) {
-      const f = path.resolve(from).split('/').filter(Boolean);
-      const t = path.resolve(to).split('/').filter(Boolean);
-      let i = 0;
-      while (i < f.length && i < t.length && f[i] === t[i]) i += 1;
-      return [...f.slice(i).map(() => '..'), ...t.slice(i)].join('/');
-    },
-  };
-  path.posix = path;
+  const path = core.createPath(() => R.cwd);
 
   // ---------------------------------------------------------------- process
   // Sessions: one process runs several, each in a window whose id is
@@ -131,10 +82,8 @@
   // windows have ids in its range. A session window opened for a new
   // session takes the environment overrides it was opened with, as the
   // RIDE process Electron spawned for a session took its environment.
-  const SESSION_SPAN = 1e6;
-  const labelId = (label) => (label === 'main' ? 1 : +label.slice(1));
-  const idLabel = (id) => (id === 1 ? 'main' : `w${id}`);
-  const sessionLabelOf = (label) => idLabel(Math.floor(labelId(label) / SESSION_SPAN) * SESSION_SPAN + 1);
+  const { SESSION_SPAN } = core;
+  const { labelId, sessionLabelOf } = core;
   try {
     const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
     if (label !== 'main' && labelId(label) % SESSION_SPAN === 1) {
@@ -142,7 +91,7 @@
     }
   } catch (e) { rlog('error', 'session environment:', e); }
   // R.platform is Rust's OS name; Ride tests Node's (win32, darwin, linux).
-  const nodePlatform = { windows: 'win32', macos: 'darwin' }[R.platform] || R.platform;
+  const nodePlatform = core.nodePlatform(R.platform);
   const proc = new EventEmitter();
   Object.assign(proc, {
     env: R.env,
@@ -205,8 +154,7 @@
   });
 
   // --------------------------------------------------------------------- fs
-  const toText = (d) => (typeof d === 'string' ? d : String(d));
-  const encOf = (o) => (typeof o === 'string' ? o : o && o.encoding);
+  const { toText, encOf } = core;
   const stat = (p) => {
     const s = sync('fs/stat', { path: p });
     return {
@@ -253,21 +201,8 @@
     hostname: () => R.env.HOSTNAME || 'localhost',
     EOL: '\n',
   };
-  builtins.querystring = {
-    parse(s) {
-      const o = {};
-      (s || '').split('&').filter(Boolean).forEach((kv) => {
-        const i = kv.indexOf('=');
-        const k = decodeURIComponent((i < 0 ? kv : kv.slice(0, i)).replace(/\+/g, ' '));
-        const v = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' '));
-        o[k] = k in o ? [].concat(o[k], v) : v;
-      });
-      return o;
-    },
-    stringify: (o) => Object.keys(o).map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(o[k])}`).join('&'),
-  };
-  // "en_GB.UTF-8" -> "en-GB", as os-locale reports it.
-  builtins['os-locale'] = { sync: () => R.locale.split('.')[0].replace('_', '-') };
+  builtins.querystring = core.querystring;
+  builtins['os-locale'] = { sync: () => core.localeId(R.locale) };
   builtins['@electron/remote/main'] = { enable() {}, initialize() {} };
 
   // ------------------------------------------------------- Tauri plumbing
@@ -336,11 +271,7 @@
   // streams do; RIDE attaches its listener only once connected.
   let seq = 0;
   const newId = (kind) => `${window.__TAURI_INTERNALS__.metadata.currentWindow.label}:${kind}${seq += 1}`;
-  const nodeErr = (e) => {
-    const x = new Error((e && e.message) || String(e));
-    if (e && e.code) x.code = e.code;
-    return x;
-  };
+  const { nodeErr } = core;
   const sockets = new Map();
   const servers = new Map();
   let netEvents = null;

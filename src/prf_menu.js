@@ -11,20 +11,8 @@
     activate() { ta.scrollTop = 0; ta.selectionStart = 0; ta.selectionEnd = 0; ta.focus(); },
     save() { D.prf.menu(ta.value); },
     validate() {
-      try {
-        const visit = (x) => {
-          if (x.cmd === 'PRF') return 1;
-          if (x.items) for (let i = 0; i < x.items.length; i++) if (visit(x.items[i])) return 1;
-          return 0;
-        };
-        let ok = 0;
-        const a = D.parseMenuDSL(ta.value);
-        for (let i = 0; i < a.length; i++) if (visit(a[i])) { ok = 1; break; }
-        if (!ok) return { msg: 'Menu must contain the PRF (Preferences) command', el: ta };
-      } catch (e) {
-        return { msg: e.message, el: ta };
-      }
-      return null;
+      const r = D.menuDsl.validate(ta.value, D.parseMenuDSL);
+      return r && { ...r, el: ta };
     },
   };
   D.parseMenuDSL = (md) => { // md:menu description
@@ -54,8 +42,6 @@
         isEnabled: () => !!(D.ide && D.ide.canRunOutputCommand && D.ide.canRunOutputCommand()),
       };
     });
-    const stk = [{ ind: -1, items: [] }];
-    const lines = md.split('\n');
     const cb = (cmd) => () => {
       const options = extraOpts[cmd];
       if (options && options.isEnabled && !options.isEnabled()) return;
@@ -65,57 +51,25 @@
       else if (D.ide[cmd]) D.ide[cmd]();
       else $.err(`Unknown command: ${cmd}`);
     };
-    const evalExpr = (cond) => {
-      const mVars = {
-        browser: !D.el,
-        local: D.isLocalInterpreter,
-        mac: D.mac,
-        win: D.win,
-        rp21: !D.get_configuration_na,
-        tauri: typeof window !== 'undefined' && !!window.__RIDE__, // the agent pairing port exists in Tauride only
-        true: true,
-      };
-      const RE = /(!)?(mac|win|browser|local|rp21|tauri|(\(.*\)))/g;
-      const test = (_, x, y) => {
-        if (!y) return false;
-        const exp = y[0] === '(' ? y.slice(1, y.length - 1).replace(RE, test) : y;
-        const b = exp.split('||').reduce((op, oc) => {
-          const g = oc.split('&&').reduce((ap, ac) => mVars[ac] && ap, true);
-          return g || op;
-        }, false);
-        return x ? !b : b;
-      };
-      return `(${cond})`.replace(RE, test) === 'true';
+    const vars = {
+      browser: !D.el,
+      local: D.isLocalInterpreter,
+      mac: D.mac,
+      win: D.win,
+      rp21: !D.get_configuration_na,
+      tauri: typeof window !== 'undefined' && !!window.__RIDE__, // the agent pairing port exists in Tauride only
+      true: true,
     };
-    for (let i = 0; i < lines.length; i++) {
-      let s = lines[i];
-      // =SILEX(expr) runs expr silently (#185). It is taken first: APL uses
-      // # and braces, which the rest of the line syntax treats specially.
-      let silex = null;
-      s = s.replace(/=SILEX\((.*)\)(\s*(?:\{[^{}]*\})?\s*)$/, (_, x, rest) => { silex = x; return rest; });
-      if (/^\s*$/.test(s = s.replace(/#.*/, ''))) continue;
-      let cond = ''; s = s.replace(/\{(.*)\}/,  (_, x) => { cond = x; return ''; });
-      let url = ''; s = s.replace(/\=(https?:\/\/\S+)/, (_, x) => { url = x; return ''; });
-      let cmd = ''; s = s.replace(/\=([a-z][a-z0-9]+)/i, (_, x) => { cmd = x; return ''; });
-      const h = { ind: s.replace(/\S.*/, '').length, '': s.replace(/^\s*|\s*$/g, '') };
-      while (h.ind <= stk[stk.length - 1].ind) stk.pop();
-      if (!cond || evalExpr(cond)) {
-        const base = stk[stk.length - 1]; (base.items || (base.items = [])).push(h);
-      }
-      stk.length !== 1 || h.items || (h.items = []); // force top-level items to be menus
-      stk.push(h);
+    return D.menuDsl.parse(md, vars, (h, { cmd, url, silex }) => {
       if (silex) {
         h.isEnabled = () => !!(D.ide && D.ide.canRunOutputCommand && D.ide.canRunOutputCommand());
-        h.silex = silex;
         h.action = () => { if (h.isEnabled()) D.runSilex(silex); };
       } else if (cmd) {
-        h.cmd = cmd;
         h.action = cb(cmd);
       } else if (url) {
         h.action = D.openExternal.bind(D, url);
       }
       $.extend(h, extraOpts[cmd]);
-    }
-    return stk[0].items;
+    });
   };
 }

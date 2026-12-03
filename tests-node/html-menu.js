@@ -10,7 +10,7 @@ const { createJQuery } = require('./support/dom');
 
 // Arrays created inside the vm context have another Array prototype.
 const plain = (x) => JSON.parse(JSON.stringify(x));
-const modules = ['src/cmds.js', 'src/prf.js', 'src/prf_menu.js'];
+const modules = ['src/cmds.js', 'src/prf_core.js', 'src/menu_dsl.js', 'src/prf.js', 'src/prf_menu.js'];
 
 function setup({
   platform = 'win', electron = true, tauri = true, local = true,

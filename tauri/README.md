@@ -25,7 +25,8 @@ through Tauri's build hooks. `npm run stage` performs those steps without
 building the native app. The staging script copies the
 files the pages load into `_/tauri-dist`, with bundled Monaco and only the
 `node_modules` trees the pages use, and generates
-`tauri-modules.js` (see below). The staged dist and `tauri/shim.js` are
+`tauri-modules.js` (see below). The staged dist, `tauri/shim.js` and
+`tauri/shim_core.js` are
 embedded in the binary at compile time, so after a change to `src/`, `lib/`,
 `style/` or the HTML pages run `npm run stage` and then rebuild
 (`touch src-tauri/src/lib.rs` so cargo notices, then
@@ -121,6 +122,22 @@ Use a separate target directory from ordinary builds. AVA arguments pass through
 The harness unit tests in `tests-node/ui-harness.js` use it to run a fixture app as a
 Node script with `RIDE_TEST_BINARY` set to `process.execPath`, which needs no shebang
 or execute bit and so works on Windows.
+
+### Pure modules
+
+Logic that needs neither the DOM nor Tauri lives in modules that load as plain
+scripts in the page (publishing on `D`, or `window` for the shim) and as node
+modules, so `npm run test:unit` runs the code the app runs: `src/cn_core.js` (Ride
+message framing, TLS name check, favourites file), `src/wm_core.js` (window ids,
+`ridefile://` translation, saved-rectangle placement), `src/prf_core.js`
+(preference coercion and the preferences file), `src/menu_dsl.js` (the menu
+language and the default-menu fallback), `src/prf_shc_core.js` (shortcut
+duplicates and overrides) and `tauri/shim_core.js` (path, querystring, event
+emitter, sync-bridge errors). `src/cn_core.js` is required by `src/cn.js` and
+listed in `tauri/stage.js` with it; the others are `<script>` tags ahead of their
+users in `index.html`. The Workspace Explorer and Debug panel are tested in
+`tests-node/workspace-explorer.js` and `tests-node/debug-panel.js` against the real
+`bonsai.js`, `wse.js`, `listview.js` and `dbg.js` with hand-made elements.
 
 ### Platform coverage without a display
 
@@ -242,12 +259,16 @@ is not listed because cargo-llvm-cov excludes files named `tests`.
 
 `coverage:unit` runs `test:unit` under c8 (configuration in `.c8rc.json`) and
 writes `_/coverage/unit/lcov.info` and an HTML report. c8 attributes coverage by
-script URL, so it measures only the frontend modules that the tests load with
-`require`: `src/agent_core.js`, `error_context.js`, `error_help.js`,
-`help_local.js`, `prf_code.js`, `silex.js` and `tauri/sourcemap.js`. Most of `src/`
-and `tauri/shim.js` is loaded into `vm` contexts from source text; those files
-appear at 0% even where the tests exercise them, so the overall percentage
-understates real coverage. Read the per-file rows for the `require`d modules.
+script URL. Frontend files that the tests `require` are attributed directly
+(`src/agent_core.js`, `error_context.js`, `error_help.js`, `help_local.js`,
+`silex.js`, and the pure modules the page scripts use: `cn_core.js`, `wm_core.js`,
+`prf_core.js`, `menu_dsl.js`, `prf_shc_core.js`, `tauri/shim_core.js`,
+`tauri/sourcemap.js`). Files loaded into a `vm` context by
+`tests-node/support/frontend.js` are attributed too, because the loader gives each
+script its `file://` URL as filename. A test that cuts a file with `indexOf` and runs
+the text under another name is not attributed, and the file shows 0%: `src/cn.js`,
+`src/ide.js`, `src/wm.js` and `tauri/shim.js` still do. Read the per-file rows rather
+than the overall percentage.
 CI uploads both results as the `coverage-rust-<platform>` and `coverage-unit`
 artifacts.
 
@@ -298,11 +319,16 @@ floating Trace/Edit windows are not available (`docs/ride_in_the_browser.md`).
 ## How it works
 
 `tauri/shim.js` is injected into every Ride window ahead of the page's own
-scripts. It provides the subset of Node and Electron Ride uses:
+scripts. It provides the subset of Node and Electron Ride uses. Its
+built-ins that need neither the page nor Tauri (`path`, `querystring`, the
+event emitter, the sync bridge's error translation) are in `tauri/shim_core.js`,
+which `src-tauri/src/lib.rs` concatenates ahead of `shim.js` with `concat!`, so
+the webview still receives one script; the core publishes itself as
+`window.__rideShimCore` and `npm run test:unit` loads it with `require`.
 
 | Ride uses | Provided by |
 |---|---|
-| `require`, `module.exports` | a CommonJS loader over `tauri-modules.js`, which `stage.js` writes with each module (`src/cn.js`, `buffer` and its dependencies) wrapped as a function: the pages' CSP forbids `eval` |
+| `require`, `module.exports` | a CommonJS loader over `tauri-modules.js`, which `stage.js` writes with each module (`src/cn.js`, `buffer` and its dependencies) wrapped as a function (`src/cn.js` requires its pure helpers from `src/cn_core.js`, also in the registry): the pages' CSP forbids `eval` |
 | `process`, `Buffer`, `__dirname` | startup data from Rust; the `buffer` package |
 | `fs`, `path`, `os`, `querystring`, `os-locale` | synchronous calls to Rust (`sync.rs`), JavaScript |
 | `net`, `tls` | `net.rs`: tokio sockets and servers; rustls (ring) for TLS |
@@ -366,7 +392,7 @@ validate proposed platform mappings. See `docs/keyboard_shortcuts.md`.
 Windows: `src/wm.js` gives the desktop frontend one window API (create, find,
 show/hide/focus/close, size, title, run a script, print, devtools) backed by
 Tauri's JS window API (`WebviewWindow`, monitors). Windows are addressed by
-label (`main`, `w<id>`) and queries are promises. Connection-page geometry is
+label (`main`, `w<id>`) and queries are promises. Label and id mapping, page-URL translation (`ridefile://`) and the placement of a saved window rectangle on the current display are in `src/wm_core.js`, which has no Tauri dependency. Connection-page geometry is
 saved through `D.wm.saveLaunchState`; Preferences F12 targets its own window. Calls on a window wait until Tauri has created it. Content-size requests preserve fullscreen and maximized window
 geometry; ordinary windows retain the queued resize and hidden-window handling.
 A small plugin (`ride_plugin` in `lib.rs`) injects the shim into
