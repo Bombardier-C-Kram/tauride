@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+// eslint-disable-next-line import/no-extraneous-dependencies -- a build-time tool, not shipped
 const esbuild = require('esbuild');
 
 module.exports = function buildMonaco() {

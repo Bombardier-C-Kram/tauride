@@ -155,7 +155,8 @@ D.Se = function Se(ide) { // constructor
         se.edit([{ range: new monaco.Range(dl0, 1, dl0, 2), text: '' }]);
       }
       let l = dl0;
-      const offset = Object.keys(se.dirty).reduce((n,x) => n + (x < l && se.dirty[x] === 0), 0);
+      const offset = Object.keys(se.dirty)
+        .reduce((total, x) => total + (x < l && se.dirty[x] === 0), 0);
       while (l <= dl1) {
         if (se.dirty[l] == null) {
           const seLine = l - offset;
@@ -218,6 +219,7 @@ D.Se.prototype = {
         const l = fs.readFileSync(f, 'utf8').split('\n');
         this.histAdd(l);
       }
+    // eslint-disable-next-line no-console -- reported in the webview log
     } catch (e) { console.error(e); }
   },
   histWrite() {
@@ -310,14 +312,16 @@ D.Se.prototype = {
         se.edit([{ range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)), text }]);
       }
       if (+key !== draft.tail || partial || text !== '      ') {
-        se.dirty[line] = +key === draft.tail
-          ? (partial ? 0 : '      ') : dirty[key];
+        if (+key !== draft.tail) se.dirty[line] = dirty[key];
+        else se.dirty[line] = partial ? 0 : '      ';
       }
     });
     se.me.setSelections(draft.selections.map((s) => (
       new monaco.Selection(
-        Math.max(1, shifted(s.selectionStartLineNumber)), s.selectionStartColumn,
-        Math.max(1, shifted(s.positionLineNumber)), s.positionColumn,
+        Math.max(1, shifted(s.selectionStartLineNumber)),
+        s.selectionStartColumn,
+        Math.max(1, shifted(s.positionLineNumber)),
+        s.positionColumn,
       )
     )));
     if (se.isReadOnly) se.cursorPosition = se.me.getPosition();
@@ -722,6 +726,7 @@ D.Se.prototype = {
       const max = model.getLineCount();
       es = ls.map((l) => {
         if (l > max) {
+          // eslint-disable-next-line no-console -- reported in the webview log
           console.log('out of range', l);
           return '';
         }
@@ -824,7 +829,7 @@ D.Se.prototype = {
     let dl0 = ln;
     let dl1 = ln;
     if (se.dirty[ln] !== 0) {
-      const offset = Object.keys(se.dirty).reduce((n,x) => n + (x < ln && se.dirty[x] === 0), 0);
+      const offset = Object.keys(se.dirty).reduce((n, x) => n + (x < ln && se.dirty[x] === 0), 0);
       const lno = ln - offset;
       Object.values(se.multiLineBlocks).forEach((element) => {
         if (lno <= (element.end || 0) && lno >= element.start) {

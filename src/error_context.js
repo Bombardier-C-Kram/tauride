@@ -1,3 +1,4 @@
+/* global globalThis -- ES2020, which the lint environment does not declare */
 (function errorContextModule(root) {
   const errorLine = (output) => output.flatMap((o) => o.text.split('\n')).find((line) => /(?:^|\b)(?:[A-Z][A-Z ]* ERROR|DOMAIN ERROR|SYNTAX ERROR|INTERRUPT|WS FULL|LIMIT ERROR)(?::|$)/.test(line.trim()));
   const freeze = (x) => {
@@ -21,8 +22,17 @@
     const entries = new Map();
     const stackRequests = [];
     const listeners = new Set();
-    const info = () => latest ? freeze({ id: latest.id, message: latest.message, stale: latest.stale }) : null;
-    const notify = () => { const x = info(); listeners.forEach((f) => { try { f(x); } catch (e) { /* A subscriber cannot stop capture. */ } }); };
+    const info = () => (latest ? freeze({
+      id: latest.id,
+      message: latest.message,
+      stale: latest.stale,
+    }) : null);
+    const notify = () => {
+      const x = info();
+      listeners.forEach((f) => {
+        try { f(x); } catch (e) { /* A subscriber cannot stop capture. */ }
+      });
+    };
     const bounded = (value, truncated, field) => {
       let chars = 0;
       let lines = 0;
@@ -35,10 +45,10 @@
         }
         if (Array.isArray(x)) {
           const a = [];
-          for (const item of x) {
+          for (let n = 0; n < x.length; n += 1) {
             if (lines >= maxLines || chars >= maxChars) { truncated.add(field); break; }
             lines += 1;
-            a.push(copy(item));
+            a.push(copy(x[n]));
           }
           return a;
         }
@@ -48,7 +58,21 @@
       return copy(value);
     };
     const finish = (e) => {
-      const bundle = { id: e.id, message: e.message, stale: e.stale, error: e.error, input: e.input, output: e.output, interpreter: e.interpreter, windows: e.windows, stack: e.stack, frameToken: e.frameToken, values: e.values, unavailable: e.unavailable, truncated: [...e.truncated] };
+      const bundle = {
+        id: e.id,
+        message: e.message,
+        stale: e.stale,
+        error: e.error,
+        input: e.input,
+        output: e.output,
+        interpreter: e.interpreter,
+        windows: e.windows,
+        stack: e.stack,
+        frameToken: e.frameToken,
+        values: e.values,
+        unavailable: e.unavailable,
+        truncated: [...e.truncated],
+      };
       const compact = JSON.parse(JSON.stringify(bundle));
       while (new TextEncoder().encode(JSON.stringify(compact)).length > 60000) {
         let longest = null;
@@ -66,10 +90,13 @@
           if (!field) break;
           delete compact[field];
           compact.truncated.push(field, 'bundle');
-          continue;
+        } else {
+          longest.object[longest.key] = longest.object[longest.key].slice(
+            0,
+            Math.floor(longest.object[longest.key].length / 2),
+          );
+          if (!compact.truncated.includes('bundle')) compact.truncated.push('bundle');
         }
-        longest.object[longest.key] = longest.object[longest.key].slice(0, Math.floor(longest.object[longest.key].length / 2));
-        if (!compact.truncated.includes('bundle')) compact.truncated.push('bundle');
       }
       e.frozen = freeze(compact);
     };
@@ -91,7 +118,13 @@
       epoch += 1;
       frameToken = undefined;
       if (!preserveRequests) stackRequests.length = 0;
-      input = []; output = []; outputTruncated = false; stack = undefined; latest = null; entries.clear(); notify();
+      input = [];
+      output = [];
+      outputTruncated = false;
+      stack = undefined;
+      latest = null;
+      entries.clear();
+      notify();
     };
     const recv = (x, y) => {
       if (['Disconnect', 'SysError', 'Identify', 'ReplyIdentify'].includes(x)) { clear(); return; }
@@ -123,7 +156,10 @@
         outputTruncated = false;
         const capturedOutput = bounded(output, truncated, 'output');
         const message = (errorLine(capturedOutput) || `Interpreter error ${code || ''}`).slice(0, 500);
-        const e = { id: `error-${++serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated };
+        serial += 1;
+        const e = {
+          id: `error-${serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated,
+        };
         latest = e; entries.set(e.id, e);
         while (entries.size > maxErrors) entries.delete(entries.keys().next().value);
         output = [];
@@ -138,17 +174,26 @@
       if (e.stale || e.epoch !== epoch) e.unavailable.push('Source and stack unavailable: session state changed before capture');
       else {
         const snapshot = io.snapshot(frameToken) || {};
-        if (io.requestStack && !(stack && stack.epoch === epoch) && !stackRequests.includes(epoch)) io.requestStack();
+        if (io.requestStack && !(stack && stack.epoch === epoch)
+          && !stackRequests.includes(epoch)) {
+          io.requestStack();
+        }
         const stackDeadline = Date.now() + (io.stackTimeout === undefined ? 150 : io.stackTimeout);
         const stackReady = new Promise((resolve) => {
           const poll = () => {
-            if (e.epoch !== epoch || !enabled || (stack && stack.epoch === epoch) || Date.now() >= stackDeadline) { resolve(); return; }
+            if (e.epoch !== epoch || !enabled || (stack && stack.epoch === epoch)
+              || Date.now() >= stackDeadline) {
+              resolve();
+              return;
+            }
             setTimeout(poll, 10);
           };
           poll();
         });
         e.interpreter = bounded(snapshot.interpreter || {}, e.truncated, 'interpreter');
-        const orderedWindows = (snapshot.windows || []).slice().sort((a, b) => Number(b.token === frameToken) - Number(a.token === frameToken)).slice(0, 4).map((w) => {
+        const orderedWindows = (snapshot.windows || []).slice().sort(
+          (a, b) => Number(b.token === frameToken) - Number(a.token === frameToken),
+        ).slice(0, 4).map((w) => {
           const lines = w.executableText || w.text || [];
           const line = Math.max(0, w.currentLine || 0);
           const start = Math.max(0, line - 2);
@@ -157,7 +202,8 @@
         });
         e.windows = bounded(orderedWindows, e.truncated, 'windows');
         const tracers = e.windows.filter((w) => w.kind === 'tracer');
-        const tracer = tracers.find((w) => w.token === frameToken) || (tracers.length === 1 ? tracers[0] : null);
+        const tracer = tracers.find((w) => w.token === frameToken)
+          || (tracers.length === 1 ? tracers[0] : null);
         e.frameToken = tracer && tracer.token;
         const header = tracer && ((tracer.executableText || tracer.text || [])[0]);
         let names = [];
@@ -166,13 +212,26 @@
           const parts = header.split(';');
           const formal = parts[0].split('←').pop().trim().split(/\s+/);
           const functionName = tracer.name && tracer.name.split('.').pop();
-          const functionIndex = functionName ? formal.indexOf(functionName) : formal.length === 3 ? 1 : 0;
-          names = [...new Set([...formal.filter((n, i) => i !== functionIndex), ...parts.slice(1).map((n) => n.trim())].filter(valid))].slice(0, io.maxNames || 6);
+          let functionIndex = 0;
+          if (functionName) functionIndex = formal.indexOf(functionName);
+          else if (formal.length === 3) functionIndex = 1;
+          names = [
+            ...new Set(
+              [
+                ...formal.filter((n, i) => i !== functionIndex),
+                ...parts.slice(1).map((n) => n.trim()),
+              ].filter(valid),
+            ),
+          ].slice(0, io.maxNames || 6);
         }
         if (io.preview && names.length) {
           let timer;
           const result = await Promise.race([
-            Promise.resolve().then(() => e.epoch === epoch && !e.stale && enabled ? io.preview(names, tracer.token) : null).catch(() => null),
+            Promise.resolve().then(
+              () => (e.epoch === epoch && !e.stale && enabled
+                ? io.preview(names, tracer.token)
+                : null),
+            ).catch(() => null),
             new Promise((r) => { timer = setTimeout(() => r(null), io.previewTimeout || 200); }),
           ]);
           clearTimeout(timer);
@@ -197,7 +256,7 @@
       setEnabled(x) { if (enabled === !!x) return; enabled = !!x; if (!enabled) clear(true); },
       clear,
       settle,
-      info: () => latest && !latest.pending ? info() : null,
+      info: () => (latest && !latest.pending ? info() : null),
       async context(id) {
         const e = id ? entries.get(id) : latest;
         if (!e || !e.frozen) return null;
@@ -207,9 +266,11 @@
       captured(timeout) {
         if (!latest || !latest.pending) return Promise.resolve();
         return new Promise((resolve) => {
-          const check = () => { if (!latest || !latest.pending) done(); };
+          let timer;
+          let check;
           const done = () => { clearTimeout(timer); listeners.delete(check); resolve(); };
-          const timer = setTimeout(done, timeout);
+          check = () => { if (!latest || !latest.pending) done(); };
+          timer = setTimeout(done, timeout);
           listeners.add(check);
         });
       },

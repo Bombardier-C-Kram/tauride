@@ -7,18 +7,24 @@
   D.util = {
     dict(x) {
       const r = {};
-      for (let i = 0; i < x.length; i++) r[x[i][0]] = x[i][1];
+      for (let i = 0; i < x.length; i++) {
+        const [key, value] = x[i];
+        r[key] = value;
+      }
       return r;
     }, // dictionary from key-value pairs
-    ESC: { '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' },
-    esc(s) { return s.replace(/[<>&'"]/g, x => D.util.ESC[x]); },
+    ESC: {
+      '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;',
+    },
+    esc(s) { return s.replace(/[<>&'"]/g, (x) => D.util.ESC[x]); },
     dlg(d, opts) {
       let o = opts || {}; // .dlg(d) shows an element d in a movable dom-only dialog
-      d.style.zIndex = zCtr++;
+      d.style.zIndex = zCtr;
+      zCtr += 1;
       d.hidden = 0;
-      d.style.left = `${(0 | (innerWidth - (o.w || d.clientWidth )) / 2)}px`;
+      d.style.left = `${Math.trunc((window.innerWidth - (o.w || d.clientWidth)) / 2)}px`;
       if (o.w) d.style.width = `${o.w}px`;
-      d.style.top = `${(0 | (innerHeight - (o.h || d.clientHeight)) / 2)}px`;
+      d.style.top = `${Math.trunc((window.innerHeight - (o.h || d.clientHeight)) / 2)}px`;
       if (o.h) d.style.height = `${o.h}px`;
       I.dlg_modal_overlay.hidden = !o.modal;
       if (d.__dlg) return;
@@ -34,7 +40,7 @@
         });
       }
       o = null;
-      d.onmousedown = () => { d.style.zIndex = zCtr++; };
+      d.onmousedown = () => { d.style.zIndex = zCtr; zCtr += 1; };
       d.onclick = (e) => {
         if (e.target.className === 'dlg_close') {
           d.hidden = 1;
@@ -111,10 +117,12 @@
           message: text,
           title: x.title || '',
           buttons: x.options || [''],
-          cancelId: window.__RIDE__ ? (x.options || []).findIndex(label => /^cancel$/i.test(label)) : -1,
+          cancelId: window.__RIDE__ ? (x.options || []).findIndex((label) => /^cancel$/i.test(label)) : -1,
           type: ['warning', 'info', 'question', 'error'][x.type - 1],
         };
-        if (window.__RIDE__) return D.el.dialog.showMessageBox(bw, options).then(result => f(result.response));
+        if (window.__RIDE__) {
+          return D.el.dialog.showMessageBox(bw, options).then((result) => f(result.response));
+        }
         f(D.el.dialog.showMessageBoxSync(bw, options));
       } else {
         text = text.replace(/\r?\n/g, '<br>');
@@ -123,7 +131,7 @@
         I.gd_icon.style.display = 'none';
         I.gd_footer.hidden = true;
         // I.gd_icon.className = `dlg_icon_${['warn', 'info', 'query', 'error'][x.type - 1]}`;
-        I.gd_btns.innerHTML = (x.options || []).map(y => `<button>${D.util.esc(y)}</button>`).join('');
+        I.gd_btns.innerHTML = (x.options || []).map((y) => `<button>${D.util.esc(y)}</button>`).join('');
         const b = I.gd_btns.querySelector('button');
         const ret = (r) => {
           I.gd_btns.onclick = null;
@@ -145,6 +153,7 @@
         D.util.dlg(I.gd, { w: 400, modal: true });
         setTimeout(() => { b.focus(); }, 1);
       }
+      return undefined;
     },
     stringDialog(x, f) {
       if (D.ensureHelper) {
@@ -201,7 +210,7 @@
       const f = dlgCb[t];
       if (f) {
         if (r.questionkey) {
-          const conf = D.prf.confirmations();      
+          const conf = D.prf.confirmations();
           conf[r.questionkey] = r.index;
           D.prf.confirmations(conf);
         }
@@ -212,7 +221,9 @@
     },
     isCurrentDialog(t) { return !!(activeHelperDialog && activeHelperDialog.x.token === t); },
     queueDialog(x, f, cancel) {
-      helperDialogs.push({ x, f, cancel, owner: D.ide && !D.ide.dead ? D.ide : null });
+      helperDialogs.push({
+        x, f, cancel, owner: D.ide && !D.ide.dead ? D.ide : null,
+      });
       D.util.nextDialog();
     },
     nextDialog() {
@@ -274,13 +285,13 @@
           const r = result.response;
           const index = r < x.options.length ? r : 100 + (r - x.options.length);
           if (result.checkboxChecked) {
-             conf[x.questionkey] = index;
-             D.prf.confirmations(conf);
+            conf[x.questionkey] = index;
+            D.prf.confirmations(conf);
           }
           f(index);
         });
         return;
-      } else if (D.ensureHelper) {
+      } if (D.ensureHelper) {
         D.util.queueDialog(x, f, -1);
         return;
       }
@@ -291,8 +302,8 @@
       I.gd_content.innerHTML = esc(x.text || '') + (x.subtext ? `<div class=task_subtext>${esc(x.subtext)}</div>` : '');
       let content = (x.buttonText || []).map((y) => {
         const [caption, ...details] = esc(y).split('\n');
-        return '<button class=task><div class="btn_icon"><span class="fas fa-chevron-circle-right"></span></div>' +
-          `${caption}<br><div class="task_detail">${details.join('<br>')}</div></button>`;
+        return '<button class=task><div class="btn_icon"><span class="fas fa-chevron-circle-right"></span></div>'
+          + `${caption}<br><div class="task_detail">${details.join('<br>')}</div></button>`;
       }).join('');
       content += (x.footer ? `<div class=task_footer>${esc(x.footer)}</div>` : '');
       I.gd_btns.innerHTML = content;
@@ -326,8 +337,8 @@
       });
       I.gd_close.onclick = () => { ret(-1); };
       const clickCb = (e) => {
-        let t = e.currentTarget == gd_footer_btns ? e.target : e.currentTarget;
-        let i = e.currentTarget == gd_footer_btns ? -1 : 99;
+        let t = e.currentTarget === I.gd_footer_btns ? e.target : e.currentTarget;
+        let i = e.currentTarget === I.gd_footer_btns ? -1 : 99;
         while (t) { t = t.previousSibling; i += 1; }
         if (I.gd_footer_qn.checked) {
           conf[x.questionkey] = i;
@@ -343,25 +354,43 @@
   };
   $.alert = (m, t, f) => {
     const options = { message: m, title: t, buttons: ['OK'] };
-    if (D.el && window.__RIDE__) return D.el.dialog.showMessageBox(D.wm.main().native, options).then(() => { f && f(); });
-    D.el ? D.el.dialog.showMessageBoxSync(D.wm.main().native, options) : alert(m);
+    if (D.el && window.__RIDE__) {
+      return D.el.dialog.showMessageBox(D.wm.main().native, options).then(() => { f && f(); });
+    }
+    // eslint-disable-next-line no-alert -- the browser build has no native dialog
+    D.el ? D.el.dialog.showMessageBoxSync(D.wm.main().native, options) : window.alert(m);
     f && f();
+    return undefined;
   };
-  $.err = (m, t, f) => {
-    if (typeof t === 'function') { f = t; t = ''; }
-    const options = { type: 'error', message: m, title: t || 'Error', buttons: ['OK'] };
-    if (D.el && window.__RIDE__) return D.el.dialog.showMessageBox(D.wm.current().native, options).then(() => { f && f(); });
-    D.el ? D.el.dialog.showMessageBoxSync(D.wm.current().native, options) : alert(m);
+  $.err = (m, titleOrCallback, callback) => {
+    const t = typeof titleOrCallback === 'function' ? '' : titleOrCallback;
+    const f = typeof titleOrCallback === 'function' ? titleOrCallback : callback;
+    const options = {
+      type: 'error', message: m, title: t || 'Error', buttons: ['OK'],
+    };
+    if (D.el && window.__RIDE__) {
+      return D.el.dialog.showMessageBox(D.wm.current().native, options).then(() => { f && f(); });
+    }
+    // eslint-disable-next-line no-alert -- the browser build has no native dialog
+    D.el ? D.el.dialog.showMessageBoxSync(D.wm.current().native, options) : window.alert(m);
     f && f();
+    return undefined;
   };
   $.confirm = (m, t, f) => {
-    const options = { message: m, title: t, type: 'question', buttons: ['Yes', 'No'], cancelId: 1 };
-    if (D.el && window.__RIDE__) return D.el.dialog.showMessageBox(D.wm.main().native, options).then(result => {
-      const answer = +(result.response === 0);
-      f && f(answer);
-      return answer;
-    });
-    const answer = D.el ? +(D.el.dialog.showMessageBoxSync(D.wm.main().native, options) === 0) : +confirm(m);
+    const options = {
+      message: m, title: t, type: 'question', buttons: ['Yes', 'No'], cancelId: 1,
+    };
+    if (D.el && window.__RIDE__) {
+      return D.el.dialog.showMessageBox(D.wm.main().native, options).then((result) => {
+        const answer = +(result.response === 0);
+        f && f(answer);
+        return answer;
+      });
+    }
+    const answer = D.el
+      ? +(D.el.dialog.showMessageBoxSync(D.wm.main().native, options) === 0)
+      // eslint-disable-next-line no-alert -- the browser build has no native dialog
+      : +window.confirm(m);
     f && f(answer);
     return answer;
   };

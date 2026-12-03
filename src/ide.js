@@ -185,10 +185,14 @@ D.IDE = function IDE(opts = {}) {
   // silex so they wait while a silent execute is in flight.
   const ideSend = D.send;
   const silex = D.silexCore ? D.silexCore.create({
-    send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
+    send: ide.rawSend || ideSend,
+    forward: ideSend,
+    prompt: () => ide.promptType || 0,
     changed: () => { ide.updateInputState(); ide.refreshOutputCommandState(); },
     supported: () => D.silexCore.supports(D.remoteIdentification),
-  }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
+  }) : {
+    run: null, filter: () => false, busy: () => false, cancel() {},
+  };
   ide.silex = silex;
   if (!ide.floating && silex.run) D.silexClaims = silex.claims;
   if (!ide.floating && silex.run) {
@@ -235,25 +239,26 @@ D.IDE = function IDE(opts = {}) {
     try {
       while (mq.length && !blk) {
         const a = mq.shift(); // a[0]:command name, a[1]:command args
-        if (silex.filter(a[0], a[1])) continue;
-        if (a[0] === 'AppendSessionOutput') { // special case: batch sequences of AppendSessionOutput together
-          const so = a[1];
-          const s = [{ text: so.result, group: so.group || 0, type: so.type || 0 }];
-          const nq = Math.min(mq.length, 256);
-          let i;
-          for (i = 0; i < nq && mq[i][0] === 'AppendSessionOutput' && !silex.busy(); i++) {
-            const r = mq[i][1];
-            s.push({ text: r.result, group: r.group || 0, type: r.type || 0 });
+        if (!silex.filter(a[0], a[1])) {
+          if (a[0] === 'AppendSessionOutput') { // special case: batch sequences of AppendSessionOutput together
+            const so = a[1];
+            const s = [{ text: so.result, group: so.group || 0, type: so.type || 0 }];
+            const nq = Math.min(mq.length, 256);
+            let i;
+            for (i = 0; i < nq && mq[i][0] === 'AppendSessionOutput' && !silex.busy(); i++) {
+              const r = mq[i][1];
+              s.push({ text: r.result, group: r.group || 0, type: r.type || 0 });
+            }
+            i && mq.splice(0, i);
+            ide.wins[0].add(s);
+          } else {
+            const f = ide.handlers[a[0]];
+            f ? f.apply(ide, a.slice(1)) : D.send('UnknownCommand', { name: a[0] });
           }
-          i && mq.splice(0, i);
-          ide.wins[0].add(s);
-        } else {
-          const f = ide.handlers[a[0]];
-          f ? f.apply(ide, a.slice(1)) : D.send('UnknownCommand', { name: a[0] });
-        }
-        if (pfqtid) {
-          clearTimeout(pfqtid);
-          pfqtid = setTimeout(pfKeyRun, 100);
+          if (pfqtid) {
+            clearTimeout(pfqtid);
+            pfqtid = setTimeout(pfKeyRun, 100);
+          }
         }
       }
     } finally {
@@ -324,7 +329,8 @@ D.IDE = function IDE(opts = {}) {
       const ae = document.activeElement;
       const fi = fw._findInput;
       const fr = fw._replaceInput.inputBox;
-      if (ae === fi.inputBox.inputElement || ae === fr.inputElement) { // find or replace fields focused?
+      // find or replace fields focused?
+      if (ae === fi.inputBox.inputElement || ae === fr.inputElement) {
         D.util.insert(ae, s);
         ae.dispatchEvent(new Event('input', { bubbles: true }));
       } else { // something else has focus, insert into window
@@ -542,6 +548,7 @@ D.IDE = function IDE(opts = {}) {
     if (D.ide.floating) return;
     const onError = (e) => {
       $.err('Invalid menu configuration -- the default menu will be used instead');
+      // eslint-disable-next-line no-console -- reported in the webview log
       console.error(e);
     };
     D.installMenu(
@@ -565,7 +572,7 @@ D.IDE = function IDE(opts = {}) {
     if (x && D.ensureHelper) {
       D.ensureHelper('status').then((helper) => {
         if (D.ide === ide && !ide.dead && D.prf.statusWindow()) helper.win.show();
-      }).catch(error => $.err(error.message, 'Status Output'));
+      }).catch((error) => $.err(error.message, 'Status Output'));
     } else if (D.stw_bw) {
       x ? D.stw_bw.win.show() : D.stw_bw.win.hide();
     }
@@ -825,14 +832,19 @@ D.IDE = function IDE(opts = {}) {
       } else if (req.source === 'wse') {
         ide.wse.valueTip(req.id, x);
       } else {
+        // eslint-disable-next-line no-console -- reported in the webview log
         console.log(`unknown source: ${req.source}`);
       }
       delete ide.valueTipRequests[x.token];
     },
     SetHighlightLine(x) {
       const w = D.wins[x.win];
-      w.HIGHLIGHT = { lineStart: x.line + 1, lineEnd: x.end_line + 1,
-        colStart: x.start_col + 1, colEnd: x.end_col + 1 };
+      w.HIGHLIGHT = {
+        lineStart: x.line + 1,
+        lineEnd: x.end_line + 1,
+        colStart: x.start_col + 1,
+        colEnd: x.end_col + 1,
+      };
       w.SetHighlightLine(ide.hadErr, x.line + 1, x.end_line + 1, x.start_col + 1, x.end_col + 1);
       ide.hadErr > 0 && (ide.hadErr -= 1);
       D.prf.wse() && ide.wse.refresh();
@@ -909,8 +921,13 @@ D.IDE = function IDE(opts = {}) {
       }
       const w = ee.token;
       let done;
-      const editorOpts = { id: w, name: ee.name, tc: ee.debugger,
-        entityType: ee.entityType, specialWindow: ee.special_window };
+      const editorOpts = {
+        id: w,
+        name: ee.name,
+        tc: ee.debugger,
+        entityType: ee.entityType,
+        specialWindow: ee.special_window,
+      };
       !editorOpts.tc && (ide.hadErr = -1);
       ide.block(); // unblock the message queue once monaco ready
       if (D.el && D.prf.floating() && !ide.dead) {
@@ -1005,7 +1022,10 @@ D.IDE = function IDE(opts = {}) {
         return;
       }
       D.util.optionsDialog(x, (r) => {
-        if (D.ide !== ide || !ide.connected || ide.dead || (input && ide.inputOperation !== input)) return;
+        if (D.ide !== ide || !ide.connected || ide.dead
+          || (input && ide.inputOperation !== input)) {
+          return;
+        }
         if (input) input.reply = r;
         D.send('ReplyOptionsDialog', { index: r, token: x.token });
       });
@@ -1088,7 +1108,7 @@ D.IDE = function IDE(opts = {}) {
       const ready = D.ensureHelper ? D.ensureHelper('status') : Promise.resolve(D.stw_bw);
       ready.then((helper) => {
         if (D.ide === ide && !ide.dead) D.ipc.server.emit(helper.socket, 'add', x);
-      }).catch(error => $.err(error.message, 'Status Output'));
+      }).catch((error) => $.err(error.message, 'Status Output'));
       !D.prf.statusWindow() && D.prf.autoStatus() && D.prf.statusWindow(1);
     },
     ReplyGetLog(x) {
@@ -1184,8 +1204,17 @@ D.IDE.prototype = {
     D.refreshInlineTracingMenu && D.refreshInlineTracingMenu();
   },
   inlineInspectionKind(aspect) {
-    const aspects = { left: 16, right: 17, axis: 18, function: 19, pleft: 20,
-      pright: 21, result: 22, paxis: 23, pfunction: 24 };
+    const aspects = {
+      left: 16,
+      right: 17,
+      axis: 18,
+      function: 19,
+      pleft: 20,
+      pright: 21,
+      result: 22,
+      paxis: 23,
+      pfunction: 24,
+    };
     const key = typeof aspect === 'string' ? aspect.toLowerCase() : '';
     return Object.prototype.hasOwnProperty.call(aspects, key) ? aspects[key] : undefined;
   },

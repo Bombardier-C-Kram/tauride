@@ -2,14 +2,14 @@
   const words = '[⎕\\\\\\/\\]\\)\\.A-Z_a-zÀ-ÖØ-Ýß-öø-üþ∆⍙Ⓐ-Ⓩ\\d]';
   const prefixRE = new RegExp(`^(${words}*)${words}*(?: \\1${words}*)*$`);
   let cce; // composition change event
-  function bqCleanUpMe(me) {
+  const bqCleanUpMe = (me) => {
     const model = me.getModel();
     if (model.bqc) {
       model.bqc = 0;
       me.trigger('editor', 'hideSuggestWidget');
     }
-  }
-  function bqChangeHandlerMe(me, o) { // o:changeObj
+  };
+  const bqChangeHandlerMe = (me, o) => { // o:changeObj
     const model = me.getModel();
     const chg = o.changes[0];
     const r = chg.range;
@@ -49,10 +49,10 @@
         o.changes.forEach((oc) => {
           const l1 = oc.range.startLineNumber;
           const c1 = oc.range.startColumn;
-          const sc = c1 + y.length - 1;
+          const selCol = c1 + y.length - 1;
           const ec = c1 + chg.text.length;
           nr.push({ range: new monaco.Range(l1, c1 - 1, l1, ec), text: y });
-          ns.push(new monaco.Selection(l1, sc, l1, sc));
+          ns.push(new monaco.Selection(l1, selCol, l1, selCol));
         });
         bqCleanUpMe(me);
         setTimeout(() => {
@@ -64,7 +64,7 @@
         bqCleanUpMe(me);
       }
     }
-  }
+  };
 
   D.ac = (me) => {
     me.tabComplete = 0;
@@ -86,7 +86,8 @@
         model.bqc = e.changes[0].range.startColumn;
       } else if (!e.isRedoing && !e.isUndoing && !e.isFlush) {
         setTimeout(() => {
-          // With autocompletion off, edits must never raise the popup (Backspace re-triggers it below).
+          // With autocompletion off, edits must never raise the popup (Backspace re-triggers it
+          // below).
           if (D.prf.autocompletion() === 'off') return;
           const swc = me.getContribution('editor.contrib.suggestController');
           const sw = swc && swc.widget && swc.widget.value; // swc: null once the editor is disposed
@@ -107,7 +108,7 @@
             }
           } else if (!bq2 && e.changes.length === 1 && e.changes[0].text === '') {
             const cc = r.startColumn;
-            const word = (((RegExp('⎕?[A-Z_a-zÀ-ÖØ-Ýß-öø-üþ∆⍙Ⓐ-Ⓩ0-9]*$').exec(l.slice(0, cc)) || [])[0] || '')); // match left of cursor
+            const word = (((/⎕?[A-Z_a-zÀ-ÖØ-Ýß-öø-üþ∆⍙Ⓐ-Ⓩ0-9]*$/.exec(l.slice(0, cc)) || [])[0] || '')); // match left of cursor
             if (word.length >= limit && (l[cc] || ' ') === ' ') {
               swc.triggerSuggest();
             } else {
@@ -194,7 +195,7 @@
           }
           return;
         }
-        const suggestions = x.options.map(i => ({
+        const suggestions = x.options.map((i) => ({
           label: i,
           insertText: i,
           kind: monaco.languages.CompletionItemKind.Property,

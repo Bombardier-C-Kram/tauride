@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file -- the test doubles are small classes */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -5,26 +6,43 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 function loadLanguage(initial = {}) {
-  const values = { indent: 3, indentMethods: -1, indentComments: true,
-    prefixKey: '`', autocompletion: 'classic', ...initial };
+  const values = {
+    indent: 3,
+    indentMethods: -1,
+    indentComments: true,
+    prefixKey: '`',
+    autocompletion: 'classic',
+    ...initial,
+  };
   const listeners = {};
   const providers = {};
   const formatters = {};
   const folding = {};
   const models = [];
-  const prf = new Proxy({}, { get: (_, key) => (value) => {
-    if (typeof value === 'function') {
-      if (!listeners[key]) listeners[key] = [];
-      listeners[key].push(value);
-    }
-    else if (value !== undefined) {
-      values[key] = value;
-      (listeners[key] || []).forEach((f) => f(value));
-    }
-    return values[key];
-  } });
-  const D = { informal: [], prf, mop: { then: (f) => f() }, bq: {}, bqbqc: {},
-    wins: { 0: { promptType: 3, lines: [], dirty: {}, lineEditor: {} } } };
+  const prf = new Proxy({}, {
+    get: (_, key) => (value) => {
+      if (typeof value === 'function') {
+        if (!listeners[key]) listeners[key] = [];
+        listeners[key].push(value);
+      } else if (value !== undefined) {
+        values[key] = value;
+        (listeners[key] || []).forEach((f) => f(value));
+      }
+      return values[key];
+    },
+  });
+  const D = {
+    informal: [],
+    prf,
+    mop: { then: (f) => f() },
+    bq: {},
+    bqbqc: {},
+    wins: {
+      0: {
+        promptType: 3, lines: [], dirty: {}, lineEditor: {},
+      },
+    },
+  };
   const languages = new Proxy({
     setTokensProvider(id, provider) {
       providers[id] = provider;
@@ -36,28 +54,44 @@ function loadLanguage(initial = {}) {
   }, { get: (o, k) => o[k] || (() => {}) });
   class Range {
     constructor(startLineNumber, startColumn, endLineNumber, endColumn) {
-      Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn });
+      Object.assign(this, {
+        startLineNumber, startColumn, endLineNumber, endColumn,
+      });
     }
   }
-  const context = vm.createContext({ D, $: { extend: Object.assign },
-    monaco: { languages: Object.assign(languages, { FoldingRangeKind: class FoldingRangeKind {
-      constructor(value) { this.value = value; }
-    } }), Range }, setTimeout });
+  const context = vm.createContext({
+    D,
+    $: { extend: Object.assign },
+    monaco: {
+      languages: Object.assign(languages, {
+        FoldingRangeKind: class FoldingRangeKind {
+          constructor(value) { this.value = value; }
+        },
+      }),
+      Range,
+    },
+    setTimeout,
+  });
   ['syntax_info.js', 'mon_apl.js'].forEach((file) => {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context);
   });
   function model(lines, language = 'apl') {
     let version = 1;
-    const m = { language, getLanguageId: () => language,
+    const m = {
+      language,
+      getLanguageId: () => language,
       getVersionId: () => version,
       getLineContent: (n) => lines[n - 1],
       getLineCount: () => lines.length,
       setLine(n, text) { lines[n - 1] = text; version += 1; },
-      invalidate() {} };
+      invalidate() {},
+    };
     models.push(m);
     return m;
   }
-  return { D, providers, formatters, folding, model };
+  return {
+    D, providers, formatters, folding, model,
+  };
 }
 
 function sessionLines(api, lines) {
@@ -167,8 +201,10 @@ test('session preserves nested arrays and removes only new invalid openers', () 
   assert.ok(!r.some((x) => x.tokens.some((t) => t.scopes.startsWith('invalid'))));
   assert.equal(r[4].endState.h.a.length, 1);
   const invalid = sessionLines(api, ["      ([{'"])[0];
-  assert.deepEqual(scopes("      ([{'", invalid).slice(6),
-    ['invalid.parenthesis.apl', 'invalid.square.apl', 'invalid.dfn.apl', 'invalid.string.apl']);
+  assert.deepEqual(
+    scopes("      ([{'", invalid).slice(6),
+    ['invalid.parenthesis.apl', 'invalid.square.apl', 'invalid.dfn.apl', 'invalid.string.apl'],
+  );
   assert.equal(invalid.endState.h.a.length, 1);
 });
 
@@ -212,14 +248,18 @@ test('tradfn numbering excludes recursive dfns, strings and comments', () => {
   const api = loadLanguage();
   const lines = [':Namespace N', 'f←{', '  ⍵=0:0', '  ∇ ⍵-1', '}',
     "s←'∇ r←fake'", '⍝ ∇ r←fake', '∇ r←g', 'r←1', '∇', ':EndNamespace'];
-  assert.deepEqual(Array.from(api.D.aplTradfnLines(api.model(lines))).slice(1),
-    [-1, -1, -1, -1, -1, -1, -1, 0, 1, 2, -1]);
+  assert.deepEqual(
+    Array.from(api.D.aplTradfnLines(api.model(lines))).slice(1),
+    [-1, -1, -1, -1, -1, -1, -1, 0, 1, 2, -1],
+  );
 });
 
 test('script tradfn numbering recognizes a delimiter on the first line', () => {
   const api = loadLanguage();
-  assert.deepEqual(Array.from(api.D.aplTradfnLines(api.model(['∇ r←f', 'r←1', '∇']))).slice(1),
-    [0, 1, 2]);
+  assert.deepEqual(
+    Array.from(api.D.aplTradfnLines(api.model(['∇ r←f', 'r←1', '∇']))).slice(1),
+    [0, 1, 2],
+  );
 });
 
 test('formatting initializes token states for a fresh model', () => {
@@ -238,8 +278,13 @@ test('formatting updates after editing an earlier block opener', () => {
 });
 
 async function foldRanges(api, model) {
-  const ranges = await api.folding.apl.provideFoldingRanges(model, {}, { isCancellationRequested: false });
-  return Array.from(ranges, ({ start, end }) => [start, end]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const ranges = await api.folding.apl.provideFoldingRanges(model, {}, {
+    isCancellationRequested: false,
+  });
+  return Array.from(
+    ranges,
+    ({ start, end }) => [start, end],
+  ).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 test('Select folds its whole block and keeps Case, CaseList, and Else branches', async () => {
@@ -265,22 +310,30 @@ test('nested and mixed-case Select blocks keep independent outer and branch fold
 
 test('Select handles a missing terminator and branches with no body', async () => {
   const api = loadLanguage();
-  assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1'])),
-    [[1, 3], [2, 3]]);
-  assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', ':Case 2', 'a←2', ':EndSelect'])),
-    [[1, 5], [3, 5]]);
+  assert.deepEqual(
+    await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1'])),
+    [[1, 3], [2, 3]],
+  );
+  assert.deepEqual(
+    await foldRanges(api, api.model([':Select x', ':Case 1', ':Case 2', 'a←2', ':EndSelect'])),
+    [[1, 5], [3, 5]],
+  );
   assert.deepEqual(await foldRanges(api, api.model([':Select x', '⍝ inside', ':EndSelect'])), [[1, 3]]);
   assert.deepEqual(await foldRanges(api, api.model([':Select x'])), []);
 });
 
 test('Select accepts generic and same-line closers without inventing extra ranges', async () => {
   const api = loadLanguage();
-  assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1', ':End'])),
-    [[1, 4], [2, 4]]);
+  assert.deepEqual(
+    await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1', ':End'])),
+    [[1, 4], [2, 4]],
+  );
   assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', ':Select y',
     ':Case 2', 'a←2', ':EndSelect ⋄ :EndSelect', '⍝ after'])), [[1, 6], [2, 6], [3, 6], [4, 6]]);
-  assert.deepEqual(await foldRanges(api, api.model([':Select x ⋄ :Case 1', 'a←1', ':EndSelect'])),
-    [[1, 3]]);
+  assert.deepEqual(
+    await foldRanges(api, api.model([':Select x ⋄ :Case 1', 'a←1', ':EndSelect'])),
+    [[1, 3]],
+  );
   assert.deepEqual(await foldRanges(api, api.model([':Select x ⋄ :If flag', 'a←1',
     ':EndIf', ':EndSelect'])), [[1, 4]]);
   assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1',
@@ -297,8 +350,10 @@ test('a new Case header does not inherit folded lines from a closed nested Selec
 
 test('a final Case header closes the previous branch at EOF without an empty fold', async () => {
   const api = loadLanguage();
-  assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1', ':Case 2'])),
-    [[1, 4], [2, 3]]);
+  assert.deepEqual(
+    await foldRanges(api, api.model([':Select x', ':Case 1', 'a←1', ':Case 2'])),
+    [[1, 4], [2, 3]],
+  );
   assert.deepEqual(await foldRanges(api, api.model([':Select x', ':Case 1', ':Select y',
     ':Case 4', 'a←4', ':EndSelect ⋄ :Case 2'])), [[1, 6], [2, 5], [3, 5], [4, 5]]);
 });

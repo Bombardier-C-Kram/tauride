@@ -47,11 +47,11 @@
       };
       q.del.onclick = delQns;
       q.sel_all.onclick = () => {
-        [...q.qns.options].forEach(x => x.selected = true)
+        [...q.qns.options].forEach((x) => { x.selected = true; });
         return !1;
       };
       q.qns.onkeydown = (x) => {
-        if (x.which == 46) return delQns(); // on del
+        if (x.which === 46) return delQns(); // on del
         return !0;
       };
     },
@@ -83,7 +83,7 @@
       q.oy.value = w.oy;
       updEnabled();
       const conf = D.prf.confirmations();
-      q.qns.innerHTML = Object.keys(conf).map(k => `<option value=${conf[k]}>${k}`).join('');
+      q.qns.innerHTML = Object.keys(conf).map((k) => `<option value=${conf[k]}>${k}`).join('');
     },
     activate() { q.sw.focus(); },
     save() {
@@ -91,14 +91,14 @@
       D.prf.editWinsRememberPos(q.mm.checked);
       D.prf.floating(q.fw.checked);
       D.prf.floatSingle(q.fs.checked);
-      p.indent             (q.ai.checked ? (+q.isw.value || 0) : -1);
-      p.indentMethods      (q.aim.checked ? (+q.swm.value || 0) : -1);
-      p.indentComments     (q.icom.checked);
-      p.indentOnOpen       (q.io.checked);
-      p.ilf                (!!+q.ilf.value);
-      p.doubleClickToEdit  (q.dce.checked);
-      p.showEditorToolbar  (q.set.checked);
-      p.filenameInTitle    (q.fit.checked);
+      p.indent(q.ai.checked ? (+q.isw.value || 0) : -1);
+      p.indentMethods(q.aim.checked ? (+q.swm.value || 0) : -1);
+      p.indentComments(q.icom.checked);
+      p.indentOnOpen(q.io.checked);
+      p.ilf(!!+q.ilf.value);
+      p.doubleClickToEdit(q.dce.checked);
+      p.showEditorToolbar(q.set.checked);
+      p.filenameInTitle(q.fit.checked);
       D.prf.editWins({
         width: +q.sw.value,
         height: +q.sh.value,
@@ -108,17 +108,23 @@
         oy: +q.oy.value,
       });
       const conf = {};
-      [...q.qns.options].forEach(x => conf[x.label] = +x.value)
+      [...q.qns.options].forEach((x) => { conf[x.label] = +x.value; });
       D.prf.confirmations(conf);
     },
     validate() {
+      // An integer that fits in 32 bits, at least minX.
+      const isInt = (x, minX) => {
+        const n = +x;
+        return Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31 && n >= minX;
+      };
       if (q.ai.checked && !isInt(q.isw.value, 0)) return { msg: 'Auto-indent must be a non-negative integer.', el: q.isw };
       if (q.aim.checked && !isInt(q.swm.value, 0)) return { msg: 'Auto-indent in methods must be a non-negative integer.', el: q.swm };
-      function isInt(x, minX) { x = +x; return x === (x | 0) && x >= minX; }
       if (q.sw.value && !isInt(q.sw.value, 400)) return { msg: 'Width must be at least 400.', el: q.sw };
       if (q.sh.value && !isInt(q.sh.value, 400)) return { msg: 'Height must be at least 400.', el: q.sh };
-      // if (q.px.value && !isInt(q.px.value, 0)) return { msg: 'Position x must be a positive integer.', el: q.px };
-      // if (q.py.value && !isInt(q.py.value, 0)) return { msg: 'Position y must be a positive integer.', el: q.py };
+      // if (q.px.value && !isInt(q.px.value, 0)) return { msg: 'Position x must be a positive
+      // integer.', el: q.px };
+      // if (q.py.value && !isInt(q.py.value, 0)) return { msg: 'Position y must be a positive
+      // integer.', el: q.py };
       if (q.ox.value && !isInt(q.ox.value, 0)) return { msg: 'Offset x must be a positive integer.', el: q.ox };
       if (q.oy.value && !isInt(q.oy.value, 0)) return { msg: 'Offset y must be a positive integer.', el: q.oy };
       return 0;

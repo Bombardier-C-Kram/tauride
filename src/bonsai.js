@@ -27,7 +27,7 @@
             if (bt.newNodes || bt.nodes !== nodes || nodes[node.id] !== node) return;
             const selected = a.nextSibling.classList.contains('selected');
             node.children = children;
-            children.forEach((c) => { 
+            children.forEach((c) => {
               bt.nodes[c.id] = c;
               c.depth = node.depth + 1;
               c.path = node.path ? `${node.path}.${c.text}` : c.text;
@@ -45,7 +45,7 @@
           const [sel] = e.getElementsByClassName('selected');
           sel && sel.classList.remove('selected');
           tgt.classList.add('selected');
-          tgt.focus();  
+          tgt.focus();
           if (o.click && trg) {
             o.click(tgt.dataset.path);
           }
@@ -79,7 +79,7 @@
             break;
           case 40:
           case 38: {
-            const sp = [...e.getElementsByTagName('span')].filter(x => !!x.offsetWidth);
+            const sp = [...e.getElementsByTagName('span')].filter((x) => !!x.offsetWidth);
             for (let i = 0; i < sp.length; i += 1) {
               if (sp[i].classList.contains('selected')) {
                 selectNode(sp[Math.max(0, Math.min(sp.length - 1, (i + event.which) - 39))]); break;
@@ -112,13 +112,13 @@
       const bt = this;
       let children = '';
       let expandable = '<a class=bt_node_indent></a>';
-      if (node.expanded) children = node.children.map(x => bt.render(x)).join('');
+      if (node.expanded) children = node.children.map((x) => bt.render(x)).join('');
       if (node.expandable) expandable = `<a class=bt_node_expand>${'+-'[+!!node.expanded]}</a>`;
 
-      return `<tr data-id="${node.id}" title="${node.value ? node.value.join('\n') : ''}">` +
-        `<td style="padding-left:${node.depth}em;">${expandable}<span tabIndex=-1 data-id=${node.id} data-path=${node.path}` +
-        ` class="bt_icon_${node.icon} bt_text ${node.selected || selected ? 'selected' : ''}">` +
-        `${node.text}</span></td><td class="value_tip">${node.value ? node.value[0]: ''}</td></tr>${children}`;
+      return `<tr data-id="${node.id}" title="${node.value ? node.value.join('\n') : ''}">`
+        + `<td style="padding-left:${node.depth}em;">${expandable}<span tabIndex=-1 data-id=${node.id} data-path=${node.path}`
+        + ` class="bt_icon_${node.icon} bt_text ${node.selected || selected ? 'selected' : ''}">`
+        + `${node.text}</span></td><td class="value_tip">${node.value ? node.value[0] : ''}</td></tr>${children}`;
     }
 
     rebuild() {
@@ -130,7 +130,7 @@
           path: '',
           text: '',
           expanded: 1,
-        }
+        },
       };
       bt.refresh();
     }
@@ -148,7 +148,7 @@
           if (bt.newNodes !== nodes || nodes[node.id] !== node) return;
           node.expanded = 1;
           node.children = children;
-          children.forEach(c => bt.refreshNode(c, node.path, node.depth + 1));
+          children.forEach((c) => bt.refreshNode(c, node.path, node.depth + 1));
           bt.pendingCalls -= 1;
           !bt.pendingCalls && bt.replaceTree();
         });
@@ -176,12 +176,12 @@
         if (sel) {
           const n = bt.newNodes[sel.dataset.id];
           n && (n.selected = 1);
-        }     
+        }
         bt.nodes = bt.newNodes;
         hasFocus && bt.focus();
         delete bt.newNodes;
       }
-      bt.dom.innerHTML = `<table><tbody>${bt.nodes[0].children.map(x => bt.render(x)).join('')}</tbody></table>`;
+      bt.dom.innerHTML = `<table><tbody>${bt.nodes[0].children.map((x) => bt.render(x)).join('')}</tbody></table>`;
       bt.requestValueTips();
     }
 
@@ -204,13 +204,13 @@
       const bt = this;
       const rect = bt.dom.getBoundingClientRect();
       const trs = bt.dom.getElementsByTagName('tr');
-      for (const tr of trs) {
+      Array.from(trs).forEach((tr) => {
         const trrect = tr.getBoundingClientRect();
         const node = bt.nodes[tr.dataset.id];
         if (!node.value && trrect.top > 0 && trrect.bottom < rect.bottom) {
           bt.requestValueTip(node);
-        };
-      }
+        }
+      });
     }
   }
   D.Bonsai = Bonsai;

@@ -177,6 +177,7 @@
           }
         }));
       }
+    // eslint-disable-next-line no-console -- reported in the webview log
     } catch (e) { console.error(e); }
     formatInterpreters(interpreters);
   };
@@ -204,7 +205,7 @@
           $(q.fav_name).focus();
         },
       );
-      return;
+      return undefined;
     }
     if (savePending) return savePending;
     const write = () => {
@@ -219,11 +220,12 @@
     };
     if (fs.existsSync(cnFile) && ((+fs.statSync(cnFile).mtime) !== D.conns_modified)) {
       savePending = Promise.resolve($.confirm('Connections file has been modified, do you want to overwrite with your changes?'))
-        .then(answer => { if (answer) write(); })
+        .then((answer) => { if (answer) write(); })
         .finally(() => { savePending = null; });
       return savePending;
     }
-    return write();
+    write();
+    return undefined;
   };
   const favDOM = (x) => {
     const e = document.createElement('div');
@@ -427,6 +429,7 @@
           const mismatch = core.subjectMismatch(x, cert);
           if (!mismatch) return;
           err(mismatch);
+          // eslint-disable-next-line no-console -- reported in the webview log
           try { clt.end(); } catch (e) { console.error(e); }
           throw new Error();
         };
@@ -926,7 +929,9 @@
         defaultPath: x.value,
         properties: props || [],
       };
-      const v = window.__RIDE__ ? (await D.el.dialog.showOpenDialog(options)).filePaths : D.el.dialog.showOpenDialogSync(options);
+      const v = window.__RIDE__
+        ? (await D.el.dialog.showOpenDialog(options)).filePaths
+        : D.el.dialog.showOpenDialogSync(options);
       if (v && v.length && x.isConnected && sel === owner) {
         [x.value] = v;
         D.util.elastic(x);
@@ -1186,6 +1191,7 @@
       if (protocolLogFile) {
         try {
           fs.appendFileSync(protocolLogFile, `${new Date().toISOString()} ${x}\n`);
+        // eslint-disable-next-line no-console -- reported in the webview log
         } catch (e) { console.error(e); }
       }
       a[i] = msg;

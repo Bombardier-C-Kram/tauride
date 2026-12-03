@@ -1,5 +1,7 @@
 const test = require('ava');
-const { tfw, click, drag, frame, moveTo } = require('./_utils');
+const {
+  tfw, click, drag, frame, moveTo,
+} = require('./_utils');
 const { focusObservable } = require('./_layout_driver');
 
 tfw.init({ src: 'se', interpreter: true });
@@ -17,7 +19,7 @@ async function focus(c) {
   if (!focusObservable()) return;
   await c.waitUntil(() => c.execute(async () => {
     await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
   }), { timeout: 10000 });
 }
@@ -62,7 +64,9 @@ test('failed drag releases the button', async (t) => {
   await addProbe(c);
   await t.throwsAsync(drag(c, { x: 210, y: 210 }, { x: 1e9, y: 1e9 }, { steps: 5 }));
   // The failure comes after the press, so only the guard can have released the button.
-  await t.throwsAsync(drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 5, failAfterPress: true }));
+  await t.throwsAsync(
+    drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 5, failAfterPress: true }),
+  );
   await c.execute(() => { window.probeMoves = []; });
   await moveTo(c, await c.$('#probe-track'));
   await c.waitUntil(() => c.execute(() => window.probeMoves.length > 0), { timeout: 5000 });

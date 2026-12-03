@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const text = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
+// eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
 const silexCore = require(path.join(root, 'src/silex.js'));
 
 function session() {
@@ -15,8 +16,12 @@ function session() {
   const timers = new Map(); let nextId = 0; let now = 1000;
   class Clock extends Date { constructor() { super(now); } }
   const ide = {
-    floating: false, promptType: 1, wins: { 0: { add: x => added.push(Array.from(x, v => ({ ...v }))) } },
-    rawSend: (...x) => own.push(x), updateInputState() {}, refreshOutputCommandState() {},
+    floating: false,
+    promptType: 1,
+    wins: { 0: { add: (x) => added.push(Array.from(x, (v) => ({ ...v }))) } },
+    rawSend: (...x) => own.push(x),
+    updateInputState() {},
+    refreshOutputCommandState() {},
     refreshInlineInspectionState() {},
     handlers: {
       SetPromptType(x) { ide.promptType = x.type; handled.push(['SetPromptType', x.type]); },
@@ -25,15 +30,28 @@ function session() {
       OpenWindow(x) { handled.push(['OpenWindow', x.name]); },
     },
   };
-  const D = { ide, send: (...x) => sent.push(x), prf: { floating: () => false, pfkeys: () => [] },
-    silexCore, remoteIdentification: { version: '21.0.0', arch: 'Unicode/64' } };
+  const D = {
+    ide,
+    send: (...x) => sent.push(x),
+    prf: { floating: () => false, pfkeys: () => [] },
+    silexCore,
+    remoteIdentification: { version: '21.0.0', arch: 'Unicode/64' },
+  };
   const start = text.indexOf('  const mq =');
   const end = text.indexOf('  ide.tracer =', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(text.slice(start, end), {
-    ide, D, Date: Clock, window: {}, toastr: { error() {} },
-    setTimeout: (callback, delay) => { nextId += 1; timers.set(nextId, { callback, delay }); return nextId; },
-    clearTimeout: id => timers.delete(id),
+    ide,
+    D,
+    Date: Clock,
+    window: {},
+    toastr: { error() {} },
+    setTimeout: (callback, delay) => {
+      nextId += 1;
+      timers.set(nextId, { callback, delay });
+      return nextId;
+    },
+    clearTimeout: (id) => timers.delete(id),
   });
   // rd() throttles to one run per 20ms: advance the clock and fire what it scheduled.
   const recv = (name, args) => {
@@ -43,11 +61,13 @@ function session() {
       timers.delete(id); now += timer.delay; timer.callback();
     }
   };
-  return { ide, D, added, sent, own, handled, recv };
+  return {
+    ide, D, added, sent, own, handled, recv,
+  };
 }
 
-const out = s => s.added.flat().map(x => x.text).join('');
-const tagOf = s => /'([^']*-RIDE:)'/.exec(s.own[0][1].text)[1];
+const out = (s) => s.added.flat().map((x) => x.text).join('');
+const tagOf = (s) => /'([^']*-RIDE:)'/.exec(s.own[0][1].text)[1];
 
 test('echo, output and busy prompt of a silent query never reach the session window', async () => {
   const s = session();

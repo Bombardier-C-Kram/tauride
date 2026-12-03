@@ -8,26 +8,28 @@
 //   - sync(): synchronous XHR to the ridesync:// scheme, for APIs RIDE calls
 //     synchronously (fs.*Sync, window getters, dialogs);
 //   - Tauri invoke/events, for asynchronous work (sockets, processes).
-(function () {
+/* eslint-disable max-classes-per-file -- one injected script re-implements several Node classes */
+(function rideShim() {
   if (window.__RIDE_SHIM__) return;
   window.__RIDE_SHIM__ = true;
   const R = window.__RIDE__;
   // tauri/shim_core.js, injected ahead of this script
-  // eslint-disable-next-line no-underscore-dangle
   const core = window.__rideShimCore;
 
   // ---------------------------------------------------------------- logging
   const { fmt } = core;
   const rlog = (level, ...a) => {
     try {
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
-      window.__TAURI_INTERNALS__.invoke('log', { level, msg: `${label} ${location.pathname}${location.search} ${a.map(fmt).join(' ')}` });
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
+      window.__TAURI_INTERNALS__.invoke('log', { level, msg: `${label} ${window.location.pathname}${window.location.search} ${a.map(fmt).join(' ')}` });
     } catch (e) { /* the IPC is not up yet */ }
   };
   window.addEventListener('error', (e) => rlog('error', `${e.message} at ${e.filename}:${e.lineno}:${e.colno}`, e.error || ''));
   window.addEventListener('unhandledrejection', (e) => rlog('error', 'unhandled rejection:', e.reason));
   ['error', 'warn'].forEach((k) => {
+    // eslint-disable-next-line no-console -- the wrapper forwards console output to the host log
     const orig = console[k];
+    // eslint-disable-next-line no-console -- the wrapper forwards console output to the host log
     console[k] = (...a) => { rlog(`console.${k}`, ...a); orig.apply(console, a); };
   });
   window.__rideLog = rlog;
@@ -85,7 +87,7 @@
   const { SESSION_SPAN } = core;
   const { labelId, sessionLabelOf } = core;
   try {
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     if (label !== 'main' && labelId(label) % SESSION_SPAN === 1) {
       Object.assign(R.env, sync('session/env', { label }) || {});
     }
@@ -124,17 +126,21 @@
     const module = { exports: {} };
     cache[url] = module;
     const dir = path.dirname(url);
+    // eslint-disable-next-line no-use-before-define -- requireFrom and loadModule call each other
     registry()[url](module, module.exports, (id) => requireFrom(id, dir), dir, url);
     return module.exports;
   }
   function resolveFile(base) {
-    for (const c of [base, `${base}.js`, `${base}/index.js`]) if (registry()[c]) return c;
-    return null;
+    return [base, `${base}.js`, `${base}/index.js`].find((c) => registry()[c]) || null;
   }
   function requireFrom(id, dir) {
     if (Object.prototype.hasOwnProperty.call(builtins, id)) {
       const b = builtins[id];
-      return typeof b === 'function' && b.lazy ? (builtins[id] = b()) : b;
+      if (typeof b === 'function' && b.lazy) {
+        builtins[id] = b();
+        return builtins[id];
+      }
+      return b;
     }
     const url = /^(\.{1,2})?\//.test(id)
       ? resolveFile(path.normalize(id.startsWith('/') ? id : `${dir}/${id}`))
@@ -184,10 +190,22 @@
     rmSync(p, o) { try { sync('fs/unlink', { path: p }); } catch (e) { if (!(o && o.force && e.code === 'ENOENT')) throw e; } },
     renameSync(p, to) { sync('fs/rename', { path: p, to }); },
   };
-  const later = (cb, f) => setTimeout(() => { let r; try { r = f(); } catch (e) { cb(e); return; } cb(null, r); });
-  fs.readFile = (p, o, cb) => { if (typeof o === 'function') { cb = o; o = undefined; } later(cb, () => fs.readFileSync(p, o)); };
-  fs.writeFile = (p, d, o, cb) => { if (typeof o === 'function') cb = o; later(cb || (() => {}), () => fs.writeFileSync(p, d)); };
-  fs.appendFile = (p, d, o, cb) => { if (typeof o === 'function') cb = o; later(cb || (() => {}), () => fs.appendFileSync(p, d)); };
+  const later = (cb, f) => setTimeout(() => {
+    let r;
+    try { r = f(); } catch (e) { cb(e); return; } cb(null, r);
+  });
+  fs.readFile = (p, options, callback) => {
+    const [o, cb] = typeof options === 'function' ? [undefined, options] : [options, callback];
+    later(cb, () => fs.readFileSync(p, o));
+  };
+  fs.writeFile = (p, d, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    later(cb || (() => {}), () => fs.writeFileSync(p, d));
+  };
+  fs.appendFile = (p, d, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    later(cb || (() => {}), () => fs.appendFileSync(p, d));
+  };
   builtins.fs = fs;
 
   // --------------------------------------------- os, querystring, os-locale
@@ -213,7 +231,10 @@
   const currentId = () => labelId(currentLabel());
   // This window's session window: itself, or the one its helper serves.
   const sessionLabel = () => sessionLabelOf(currentLabel());
-  const sessionWindow = () => new window.__TAURI__.webviewWindow.WebviewWindow(sessionLabel(), { skip: true });
+  const sessionWebview = () => new window.__TAURI__.webviewWindow.WebviewWindow(
+    sessionLabel(),
+    { skip: true },
+  );
 
   // --------------------------------------------------------------- node-ipc
   // node-ipc's API over Tauri events addressed to window labels: a session
@@ -221,7 +242,9 @@
   // sending window's label. The server listens before it creates any client
   // window, so a client is connected as soon as its own listener is.
   const ipc = {
-    config: { appspace: '', id: '', retry: 1500, silent: true, logInColor: false },
+    config: {
+      appspace: '', id: '', retry: 1500, silent: true, logInColor: false,
+    },
     of: {},
     server: null,
     log() {},
@@ -241,16 +264,25 @@
       });
       return this._un;
     }
+
+    // eslint-disable-next-line class-methods-use-this -- node-ipc's server API takes the socket
     emit(socket, event, data) { ipcSend(socket.label, { event, data }); }
+
     broadcast(event, data) { this.clients.forEach((label) => ipcSend(label, { event, data })); }
+
     stop() { if (this._un) this._un.then((f) => f()); }
   }
   class IpcClient extends EventEmitter {
     _start() {
-      this._un = ipcListen(({ event, data }) => EventEmitter.prototype.emit.call(this, event, data));
+      this._un = ipcListen(
+        ({ event, data }) => EventEmitter.prototype.emit.call(this, event, data),
+      );
       this._un.then(() => EventEmitter.prototype.emit.call(this, 'connect'));
     }
+
+    // eslint-disable-next-line class-methods-use-this -- node-ipc's client API
     emit(event, data) { ipcSend(sessionLabel(), { from: myLabel(), event, data }); }
+
     _stop() { if (this._un) this._un.then((f) => f()); }
   }
   ipc.serve = (cb) => { ipc.server = new IpcServer(); if (cb) cb(); };
@@ -270,7 +302,10 @@
   // received before a 'data' listener exists is held back, as Node's paused
   // streams do; RIDE attaches its listener only once connected.
   let seq = 0;
-  const newId = (kind) => `${window.__TAURI_INTERNALS__.metadata.currentWindow.label}:${kind}${seq += 1}`;
+  const newId = (kind) => {
+    seq += 1;
+    return `${window.__TAURI_INTERNALS__.metadata.currentWindow.label}:${kind}${seq}`;
+  };
   const { nodeErr } = core;
   const sockets = new Map();
   const servers = new Map();
@@ -293,11 +328,13 @@
       this.connecting = false;
       sockets.set(this._id, this);
     }
+
     on(n, f) {
       super.on(n, f);
       if (n === 'data') this._flush();
       return this;
     }
+
     // Held data goes out once the socket is connected and has a listener.
     _flush() {
       if (!this._held.length || this.connecting || !this.listenerCount('data')) return;
@@ -305,6 +342,7 @@
       this._held = [];
       queueMicrotask(() => held.forEach((p) => this._event(p)));
     }
+
     _event(p) {
       if ((p.event === 'data' || p.event === 'end')
         && (this.connecting || !this.listenerCount('data') || this._held.length)) {
@@ -348,19 +386,28 @@
       );
       return true;
     }
+
     end(d) { if (d) this.write(d); invoke('net_end', { id: this._id, destroy: false }); return this; }
+
     destroy() { this.destroyed = true; invoke('net_end', { id: this._id, destroy: true }); return this; }
+
     address() { return { address: this.localAddress, port: this.localPort }; }
+
     setNoDelay() { return this; }
+
     setKeepAlive() { return this; }
+
     setTimeout() { return this; }
+
     setEncoding() { return this; }
+
     ref() { return this; }
+
     unref() { return this; }
   }
   const connect = (...a) => {
     let o;
-    if (a[0] && typeof a[0] === 'object') o = a[0];
+    if (a[0] && typeof a[0] === 'object') [o] = a;
     else o = { port: a[0], host: typeof a[1] === 'string' ? a[1] : undefined };
     const cb = a.find((f) => typeof f === 'function');
     const s = new Socket();
@@ -390,6 +437,7 @@
       if (cb) this.on('connection', cb);
       servers.set(this._id, this);
     }
+
     _event(p) {
       if (p.event === 'connection') {
         const c = new Socket(p.conn);
@@ -399,6 +447,7 @@
       } else if (p.event === 'error') this.emit('error', nodeErr(p.error));
       else if (p.event === 'close') { servers.delete(this._id); this.emit('close'); }
     }
+
     listen(...a) {
       let port = a[0];
       let host = typeof a[1] === 'string' ? a[1] : '';
@@ -410,14 +459,18 @@
         .then((addr) => { this._addr = addr; this.listening = true; this.emit('listening'); }, (e) => this.emit('error', nodeErr(e)));
       return this;
     }
+
     address() { return this._addr || null; }
+
     close(cb) {
       if (cb) this.once('close', cb);
       this.listening = false;
       invoke('net_close_server', { id: this._id });
       return this;
     }
+
     ref() { return this; }
+
     unref() { return this; }
   }
   builtins.net = {
@@ -426,7 +479,10 @@
     connect,
     createConnection: connect,
     createServer: (o, cb) => new Server(typeof o === 'function' ? o : cb),
-    isIP: (s) => (/^\d+\.\d+\.\d+\.\d+$/.test(s) ? 4 : (/:/.test(s) ? 6 : 0)),
+    isIP: (s) => {
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return 4;
+      return /:/.test(s) ? 6 : 0;
+    },
   };
 
   // ------------------------------------------------------------------- ssh2
@@ -446,6 +502,7 @@
   };
   class SshClient extends EventEmitter {
     constructor() { super(); this._id = newId('ssh'); sshClients.set(this._id, this); }
+
     _event(p) {
       if (p.event === 'tcp connection') {
         const s = new Socket(p.conn);
@@ -455,6 +512,7 @@
         this.emit('close');
       }
     }
+
     connect(o) {
       sshReady()
         .then(() => invoke('ssh_connect', {
@@ -470,30 +528,39 @@
         .then(() => this.emit('ready'), (e) => this.emit('error', nodeErr(e)));
       return this;
     }
+
     _stream(cmd, args, cb) {
       const s = new Socket();
       s.connecting = true;
       sshReady()
         .then(() => invoke(cmd, { id: this._id, chan: s._id, ...args }))
-        .then(() => { s.connecting = false; cb(null, s); s._flush(); }, (e) => { sockets.delete(s._id); cb(nodeErr(e)); });
+        .then(() => {
+          s.connecting = false;
+          cb(null, s);
+          s._flush();
+        }, (e) => { sockets.delete(s._id); cb(nodeErr(e)); });
       return true;
     }
-    exec(command, opts, cb) {
-      if (typeof opts === 'function') { cb = opts; opts = {}; }
+
+    exec(command, options, callback) {
+      const [opts, cb] = typeof options === 'function' ? [{}, options] : [options, callback];
       const pty = !!(opts && opts.pty);
       return this._stream('ssh_exec', { cmd: command, pty, term: (pty && opts.pty.term) || 'xterm' }, cb);
     }
+
     forwardOut(srcIP, srcPort, dstIP, dstPort, cb) {
       return this._stream('ssh_forward_out', {
         dstHost: dstIP, dstPort: +dstPort, srcHost: srcIP || '127.0.0.1', srcPort: +srcPort || 0,
       }, cb);
     }
+
     forwardIn(bindAddr, bindPort, cb) {
       sshReady()
         .then(() => invoke('ssh_forward_in', { id: this._id, bindAddr: bindAddr || '', bindPort: +bindPort || 0 }))
         .then((port) => cb(null, port), (e) => cb(nodeErr(e)));
       return true;
     }
+
     end() { invoke('ssh_end', { id: this._id }).catch(() => {}); return this; }
   }
   builtins.ssh2 = { Client: SshClient };
@@ -527,22 +594,33 @@
       this.stderr = null;
       procs.set(this._id, this);
     }
+
     kill(signal) { invoke('proc_kill', { id: this._id, signal: signal || null }).catch(() => {}); return true; }
+
+    // eslint-disable-next-line class-methods-use-this -- ChildProcess API; nothing to release
     unref() {}
+
+    // eslint-disable-next-line class-methods-use-this -- Node's ChildProcess API; nothing to hold
     ref() {}
   }
   const spawn = (exe, args, opts) => {
     const o = opts || {};
     let stdio = o.stdio || 'pipe';
     if (typeof stdio === 'string') stdio = [stdio, stdio, stdio];
-    const env = o.env ? Object.fromEntries(Object.entries(o.env).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : null;
+    const env = o.env
+      ? Object.fromEntries(
+        Object.entries(o.env).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]),
+      )
+      : null;
     const c = new ChildProcess();
     procReady()
       .then(() => invoke('proc_spawn', {
         id: c._id,
         exe,
         args: (args || []).map(String),
-        opts: { cwd: o.cwd || null, env, stdio, detached: !!o.detached },
+        opts: {
+          cwd: o.cwd || null, env, stdio, detached: !!o.detached,
+        },
       }))
       .then((pid) => { c.pid = pid; c.emit('spawn'); }, (e) => { procs.delete(c._id); c.emit('error', nodeErr(e)); });
     return c;
@@ -567,16 +645,22 @@
   builtins.tls = {
     connect(...a) {
       let o;
-      if (a[0] && typeof a[0] === 'object') o = a[0];
+      if (a[0] && typeof a[0] === 'object') [o] = a;
       else o = { port: a[0], host: typeof a[1] === 'string' ? a[1] : undefined, ...(a.find((x) => x && typeof x === 'object') || {}) };
       const cb = a.find((f) => typeof f === 'function');
       const s = new Socket();
       s.connecting = true;
       s.authorized = false;
       if (cb) s.once('secureConnect', cb);
-      const tls = { cert: pemText(o.cert), key: pemText(o.key), ca: o.ca ? [].concat(o.ca).map(pemText) : [] };
+      const tls = {
+        cert: pemText(o.cert),
+        key: pemText(o.key),
+        ca: o.ca ? [].concat(o.ca).map(pemText) : [],
+      };
       netReady()
-        .then(() => invoke('net_connect_tls', { id: s._id, host: o.host || 'localhost', port: +o.port, tls }))
+        .then(() => invoke('net_connect_tls', {
+          id: s._id, host: o.host || 'localhost', port: +o.port, tls,
+        }))
         .then((info) => {
           Object.assign(s, info);
           s.getPeerCertificate = () => info.peerCertificate;
@@ -614,7 +698,9 @@
     ownKeys: () => Object.keys(sync('winstate/get')),
     getOwnPropertyDescriptor: (t, k) => {
       const s = sync('winstate/get');
-      return k in s ? { value: s[k], enumerable: true, configurable: true, writable: true } : undefined;
+      return k in s ? {
+        value: s[k], enumerable: true, configurable: true, writable: true,
+      } : undefined;
     },
   });
   const messageText = (o) => [o.title, o.message, o.detail].filter(Boolean).join('\n\n');
@@ -624,6 +710,26 @@
   // Native dialogs (src-tauri/src/dialog.rs) run synchronously, as Electron's
   // *Sync calls do; where they are unavailable, the webview's alert, confirm
   // and prompt stand in.
+  const fallbackMessageBox = (o) => {
+    const buttons = o.buttons && o.buttons.length ? o.buttons : ['OK'];
+    const text = messageText(o);
+    // eslint-disable-next-line no-alert -- fallback when the sync native dialog is unavailable
+    if (buttons.length === 1) { window.alert(text); return 0; }
+    // eslint-disable-next-line no-alert -- fallback when the sync native dialog is unavailable
+    if (buttons.length === 2) return window.confirm(`${text}\n\n[OK: ${buttons[0]}, Cancel: ${buttons[1]}]`) ? 0 : 1;
+    // eslint-disable-next-line no-alert -- fallback when the sync native dialog is unavailable
+    const answer = window.prompt(`${text}\n\n${buttons.map((b, i) => `${i + 1}: ${b}`).join('\n')}`, String((o.defaultId || 0) + 1));
+    const n = parseInt(answer, 10) - 1;
+    if (Number.isNaN(n) || n < 0 || n >= buttons.length) {
+      return o.cancelId != null ? o.cancelId : buttons.length - 1;
+    }
+    return n;
+  };
+  const pickPath = (o, what) => {
+    // eslint-disable-next-line no-alert -- fallback when the sync native dialog is unavailable
+    const p = window.prompt(`${(o && o.title) || what}\n\nPath:`, (o && o.defaultPath) || '');
+    return p ? [p] : undefined;
+  };
   const nativeMessageBox = (w, o) => {
     const [win, opts] = dialogArgs(w, o);
     try {
@@ -649,20 +755,6 @@
       return pickPath(opts, save ? 'Save' : 'Open');
     }
   };
-  const fallbackMessageBox = (o) => {
-    const buttons = o.buttons && o.buttons.length ? o.buttons : ['OK'];
-    const text = messageText(o);
-    if (buttons.length === 1) { window.alert(text); return 0; }
-    if (buttons.length === 2) return window.confirm(`${text}\n\n[OK: ${buttons[0]}, Cancel: ${buttons[1]}]`) ? 0 : 1;
-    const answer = window.prompt(`${text}\n\n${buttons.map((b, i) => `${i + 1}: ${b}`).join('\n')}`, String((o.defaultId || 0) + 1));
-    const n = parseInt(answer, 10) - 1;
-    if (Number.isNaN(n) || n < 0 || n >= buttons.length) return o.cancelId != null ? o.cancelId : buttons.length - 1;
-    return n;
-  };
-  const pickPath = (o, what) => {
-    const p = window.prompt(`${(o && o.title) || what}\n\nPath:`, (o && o.defaultPath) || '');
-    return p ? [p] : undefined;
-  };
   // Popup menus are native (src-tauri/src/menu.rs); a click comes back as a
   // ride-menu event with the item's id. Electron's roles map to Monaco's
   // actions when an editor has focus, else to document.execCommand.
@@ -674,9 +766,11 @@
   const refreshInlineMenu = () => {
     if ((!pageType || pageType === 'editor') && window.D && D.refreshInlineTracingMenu) {
       D.refreshInlineTracingMenu();
+    // eslint-disable-next-line no-use-before-define -- runs after load, when Menu exists
     } else Menu.updateInlineTracingState(false);
     if ((!pageType || pageType === 'editor') && window.D && D.refreshOutputCommandMenu) {
       D.refreshOutputCommandMenu();
+    // eslint-disable-next-line no-use-before-define -- runs after load, when Menu exists
     } else if (Menu.updateOutputCommandState) Menu.updateOutputCommandState(false);
   };
   window.addEventListener('focus', () => {
@@ -706,9 +800,11 @@
   } else if (!pageType || pageType === 'editor') {
     window.addEventListener('DOMContentLoaded', () => {
       const sessionWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
-      if (!pageType) sessionWindow.listen('ride-menu-refresh', () => {
-        if (window.D && D.ide && D.ide.updMenu) D.ide.updMenu();
-      });
+      if (!pageType) {
+        sessionWindow.listen('ride-menu-refresh', () => {
+          if (window.D && D.ide && D.ide.updMenu) D.ide.updMenu();
+        });
+      }
       sessionWindow.listen('ride-clear-visible-history', () => {
         if (window.D && D.ide) D.ide.CVH();
       });
@@ -766,10 +862,13 @@
           else if (it.role) runRole(it.role);
         });
       }
+      let kind = 'normal';
+      if (it.type === 'separator') kind = 'separator';
+      else if (it.type === 'checkbox' || it.type === 'radio') kind = 'checkbox';
       return {
         id,
         label: it.label || (it.role ? it.role[0].toUpperCase() + it.role.slice(1) : ''),
-        kind: it.type === 'separator' ? 'separator' : (it.type === 'checkbox' || it.type === 'radio' ? 'checkbox' : 'normal'),
+        kind,
         checked: !!it.checked,
         enabled: it.enabled !== false,
         submenu: sub ? menuItems(sub, id, clicks, app) : undefined,
@@ -780,35 +879,49 @@
   class MenuItem { constructor(o) { Object.assign(this, o); } }
   class Menu {
     constructor() { this.items = []; }
+
     append(i) { this.items.push(i); }
+
     insert(n, i) { this.items.splice(n, 0, i); }
+
     popup() {
       menuClicks.clear();
       menuSeq += 1;
       const items = menuItems(this.items, `ctx:${menuSeq}`);
       menuReady().then(() => invoke('popup_menu', { items })).catch((e) => rlog('error', 'popup menu failed:', e));
     }
+
+    // eslint-disable-next-line class-methods-use-this -- Menu API; a native popup closes itself
     closePopup() {}
-    static buildFromTemplate(t) { const m = new Menu(); t.forEach((o) => m.append(new MenuItem(o))); return m; }
+
+    static buildFromTemplate(t) {
+      const m = new Menu();
+      t.forEach((o) => m.append(new MenuItem(o)));
+      return m;
+    }
+
     // Only macOS has a menu bar; elsewhere RIDE draws its menu in HTML.
     static setApplicationMenu(m) {
       if (nodePlatform !== 'darwin' || !m) return;
       appClicks.clear();
       menuSeq += 1;
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
       const items = menuItems(m.items, `app:${label}:${menuSeq}`, appClicks, true);
       menuReady().then(() => invoke('set_app_menu', { items }))
         .then(() => tev().emit('ride-inline-menu-refresh'))
         .catch((e) => rlog('error', 'application menu failed:', e));
     }
+
     static updateInlineTracingState(enabled) {
       if (nodePlatform !== 'darwin') return;
       invoke('update_inline_tracing_menu', { enabled }).catch((e) => rlog('error', 'inline menu update failed:', e));
     }
+
     static updateOutputCommandState(enabled) {
       if (nodePlatform !== 'darwin') return;
       invoke('update_output_command_menu', { enabled }).catch((e) => rlog('error', 'output menu update failed:', e));
     }
+
     static getApplicationMenu() { return null; }
   }
   const shell = {
@@ -829,13 +942,15 @@
     dialog: {
       showMessageBoxSync,
       showMessageBox: nativeMessageBoxAsync,
-      showErrorBox: (title, content) => nativeMessageBoxAsync({ type: 'error', title, message: title, detail: content }),
+      showErrorBox: (title, content) => nativeMessageBoxAsync({
+        type: 'error', title, message: title, detail: content,
+      }),
       showOpenDialogSync: (w, o) => nativeFileDialog(w, o, false),
       showOpenDialog: (w, o) => nativeFileDialogAsync(w, o, false)
-        .then(filePaths => ({ canceled: !filePaths, filePaths: filePaths || [] })),
+        .then((filePaths) => ({ canceled: !filePaths, filePaths: filePaths || [] })),
       showSaveDialogSync: (w, o) => (nativeFileDialog(w, o, true) || [])[0],
       showSaveDialog: (w, o) => nativeFileDialogAsync(w, o, true)
-        .then(paths => ({ canceled: !paths, filePath: paths ? paths[0] : undefined })),
+        .then((paths) => ({ canceled: !paths, filePath: paths ? paths[0] : undefined })),
     },
     app: {
       getPath: (n) => ({
@@ -852,8 +967,8 @@
       // A session is what an Electron RIDE process was: quitting ends this
       // window's session; the app exits with its last session.
       // macOS: Cmd-Q quits every session; its windows close one at a time.
-      quit: () => (nodePlatform === 'darwin' ? tev().emit('ride-quit-now').then(() => invoke('quit_all')) : sessionWindow().close()),
-      exit: () => sessionWindow().destroy(),
+      quit: () => (nodePlatform === 'darwin' ? tev().emit('ride-quit-now').then(() => invoke('quit_all')) : sessionWebview().close()),
+      exit: () => sessionWebview().destroy(),
       relaunch() {},
     },
     getGlobal(name) {
@@ -907,12 +1022,16 @@
   // session caption), so window lists, menus and taskbars name sessions.
   window.addEventListener('DOMContentLoaded', () => {
     let last = null;
-    const sync = () => {
+    const syncTitle = () => {
       const t = document.title;
       if (t && t !== last) { last = t; thisWindow().setTitle(t).catch(() => {}); }
     };
-    sync();
-    new MutationObserver(sync).observe(document.head || document.documentElement, { subtree: true, childList: true, characterData: true });
+    syncTitle();
+    new MutationObserver(syncTitle).observe(document.head || document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
   });
 
   // ----------------------------------------------------------- drag & drop
@@ -936,7 +1055,7 @@
     seen.add(obj);
     Object.getOwnPropertyNames(obj).forEach((k) => {
       const d = Object.getOwnPropertyDescriptor(obj, k);
-      if (!d || !d.configurable && !d.writable) return;
+      if (!d || (!d.configurable && !d.writable)) return;
       if (typeof d.value === 'function' && !/^[A-Z]/.test(k)) {
         const f = d.value;
         obj[k] = function tracedFn(...a) {
@@ -946,7 +1065,11 @@
     });
   };
   Object.keys(builtins).forEach((k) => { if (typeof builtins[k] !== 'function') traced(builtins[k], k); });
-  [IpcClient.prototype, IpcServer.prototype, EventEmitter.prototype].forEach((p) => traced(p, p.constructor.name));
+  [
+    IpcClient.prototype,
+    IpcServer.prototype,
+    EventEmitter.prototype,
+  ].forEach((p) => traced(p, p.constructor.name));
 
   window.__rideBuiltins = builtins;
   if (R.env.RIDE_TAURI_DEBUG) rlog('debug', 'shim ready');

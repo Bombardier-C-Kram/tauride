@@ -1,11 +1,11 @@
-'use strict';
 // The pure model behind the layout tests: a seeded generator, the state
 // transitions of the layout, and the invariants every observed state must meet.
 // It has no dependencies, so tests-node/layout-model.js runs it without a display.
 
 /**
  * What the collector reads from the running app.
- * @typedef {{left:number, top:number, width:number, height:number}} Rect  CSS px in the window's viewport.
+ * @typedef {{left:number, top:number, width:number, height:number}} Rect
+ *   CSS px in the window's viewport.
  * @typedef {{
  *   id: string,
  *   kind: 'session'|'editor'|'tracer'|'wse'|'dbg',
@@ -54,15 +54,17 @@
  *   `platform` is the Node platform name ('darwin', 'linux', 'win32').
  */
 
+/* eslint-disable no-bitwise -- mulberry32 is defined on 32-bit integers */
 const rng = (seed) => {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6D2B79F5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
+/* eslint-enable no-bitwise */
 
 // Greedy pairwise covering array. Each row starts from the first uncovered pair and
 // fills the other factors with the value that covers the most uncovered pairs.
@@ -83,17 +85,18 @@ const coveringArray = (factors) => {
     const pick = new Array(names.length).fill(-1);
     pick[i0] = a0; pick[j0] = b0;
     for (let i = 0; i < names.length; i++) {
-      if (pick[i] >= 0) continue;
-      let best = 0; let bestGain = -1;
-      for (let a = 0; a < factors[names[i]].length; a++) {
-        let gain = 0;
-        for (let j = 0; j < names.length; j++) {
-          if (j === i || pick[j] < 0) continue;
-          if (uncovered.has(i < j ? key(i, a, j, pick[j]) : key(j, pick[j], i, a))) gain++;
+      if (pick[i] < 0) {
+        let best = 0; let bestGain = -1;
+        for (let a = 0; a < factors[names[i]].length; a++) {
+          let gain = 0;
+          for (let j = 0; j < names.length; j++) {
+            if (j !== i && pick[j] >= 0
+              && uncovered.has(i < j ? key(i, a, j, pick[j]) : key(j, pick[j], i, a))) gain += 1;
+          }
+          if (gain > bestGain) { best = a; bestGain = gain; }
         }
-        if (gain > bestGain) { best = a; bestGain = gain; }
+        pick[i] = best;
       }
-      pick[i] = best;
     }
     for (let i = 0; i < names.length; i++) {
       for (let j = i + 1; j < names.length; j++) uncovered.delete(key(i, pick[i], j, pick[j]));
@@ -115,8 +118,14 @@ const modePrefs = (mode) => {
 
 const PREFS = ['floating', 'floatSingle', 'editWinsRememberPos', 'wse', 'dbg', 'lbar', 'sbar', 'showEditorToolbar'];
 const DEFAULT_PREFS = {
-  floating: false, floatSingle: false, editWinsRememberPos: false, wse: false, dbg: false,
-  lbar: true, sbar: true, showEditorToolbar: true,
+  floating: false,
+  floatSingle: false,
+  editWinsRememberPos: false,
+  wse: false,
+  dbg: false,
+  lbar: true,
+  sbar: true,
+  showEditorToolbar: true,
 };
 const VIA = ['EP', 'QT', 'button', 'CAW'];
 // Windows shorter than this are not walked: small-window behaviour is undecided (issue #106).
@@ -128,7 +137,11 @@ const COLUMN_WIDTH = 220;
 const minSize = (model) => {
   const docked = model.panes.some((p) => p.kind === 'editor' && !p.floating);
   return {
-    width: WSE_WIDTH * +!!model.prefs.wse + DBG_WIDTH * +!!model.prefs.dbg + COLUMN_WIDTH * (1 + +docked),
+    width: WSE_WIDTH
+      * +!!model.prefs.wse
+      + DBG_WIDTH
+      * +!!model.prefs.dbg
+      + COLUMN_WIDTH * (1 + +docked),
     height: MIN_HEIGHT,
   };
 };
@@ -137,7 +150,17 @@ const initialModel = (prefs) => {
   const p = { ...DEFAULT_PREFS };
   for (const k of Object.keys(prefs || {})) p[k] = !!prefs[k];
   return {
-    prefs: p, panes: [], maximised: null, size: { width: 1000, height: 700 }, si: 0, step: 0, focus: null, bugLatch: {},
+    prefs: p,
+    panes: [],
+    maximised: null,
+    size: {
+      width: 1000,
+      height: 700,
+    },
+    si: 0,
+    step: 0,
+    focus: null,
+    bugLatch: {},
   };
 };
 
@@ -146,7 +169,10 @@ const clamp = (model) => {
   const min = minSize(model);
   return {
     ...model,
-    size: { width: Math.max(model.size.width, min.width), height: Math.max(model.size.height, min.height) },
+    size: {
+      width: Math.max(model.size.width, min.width),
+      height: Math.max(model.size.height, min.height),
+    },
   };
 };
 
@@ -170,14 +196,20 @@ const reveal = (m, id) => {
 
 const apply = (model, action) => {
   const m = {
-    ...model, prefs: { ...model.prefs }, panes: model.panes.map((p) => ({ ...p })), size: { ...model.size }, bugLatch: { ...model.bugLatch },
+    ...model,
+    prefs: { ...model.prefs },
+    panes: model.panes.map((p) => ({ ...p })),
+    size: { ...model.size },
+    bugLatch: { ...model.bugLatch },
   };
   const id = `${action.type === 'openTracer' ? 'tr' : 'ed'}${model.step}`;
   m.step = model.step + 1;
   m.focus = null;
   switch (action.type) {
     case 'openEditor':
-      m.panes.push({ id, kind: 'editor', name: action.name, floating: !!m.prefs.floating });
+      m.panes.push({
+        id, kind: 'editor', name: action.name, floating: !!m.prefs.floating,
+      });
       m.focus = id;
       reveal(m, id);
       break;
@@ -186,7 +218,9 @@ const apply = (model, action) => {
       m.si += 1;
       let t = m.panes.find((p) => p.kind === 'tracer');
       if (!t) {
-        t = { id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating };
+        t = {
+          id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating,
+        };
         m.panes.push(t);
         // Ride bug #204: a docked tracer opening over a maximised session mis-sizes the session.
         if (!t.floating && m.maximised === 'session' && m.prefs.wse && m.prefs.dbg) m.bugLatch[204] = true;
@@ -347,7 +381,8 @@ const checkWindow = (w, model, platform, isMain, out) => {
     } else if (SIZED.has(p.kind) && (width < MIN_PANE - SIZE_TOL || height < MIN_PANE - SIZE_TOL)) {
       out.push(`${at}: pane ${p.id} too small (${width}x${height})`);
     }
-    if (p.monaco && (Math.abs(p.monaco.width - width) > SIZE_TOL || Math.abs(p.monaco.height - height) > SIZE_TOL)) {
+    if (p.monaco && (Math.abs(p.monaco.width - width) > SIZE_TOL
+      || Math.abs(p.monaco.height - height) > SIZE_TOL)) {
       out.push(`${at}: monaco layout ${p.monaco.width}x${p.monaco.height} differs from pane ${p.id} ${width}x${height}`);
     }
   }
@@ -366,7 +401,8 @@ const checkWindow = (w, model, platform, isMain, out) => {
     if (largestGap(visible.map((p) => [p.rect.top - (p.above || 0), bottom(p.rect)])) > GAP_TOL) out.push(`${at}: empty row between panes`);
     const bottomSlack = ide.chrome.sbar ? SBAR_ALLOWANCE : EDGE_TOL;
     if (minLeft > EDGE_TOL || Math.abs(maxRight - w.width) > EDGE_TOL
-      || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL || maxBottom < w.height - bottomSlack) {
+      || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL
+      || maxBottom < w.height - bottomSlack) {
       out.push(`${at}: IDE does not fill the viewport ${w.width}x${w.height}`
         + ` (panes span ${minLeft},${minTop} to ${maxRight},${maxBottom})`);
     }
@@ -429,7 +465,8 @@ const check = (snapshot, model, previous) => {
         out.push(`focus: activeElement is in ${owner.ide.activeElementPane} not ${model.focus}`);
       }
       if (owner.focused === false) {
-        // No Tauride window has the OS focus: another application took it, which is not a Ride fault.
+        // No Tauride window has the OS focus: another application took it, which is not a Ride
+        // fault.
         out.push(visibleWins.every((w) => w.focused === false)
           ? `os focus lost to another application (expected ${owner.label} for ${model.focus})`
           : `focus: window ${owner.label} is not focused for ${model.focus}`);
@@ -441,12 +478,12 @@ const check = (snapshot, model, previous) => {
   if (previous) {
     for (const w of windows) {
       const before = previous.windows.find((x) => x.label === w.label);
-      if (!before) continue;
-      for (const p of w.ide.panes) {
+      for (const p of before ? w.ide.panes : []) {
         const q = before.ide.panes.find((x) => x.id === p.id);
-        if (!q || p.kind !== 'editor' || q.kind !== 'editor') continue;
-        if (p.text !== q.text) out.push(`editor ${p.id}: text changed`);
-        if (JSON.stringify(p.selection) !== JSON.stringify(q.selection)) out.push(`editor ${p.id}: selection changed`);
+        if (q && p.kind === 'editor' && q.kind === 'editor') {
+          if (p.text !== q.text) out.push(`editor ${p.id}: text changed`);
+          if (JSON.stringify(p.selection) !== JSON.stringify(q.selection)) out.push(`editor ${p.id}: selection changed`);
+        }
       }
     }
   }
@@ -461,9 +498,11 @@ const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.te
   || /does not fill the viewport/.test(message)
   || /panes (session and \S+|\S+ and session) overlap/.test(message);
 const KNOWN_BUGS = [
-  // Reproducer: '#204 a docked tracer opening while the session is maximised resizes the session pane'.
+  // Reproducer: '#204 a docked tracer opening while the session is maximised resizes the session
+  // pane'.
   { issue: 204, matches: (message, model) => !!model.bugLatch[204] && sessionSizeSymptom(message) },
-  // Reproducer: '#205 closing the docked tracer while the session is maximised leaves the session at its old size'.
+  // Reproducer: '#205 closing the docked tracer while the session is maximised leaves the session
+  // at its old size'.
   { issue: 205, matches: (message, model) => !!model.bugLatch[205] && sessionSizeSymptom(message) },
   // Reproducer: '#207 a floating tracer window keeps the OS focus after a stop'.
   {
@@ -477,9 +516,22 @@ const KNOWN_BUGS = [
     matches: (message, model) => !!model.bugLatch.focusGesture && /^focus: activeElement is in null not /.test(message),
   },
 ];
-const withoutKnownBugs = (messages, model) => messages.filter((x) => !KNOWN_BUGS.some((b) => b.matches(x, model)));
+const withoutKnownBugs = (messages, model) => messages.filter(
+  (x) => !KNOWN_BUGS.some((b) => b.matches(x, model)),
+);
 
 module.exports = {
-  KNOWN_BUGS, withoutKnownBugs,
-  rng, coveringArray, MODES, modePrefs, initialModel, minSize, nextAction, apply, walk, heavyStep, check,
+  KNOWN_BUGS,
+  withoutKnownBugs,
+  rng,
+  coveringArray,
+  MODES,
+  modePrefs,
+  initialModel,
+  minSize,
+  nextAction,
+  apply,
+  walk,
+  heavyStep,
+  check,
 };

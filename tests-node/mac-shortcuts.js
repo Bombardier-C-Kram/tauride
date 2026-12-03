@@ -3,73 +3,148 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
-const source = file => fs.readFileSync(path.join(root, file), 'utf8');
-const plain = x => JSON.parse(JSON.stringify(x));
+const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+// Monaco's KeyMod.CtrlCmd.
+// eslint-disable-next-line no-bitwise
+const withCmd = (code) => 2048 | code;
 
 function load(mac = true, overrides = {}, tauri = false) {
   const handlers = new Map(); const bindings = []; const removed = []; const sent = [];
   const callbacks = {}; let next = 0;
-  const prefs = { keys: overrides, pfkeys: [], kbdLocale: 'en_US', prefixKey: '`', prefixMaps: {} };
-  const D = { mac, win: !mac, informal: [], prf_tabs: {}, commands: {}, keyMap: {},
-    kbds: { layouts: { en_US: ['abc', 'ABC', '⍺⊥∩', '⍬⊢⊆'] } },
-    prf: new Proxy({}, { get: (_, key) => (value) => {
-      if (typeof value === 'function') { (callbacks[key] ||= []).push(value); return; }
-      if (value !== undefined) prefs[key] = value;
-      return prefs[key];
-    } }), send: (...args) => sent.push(args), ide: { connected: true, wins: {} },
+  const bump = () => { next += 1; return next; };
+  const prefs = {
+    keys: overrides, pfkeys: [], kbdLocale: 'en_US', prefixKey: '`', prefixMaps: {},
   };
-  const codes = new Proxy({}, { get: (obj, key) => {
-    if (obj[key] !== undefined) return obj[key];
-    const code = ++next; obj[key] = code; obj[code] = key; return code;
-  } });
-  const register = (key, run, when, id = `old-${++next}`) => {
-    bindings.push({ key, run, when, id, active: true });
+  const D = {
+    mac,
+    win: !mac,
+    informal: [],
+    prf_tabs: {},
+    commands: {},
+    keyMap: {},
+    kbds: { layouts: { en_US: ['abc', 'ABC', '⍺⊥∩', '⍬⊢⊆'] } },
+    prf: new Proxy({}, {
+      get: (_, key) => (value) => {
+        if (typeof value === 'function') { (callbacks[key] ||= []).push(value); return undefined; }
+        if (value !== undefined) prefs[key] = value;
+        return prefs[key];
+      },
+    }),
+    send: (...args) => sent.push(args),
+    ide: { connected: true, wins: {} },
+  };
+  const codes = new Proxy({}, {
+    get: (obj, key) => {
+      if (obj[key] !== undefined) return obj[key];
+      const code = bump(); obj[key] = code; obj[code] = key; return code;
+    },
+  });
+  const register = (key, run, when, id = `old-${bump()}`) => {
+    bindings.push({
+      key, run, when, id, active: true,
+    });
     return id;
   };
-  const monaco = { KeyCode: codes, KeyMod: { CtrlCmd: 2048, WinCtrl: 256, Shift: 1024, Alt: 512 },
+  const monaco = {
+    KeyCode: codes,
+    KeyMod: {
+      CtrlCmd: 2048, WinCtrl: 256, Shift: 1024, Alt: 512,
+    },
     editor: {
-      registerCommand(id, run) { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; },
+      registerCommand(id, run) {
+        handlers.set(id, run);
+        return { dispose: () => handlers.delete(id) };
+      },
       addKeybindingRules(rules) {
-        const entries = rules.map(rule => {
+        const entries = rules.map((rule) => {
           if (rule.command.startsWith('-')) { removed.push(rule.command.slice(1)); return {}; }
-          const entry = { key: rule.keybinding, id: rule.command, when: rule.when, active: true,
-            run: () => handlers.get(rule.command)?.() }; bindings.push(entry); return entry;
+          const entry = {
+            key: rule.keybinding,
+            id: rule.command,
+            when: rule.when,
+            active: true,
+            run: () => handlers.get(rule.command)?.(),
+          }; bindings.push(entry); return entry;
         });
-        return { dispose() { entries.forEach(entry => { entry.active = false; }); } };
+        return { dispose() { entries.forEach((entry) => { entry.active = false; }); } };
       },
     },
   };
   const $ = () => []; $.extend = Object.assign;
   const closes = [];
-  const context = vm.createContext({ D, monaco, navigator: { language: 'en-US' },
-    $, URL, window: { __RIDE__: tauri, close: () => closes.push('current') }, setTimeout() {}, console });
+  const context = vm.createContext({
+    D,
+    monaco,
+    navigator: { language: 'en-US' },
+    $,
+    URL,
+    window: { __RIDE__: tauri, close: () => closes.push('current') },
+    setTimeout() {},
+    console,
+  });
   context.window.D = D; // a page's D is a property of window
   ['src/cmds.js', 'src/km.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/se.js', 'src/ed.js']
     .forEach((file) => vm.runInContext(source(file), context));
   function pane(id, options = {}) {
-    const w = Object.assign({ id, tc: false, isReadOnly: false, isReadOnlyEntity: false, ide: D.ide,
-      FX() {}, RD() {}, STL() {}, DC() {}, UC() {}, RC() {}, indentOrComplete() {},
-      execCommand(code) { this[code](this.me); } }, options);
+    const w = {
+      id,
+      tc: false,
+      isReadOnly: false,
+      isReadOnlyEntity: false,
+      ide: D.ide,
+      FX() {},
+      RD() {},
+      STL() {},
+      DC() {},
+      UC() {},
+      RC() {},
+      indentOrComplete() {},
+      execCommand(code) { this[code](this.me); },
+      ...options,
+    };
     let textFocus = true; let widgetFocus = true; let disposed = () => {};
-    const me = { dyalogCmds: w, getId: () => String(id), hasTextFocus: () => textFocus,
-      hasWidgetFocus: () => widgetFocus, trigger() {}, onDidDispose(callback) { disposed = callback; },
+    const me = {
+      dyalogCmds: w,
+      getId: () => String(id),
+      hasTextFocus: () => textFocus,
+      hasWidgetFocus: () => widgetFocus,
+      trigger() {},
+      onDidDispose(callback) { disposed = callback; },
       addCommand: register,
       addAction(action) {
-        const entries = action.keybindings.map(key => ({ key, id: action.id, when: action.precondition,
-          run: () => action.run(me), active: true })); bindings.push(...entries);
-        return { dispose() { entries.forEach(entry => { entry.active = false; }); } };
+        const entries = action.keybindings.map((key) => ({
+          key,
+          id: action.id,
+          when: action.precondition,
+          run: () => action.run(me),
+          active: true,
+        })); bindings.push(...entries);
+        return { dispose() { entries.forEach((entry) => { entry.active = false; }); } };
       },
     };
     w.me = me; D.ide.wins[id] = w; D.ide.focusedWin = w;
-    return { w, me, focus(text, widget = text) { textFocus = text; widgetFocus = widget; },
+    return {
+      w,
+      me,
+      focus(text, widget = text) { textFocus = text; widgetFocus = widget; },
       dispose() { disposed(); textFocus = false; widgetFocus = false; },
       press(key) {
-        const context = { editorId: String(id), editorTextFocus: textFocus,
-          editorReadonly: w.isReadOnly, session: w.id === 0, tracer: w.tc };
-        const binding = bindings.slice().reverse().find(b => {
+        const keyContext = {
+          editorId: String(id),
+          editorTextFocus: textFocus,
+          editorReadonly: w.isReadOnly,
+          session: w.id === 0,
+          tracer: w.tc,
+        };
+        const binding = bindings.slice().reverse().find((b) => {
           if (!b.active || b.key !== key) return false;
-          try { return !b.when || vm.runInNewContext(b.when, context); } catch (_) { return false; }
+          try {
+            return !b.when || vm.runInNewContext(b.when, keyContext);
+          } catch (_) { return false; }
         });
         binding?.run();
       },
@@ -77,28 +152,49 @@ function load(mac = true, overrides = {}, tauri = false) {
   }
   function remap(keys) {
     prefs.keys = keys;
-    callbacks.keys?.forEach(f => f(keys));
+    callbacks.keys?.forEach((f) => f(keys));
   }
   function preferencesUI() {
     const cells = []; const fields = {};
-    const span = title => ({ title, duplicate: false, scrollIntoViewIfNeeded() {},
-      classList: { toggle(_, value) { this.owner.duplicate = value; return value; },
-        add() { this.owner.duplicate = true; } } });
-    const spans = keys => keys.map(key => { const node = span(key); node.classList.owner = node; return node; });
+    const span = (title) => ({
+      title,
+      duplicate: false,
+      scrollIntoViewIfNeeded() {},
+      classList: {
+        toggle(_, value) { this.owner.duplicate = value; return value; },
+        add() { this.owner.duplicate = true; },
+      },
+    });
+    const spans = (keys) => keys.map((key) => {
+      const node = span(key);
+      node.classList.owner = node;
+      return node;
+    });
     const table = {
       set innerHTML(html) {
         cells.length = 0;
         for (const match of html.matchAll(/<td id=shc_itm_(\w+)>([\s\S]*?)<button/g)) {
-          const cell = { id: `shc_itm_${match[1]}`, keys: spans([...match[2].matchAll(/class=shc_text title="([^"]+)"/g)].map(x => x[1])),
-            querySelectorAll() { return this.keys; } }; cells.push(cell);
+          const cell = {
+            id: `shc_itm_${match[1]}`,
+            keys: spans([...match[2].matchAll(/class=shc_text title="([^"]+)"/g)].map((x) => x[1])),
+            querySelectorAll() { return this.keys; },
+          }; cells.push(cell);
         }
       },
-      querySelectorAll: () => cells.flatMap(cell => cell.keys),
-      getElementsByClassName: () => cells.flatMap(cell => cell.keys).filter(key => key.duplicate),
+      querySelectorAll: () => cells.flatMap((cell) => cell.keys),
+      getElementsByClassName: () => cells.flatMap((cell) => cell.keys)
+        .filter((key) => key.duplicate),
     };
-    const q = { tbl_wr: table, prnt: {}, rst_all: {}, sc: { value: '' }, sc_clr: {}, defined: {} };
+    const q = {
+      tbl_wr: table, prnt: {}, rst_all: {}, sc: { value: '' }, sc_clr: {}, defined: {},
+    };
     const dollar = () => cells; dollar.extend = Object.assign; context.$ = dollar;
-    context.document = { getElementById: id => fields[id] ||= {} };
+    context.document = {
+      getElementById: (id) => {
+        fields[id] ||= {};
+        return fields[id];
+      },
+    };
     context.J = { shc: q };
     const tab = {}; D.prf_tabs.shc.init(tab); D.prf_tabs.shc.load();
     // Removing a keystroke re-checks for duplicates; the click's removal is a no-op here.
@@ -109,22 +205,35 @@ function load(mac = true, overrides = {}, tauri = false) {
       },
     };
     const dup = () => tab.onclick(deleteClick);
-    return { get: command => cells.find(cell => cell.id === `shc_itm_${command}`).keys.map(key => key.title),
-      set(command, keys) { cells.find(cell => cell.id === `shc_itm_${command}`).keys = spans(keys); },
-      save: () => { D.prf_tabs.shc.save(); return prefs.keys; }, dup,
+    return {
+      get: (command) => cells.find((cell) => cell.id === `shc_itm_${command}`).keys.map((key) => key.title),
+      set(command, keys) { cells.find((cell) => cell.id === `shc_itm_${command}`).keys = spans(keys); },
+      save: () => { D.prf_tabs.shc.save(); return prefs.keys; },
+      dup,
       reset(command) {
-        const cell = cells.find(c => c.id === `shc_itm_${command}`);
-        cell.keys.forEach(node => { node.parentNode = { removeChild() {} }; });
-        const row = { dataset: { code: command }, getElementsByClassName: () => cell.keys,
-          querySelector: () => ({ insertAdjacentHTML(_, html) {
-            cell.keys = spans([...html.matchAll(/class=shc_text title="([^"]+)"/g)].map(x => x[1]));
-          } }) };
-        tab.onclick({ target: { closest: selector => selector === '.shc_rst'
-          ? { parentNode: {}, closest: () => row } : null } });
+        const cell = cells.find((c) => c.id === `shc_itm_${command}`);
+        cell.keys.forEach((node) => { node.parentNode = { removeChild() {} }; });
+        const row = {
+          dataset: { code: command },
+          getElementsByClassName: () => cell.keys,
+          querySelector: () => ({
+            insertAdjacentHTML(_, html) {
+              cell.keys = spans([...html.matchAll(/class=shc_text title="([^"]+)"/g)].map((x) => x[1]));
+            },
+          }),
+        };
+        tab.onclick({
+          target: {
+            closest: (selector) => (selector === '.shc_rst'
+              ? { parentNode: {}, closest: () => row } : null),
+          },
+        });
       },
     };
   }
-  return { D, monaco, bindings, removed, sent, closes, context, pane, remap, register, preferencesUI };
+  return {
+    D, monaco, bindings, removed, sent, closes, context, pane, remap, register, preferencesUI,
+  };
 }
 
 test('Mac Tauri Session Close uses the current window close path only with Session text focus', () => {
@@ -150,8 +259,8 @@ test('Session Close follows removal, rebinding and reset while editor and tracer
   const api = load(true, {}, true);
   const session = api.pane(0, { CLS: api.D.Se.prototype.CLS });
   api.D.prf.keys(api.D.mapKeys.bind(null, session.w));
-  const cmdW = 2048 | api.monaco.KeyCode.KeyW;
-  const cmdY = 2048 | api.monaco.KeyCode.KeyY;
+  const cmdW = withCmd(api.monaco.KeyCode.KeyW);
+  const cmdY = withCmd(api.monaco.KeyCode.KeyY);
   api.remap({}); session.press(cmdW); assert.equal(api.closes.length, 1);
   api.remap({ CLS: [] }); session.press(cmdW); assert.equal(api.closes.length, 1);
   api.remap({ CLS: ['Cmd+Y'] });
@@ -163,7 +272,13 @@ test('Session Close follows removal, rebinding and reset while editor and tracer
   session.focus(false);
   for (const tc of [false, true]) {
     let closed = 0;
-    const editor = api.pane(tc ? 5 : 4, { tc, CLS: api.D.Ed.prototype.CLS, onClose() { closed += 1; } });
+    const editor = api.pane(tc ? 5 : 4, {
+      tc,
+      CLS: api.D.Ed.prototype.CLS,
+      onClose() {
+        closed += 1;
+      },
+    });
     api.D.mapKeys(editor.w); editor.press(cmdW);
     assert.equal(closed, 1, 'editor/tracer Close still calls its existing onClose');
     assert.equal(api.closes.length, 3, 'editor/tracer Close cannot close the Session window');
@@ -181,13 +296,16 @@ test('Session Close retains cancellation, spawned Exit, external Disconnect and 
     api.D.wm = { current: () => ({ native: {} }) };
     api.D.el = {};
     api.D.prf.sqp(1);
-    api.context.$.confirm = (message, title, callback) => { prompts.push(message); callback(answer); };
+    api.context.$.confirm = (message, title, callback) => {
+      prompts.push(message);
+      callback(answer);
+    };
     api.context.process = { env: {} };
     api.context.document = { title: 'Session Close' };
-    api.context.setTimeout = callback => callback();
+    api.context.setTimeout = (callback) => callback();
     api.context.thisWindow = () => ({ destroy() { destroys += 1; } });
     const init = source('src/init.js');
-    vm.runInContext(init.slice(init.indexOf('    window.onbeforeunload ='), init.indexOf("    let platform =")), api.context);
+    vm.runInContext(init.slice(init.indexOf('    window.onbeforeunload ='), init.indexOf('    let platform =')), api.context);
     const shim = source('tauri/shim.js');
     vm.runInContext(shim.slice(shim.indexOf('  const closeWindow ='), shim.indexOf("  window.addEventListener('DOMContentLoaded'", shim.indexOf('  const closeWindow ='))), api.context);
     api.D.commands.CLS(session.me);
@@ -215,11 +333,18 @@ test('busy Mac Tauri Session cannot replay a canceled Close chord after the prom
     const start = text.indexOf('      se.taCb = se.taCb || me.onKeyDown');
     const end = text.indexOf('    } else {', start);
     vm.runInNewContext(text.slice(start, end), {
-      se, D: api.D, monaco: api.monaco, window: api.context.window,
+      se,
+      D: api.D,
+      monaco: api.monaco,
+      window: api.context.window,
       me: { onKeyDown(callback) { capture = callback; return { dispose() {} }; } },
     });
-    const chord = letter => ({ keyCode: api.monaco.KeyCode[`Key${letter.toUpperCase()}`],
-      browserEvent: { key: letter, ctrlKey: false, altKey: false, metaKey: true, shiftKey: false } });
+    const chord = (letter) => ({
+      keyCode: api.monaco.KeyCode[`Key${letter.toUpperCase()}`],
+      browserEvent: {
+        key: letter, ctrlKey: false, altKey: false, metaKey: true, shiftKey: false,
+      },
+    });
     capture(chord('w'));
     assert.equal(se.taBuffer.length, tauri ? 0 : 1, 'the already executed Close must not be queued again');
     se.taBuffer.length = 0;
@@ -234,28 +359,45 @@ test('busy Mac Tauri Session cannot replay a canceled Close chord after the prom
     const textKey = { browserEvent: { key: 'a' } };
     const pfKey = { browserEvent: { key: 'F8' } };
     capture(textKey); capture(pfKey);
-    assert.deepEqual(plain(se.taBuffer), [chord('y').browserEvent, 'a', pfKey.browserEvent],
-      'unbound Close, ordinary text and PF keys retain normal typeahead');
+    assert.deepEqual(
+      plain(se.taBuffer),
+      [chord('y').browserEvent, 'a', pfKey.browserEvent],
+      'unbound Close, ordinary text and PF keys retain normal typeahead',
+    );
   }
 });
 
-const newMac = { FX: ['Cmd+S'], SI: ['Ctrl+C'], SC: ['Cmd+F'], RP: ['Cmd+Option+F'],
-  QCP: ['Cmd+Shift+P'], TGC: ['Cmd+/'], RD: ['Shift+Option+F', 'NumPad_Divide'], WI: [] };
+const newMac = {
+  FX: ['Cmd+S'],
+  SI: ['Ctrl+C'],
+  SC: ['Cmd+F'],
+  RP: ['Cmd+Option+F'],
+  QCP: ['Cmd+Shift+P'],
+  TGC: ['Cmd+/'],
+  RD: ['Shift+Option+F', 'NumPad_Divide'],
+  WI: [],
+};
 
 test('Mac defaults change only the agreed commands; Windows/Linux defaults and PF bindings stay intact', () => {
   const mac = load().D; const other = load(false).D;
   for (const [command, keys] of Object.entries(newMac)) {
-    assert.deepEqual(plain(mac.cmds.find(entry => entry[0] === command)[2]), keys);
+    assert.deepEqual(plain(mac.cmds.find((entry) => entry[0] === command)[2]), keys);
   }
-  const old = { FX: [], SI: [], SC: ['Ctrl+F'], RP: [], QCP: [], TGC: [], RD: ['NumPad_Divide'], WI: ['Ctrl+PauseBreak'] };
-  for (const [command, keys] of Object.entries(old)) assert.deepEqual(plain(other.cmds.find(entry => entry[0] === command)[2]), keys);
-  assert.deepEqual(plain(mac.cmds.filter(entry => /^PF/.test(entry[0]))), plain(other.cmds.filter(entry => /^PF/.test(entry[0]))));
+  const old = {
+    FX: [], SI: [], SC: ['Ctrl+F'], RP: [], QCP: [], TGC: [], RD: ['NumPad_Divide'], WI: ['Ctrl+PauseBreak'],
+  };
+  for (const [command, keys] of Object.entries(old)) {
+    assert.deepEqual(plain(other.cmds.find((entry) => entry[0] === command)[2]), keys);
+  }
+  assert.deepEqual(plain(mac.cmds.filter((entry) => /^PF/.test(entry[0]))), plain(other.cmds.filter((entry) => /^PF/.test(entry[0]))));
 });
 
 test('explicit saved shortcuts and empty arrays beat new defaults, including modifier aliases and order', () => {
   const { D } = load();
   assert.equal(typeof D.effectiveKeys, 'function');
-  const resolved = D.effectiveKeys({ AC: ['Meta+S'], AO: ['Option+Shift+F'], SC: [], RP: ['Alt+Cmd+R'], SI: [], BP: ['Shift+Meta+P'], WI: ['Ctrl+PauseBreak'] });
+  const resolved = D.effectiveKeys({
+    AC: ['Meta+S'], AO: ['Option+Shift+F'], SC: [], RP: ['Alt+Cmd+R'], SI: [], BP: ['Shift+Meta+P'], WI: ['Ctrl+PauseBreak'],
+  });
   assert.deepEqual(plain(resolved.AC), ['Cmd+S']);
   assert.deepEqual(plain(resolved.FX), []);
   assert.deepEqual(plain(resolved.RD), ['NumPad_Divide']);
@@ -273,10 +415,10 @@ test('Mac mapping changes dispose previous bindings and suppress inherited find/
   api.D.keyMap.dyalog = { 'Cmd+F': 'SC' };
   api.D.prf.keys(api.D.mapKeys.bind(null, pane.w));
   api.D.mapKeys(pane.w);
-  const old = api.bindings.filter(b => b.active && b.key === (2048 | api.monaco.KeyCode.KeyF));
+  const old = api.bindings.filter((b) => b.active && b.key === (withCmd(api.monaco.KeyCode.KeyF)));
   assert.ok(old.length);
   api.remap({ SC: [] });
-  assert.ok(old.every(binding => !binding.active), 'previous CmdF registration must be disposed');
+  assert.ok(old.every((binding) => !binding.active), 'previous CmdF registration must be disposed');
   api.D.remDefaultMap();
   for (const command of ['actions.find', 'editor.action.startFindReplaceAction', 'editor.action.commentLine', 'editor.action.quickCommand']) {
     assert.ok(api.removed.includes(command), `inherited ${command} binding must not survive an empty preference`);
@@ -303,8 +445,15 @@ test('Fix dispatch applies only to writable editors, including variables, and fi
   const stale = api.pane(5, { FX() { throw new Error('stale pane received Fix'); } }); stale.focus(false);
   assert.equal(typeof api.D.runFocusedCommand, 'function');
   api.D.runFocusedCommand('FX'); assert.equal(fixes, 1);
-  for (const change of [{ tc: true }, { isReadOnly: true }, { isReadOnlyEntity: true }, { id: 0 }]) {
-    const original = { id: editor.w.id, tc: editor.w.tc, isReadOnly: editor.w.isReadOnly, isReadOnlyEntity: editor.w.isReadOnlyEntity };
+  for (const change of [{ tc: true }, { isReadOnly: true }, {
+    isReadOnlyEntity: true,
+  }, { id: 0 }]) {
+    const original = {
+      id: editor.w.id,
+      tc: editor.w.tc,
+      isReadOnly: editor.w.isReadOnly,
+      isReadOnlyEntity: editor.w.isReadOnlyEntity,
+    };
     Object.assign(editor.w, change); api.D.runFocusedCommand('FX'); Object.assign(editor.w, original);
     assert.equal(fixes, 1);
   }
@@ -343,24 +492,33 @@ test('Fix keybinding uses real Monaco context keys and survives rebind/reset wit
   const api = load(); let fixes = 0; const pane = api.pane(4, { FX() { fixes += 1; } });
   api.D.prf.keys(api.D.mapKeys.bind(null, pane.w));
   api.remap({});
-  const save = 2048 | api.monaco.KeyCode.KeyS;
+  const save = withCmd(api.monaco.KeyCode.KeyS);
   pane.press(save); assert.equal(fixes, 1, 'default CmdS runs Fix in a writable editor');
   pane.w.isReadOnly = true; pane.press(save); assert.equal(fixes, 1);
   pane.w.isReadOnly = false;
   api.remap({ FX: ['Cmd+R'] });
   pane.press(save); assert.equal(fixes, 1, 'old action binding is disposed');
-  pane.press(2048 | api.monaco.KeyCode.KeyR); assert.equal(fixes, 2);
+  pane.press(withCmd(api.monaco.KeyCode.KeyR)); assert.equal(fixes, 2);
   api.remap({}); pane.press(save); assert.equal(fixes, 3, 'reset restores the default');
   pane.dispose(); api.remap({ FX: ['Cmd+R'] });
-  assert.equal(api.bindings.filter(b => b.active).length, 0, 'closed editors cannot recreate bindings on preference changes');
+  assert.equal(api.bindings.filter((b) => b.active).length, 0, 'closed editors cannot recreate bindings on preference changes');
 });
 
 test('Electron helper focus rejects stale editor focus while diagnostic Find keeps its existing route', () => {
   const api = load(); api.pane(0);
-  let current = 1; let focused = 2; let url = 'file:///preferences.html'; const scripts = [];
-  api.D.el = { getCurrentWindow: () => ({ id: current }), BrowserWindow: { getFocusedWindow: () => ({
-    id: focused, webContents: { getURL: () => url, executeJavaScript: code => scripts.push(code) },
-  }) } };
+  const current = 1; let focused = 2; let url = 'file:///preferences.html'; const scripts = [];
+  api.D.el = {
+    getCurrentWindow: () => ({ id: current }),
+    BrowserWindow: {
+      getFocusedWindow: () => ({
+        id: focused,
+        webContents: {
+          getURL: () => url,
+          executeJavaScript: (code) => scripts.push(code),
+        },
+      }),
+    },
+  };
   api.D.runFocusedCommand('SI'); assert.equal(api.sent.length, 0);
   url = 'file:///about.html'; api.D.runFocusedCommand('SC');
   assert.deepEqual(scripts, ['window.diagnosticText.find()']);
@@ -371,9 +529,14 @@ test('Electron helper focus rejects stale editor focus while diagnostic Find kee
 test('Electron native shortcuts forward to the focused floating editor and ignore helper windows', () => {
   const api = load(); let mainFixes = 0; api.pane(4, { FX() { mainFixes += 1; } });
   const scripts = []; let url = 'file:///app/index.html?type=editor&winId=50';
-  api.D.el = { getCurrentWindow: () => ({ id: 1 }), BrowserWindow: { getFocusedWindow: () => ({
-    id: 50, webContents: { getURL: () => url, executeJavaScript: code => scripts.push(code) },
-  }) } };
+  api.D.el = {
+    getCurrentWindow: () => ({ id: 1 }),
+    BrowserWindow: {
+      getFocusedWindow: () => ({
+        id: 50, webContents: { getURL: () => url, executeJavaScript: (code) => scripts.push(code) },
+      }),
+    },
+  };
   api.D.runFocusedCommand('FX');
   assert.deepEqual(scripts, ['D.runFocusedCommand("FX")']);
   assert.equal(mainFixes, 0, 'the menu installer cannot receive the floating Fix');
@@ -399,11 +562,18 @@ test('busy Session typeahead excludes the effective Strong Interrupt binding wit
   const start = text.indexOf('      se.taCb = se.taCb || me.onKeyDown');
   const end = text.indexOf('    } else {', start);
   vm.runInNewContext(text.slice(start, end), {
-    se, D: api.D, monaco: api.monaco, window: api.context.window,
+    se,
+    D: api.D,
+    monaco: api.monaco,
+    window: api.context.window,
     me: { onKeyDown(callback) { capture = callback; return { dispose() {} }; } },
   });
-  const key = (code, value, modifiers = {}) => ({ keyCode: api.monaco.KeyCode[code],
-    browserEvent: { key: value, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...modifiers } });
+  const key = (code, value, modifiers = {}) => ({
+    keyCode: api.monaco.KeyCode[code],
+    browserEvent: {
+      key: value, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...modifiers,
+    },
+  });
   const interrupt = key('KeyC', 'c', { ctrlKey: true });
   api.D.runFocusedCommand('SI'); capture(interrupt);
   assert.equal(se.taBuffer.length, 0, 'the executed interrupt cannot be replayed when the prompt returns');
@@ -414,7 +584,10 @@ test('busy Session typeahead excludes the effective Strong Interrupt binding wit
   capture(interrupt);
   capture(key('KeyA', 'a'));
   capture(key('F8', 'F8'));
-  assert.deepEqual(plain(se.taBuffer), [interrupt.browserEvent, 'a', key('F8', 'F8').browserEvent],
-    'an unbound old chord, printable input, and PF key retain normal typeahead behavior');
+  assert.deepEqual(
+    plain(se.taBuffer),
+    [interrupt.browserEvent, 'a', key('F8', 'F8').browserEvent],
+    'an unbound old chord, printable input, and PF key retain normal typeahead behavior',
+  );
   pane.focus(false);
 });

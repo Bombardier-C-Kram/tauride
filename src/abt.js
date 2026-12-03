@@ -66,7 +66,7 @@
       if (!d) {
         d = I.abt;
         I.abt_close.onclick = () => { d.hidden = 1; };
-        D.aboutDiagnostic = createDiagnosticText(d, () => { d.hidden = 1; });
+        D.aboutDiagnostic = window.createDiagnosticText(d, () => { d.hidden = 1; });
         I.abt_contact.onclick = (x) => {
           if (x.target.nodeName === 'A' && /^http/.test(x.target.href)) {
             D.openExternal(x.target.href);

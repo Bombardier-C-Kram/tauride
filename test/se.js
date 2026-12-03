@@ -1,19 +1,25 @@
-const { Key } = require('webdriverio');
 const test = require('ava');
-const { sessionLastLines, inWin, tfw, keys } = require('./_utils');
+const { Key } = require('webdriverio');
+const {
+  sessionLastLines, inWin, tfw, keys,
+} = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
 async function waitForLines(c, expected) {
-  await c.waitUntil(async () => JSON.stringify(await c.execute(sessionLastLines, expected.length)) === JSON.stringify(expected), {
+  await c.waitUntil(async () => JSON.stringify(
+    await c.execute(sessionLastLines, expected.length),
+  ) === JSON.stringify(expected), {
     timeout: 10000, timeoutMsg: `Session did not produce ${JSON.stringify(expected)}`,
   });
 }
 
 async function waitForPrompt(c) {
-  await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1), { timeout: 10000 });
+  await c.waitUntil(
+    async () => c.execute(() => D.ide.wins[0].promptType === 1),
+    { timeout: 10000 },
+  );
 }
-
 
 test(
   'se-simple-expression',
@@ -62,7 +68,6 @@ test(
   },
 );
 
-
 test(
   'se-type-ahead',
   async (t) => {
@@ -109,11 +114,11 @@ test(
 
     await keys(c, 'f');
     await keys(c, Key.Control, Key.Enter);
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await keys(c, Key.Control, Key.Enter);
     await keys(c, Key.Enter);
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForLines(c, ['      f', 'hello', '      ']);
     r = await c.execute(sessionLastLines, 3);
     t.deepEqual(r, [

@@ -25,7 +25,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const {
   connect, AppError, events, windows, waited, tipText,
-} = require('./tauride-mcp.js');
+} = require('./tauride-mcp');
 
 const BIN = process.env.TAURIDE_BIN;
 const SPAWN = process.env.RIDE_SPAWN || '/usr/local/bin/dyalog';
@@ -152,7 +152,9 @@ const shutdown = async (app) => {
     const now = processes();
     return kids.filter((k) => now.some((p) => p.pid === k.pid && p.comm === k.comm));
   };
-  const signal = (sig) => still().forEach((k) => { try { process.kill(k.pid, sig); } catch (e) { /* already gone */ } });
+  const signal = (sig) => still().forEach((k) => {
+    try { process.kill(k.pid, sig); } catch (e) { /* already gone */ }
+  });
   signal('SIGTERM');
   await sleep(1000);
   signal('SIGKILL');
@@ -185,7 +187,12 @@ const socketChecks = async (client, sock, status0) => {
 
   await check('status', async () => [
     status0.level === 'control' && status0.prompt === 1 && typeof status0.transcript === 'string' && status0.seq >= 0,
-    { level: status0.level, prompt: status0.prompt, version: status0.version, transcript: status0.transcript },
+    {
+      level: status0.level,
+      prompt: status0.prompt,
+      version: status0.version,
+      transcript: status0.transcript,
+    },
   ]);
   await check('execute ⍳5', async () => {
     const r = await exec('⍳5');
@@ -203,9 +210,13 @@ const socketChecks = async (client, sock, status0) => {
   });
   await check('last_error of an unknown error is not_found', () => expectErr(client.request('last_error', { error_id: 'error-999999' }), 'not_found'));
   await check('execute: 300 lines are truncated', async () => {
-    // 300 lines of 300 chars trips the 64 KB cap even if the interpreter joins lines in one message.
+    // 300 lines of 300 chars trips the 64 KB cap even if the interpreter joins lines in one
+    // message.
     const r = await exec("300 300⍴'x'");
-    return [r.truncated === true && r.lines.length <= 200, { truncated: r.truncated, lines: r.lines.length, seq: r.seq }];
+    return [
+      r.truncated === true && r.lines.length <= 200,
+      { truncated: r.truncated, lines: r.lines.length, seq: r.seq },
+    ];
   });
   await check('last_error is stale once execution moves on', async () => {
     const r = await client.request('last_error', { error_id: errorId });
@@ -277,7 +288,10 @@ const socketChecks = async (client, sock, status0) => {
   await check(`windows shows the editor after )ed ${FN}`, async () => {
     const r = await exec(`)ed ${FN}`);
     editor = await findWindow(client, FN, 'editor');
-    return [r.prompt === 1 && Number.isInteger(editor.token), { token: editor.token, text: editor.text, saved: editor.saved }];
+    return [
+      r.prompt === 1 && Number.isInteger(editor.token),
+      { token: editor.token, text: editor.text, saved: editor.saved },
+    ];
   });
   await check('window_text', async () => {
     const w = await client.request('window_text', { token: editor.token });
@@ -313,7 +327,9 @@ const socketChecks = async (client, sock, status0) => {
   await check('execute suspends at the stop; windows shows the tracer', async () => {
     const r = await exec(`${FN} 21`);
     tracer = await findWindow(client, FN, 'tracer');
-    return [r.prompt === 1 && !outText(r).includes('42'), { prompt: r.prompt, token: tracer.token, currentLine: tracer.currentLine, stops: tracer.stops }];
+    return [r.prompt === 1 && !outText(r).includes('42'), {
+      prompt: r.prompt, token: tracer.token, currentLine: tracer.currentLine, stops: tracer.stops,
+    }];
   });
   await check('stack', async () => {
     const r = await client.request('stack');
@@ -454,9 +470,9 @@ const main = async () => {
     // Observation only: the same app, started again with RIDE_AGENT=1, refuses control.
     app = launch(dir, '1');
     try {
-      let status;
-      ({ client, status } = await attach(sock, app));
-      await check('second launch with RIDE_AGENT=1 observes', async () => [status.level === 'observe', { level: status.level }]);
+      let observed;
+      ({ client, status: observed } = await attach(sock, app));
+      await check('second launch with RIDE_AGENT=1 observes', async () => [observed.level === 'observe', { level: observed.level }]);
       await check('execute is refused at observe', () => expectErr(client.request('execute', { text: '⍳5' }), 'refused'));
       await check('interrupt is refused at observe', () => expectErr(client.request('interrupt', { strength: 'weak' }), 'refused'));
       await check('tail works at observe', async () => {

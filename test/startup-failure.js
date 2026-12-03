@@ -7,7 +7,7 @@ const { TauriApplication } = require('./_tauri');
 // The fake interpreter is a shebang script, which Windows cannot execute as RIDE_SPAWN.
 const nativeTest = process.platform === 'win32' ? test.skip : test;
 
-nativeTest('interpreter startup exit reports the actual native alert and cleans up the owned app', async t => {
+nativeTest('interpreter startup exit reports the actual native alert and cleans up the owned app', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-exit-interpreter-'));
   const executable = path.join(directory, 'exit-interpreter');
   const marker = path.join(directory, 'interpreter-pid');
@@ -36,7 +36,9 @@ nativeTest('interpreter startup exit reports the actual native alert and cleans 
     try { await app.stop(); } finally {
       if (previous === undefined) delete process.env.RIDE_TEST_DYALOG;
       else process.env.RIDE_TEST_DYALOG = previous;
-      if (error && error.startupDiagnosticsDirectory) fs.rmSync(error.startupDiagnosticsDirectory, { recursive: true, force: true });
+      if (error && error.startupDiagnosticsDirectory) {
+        fs.rmSync(error.startupDiagnosticsDirectory, { recursive: true, force: true });
+      }
       fs.rmSync(directory, { recursive: true, force: true });
     }
   }

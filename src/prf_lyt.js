@@ -8,15 +8,14 @@
   // g[i][j]:the DOM element for key i and group j
   // (group 0 is bottom-left, 1 top-left, etc, for instance: eE∊⍷)
   const g = [];
-  const tip = x =>
-    (x === ' ' ? 'Click to\nconfigure' : `U+${`000${x.charCodeAt(0).toString(16).toUpperCase()}`.slice(-4)}`);
-  function updPfx() {
+  const tip = (x) => (x === ' ' ? 'Click to\nconfigure' : `U+${`000${x.charCodeAt(0).toString(16).toUpperCase()}`.slice(-4)}`);
+  const updPfx = () => {
     const c = q.pfx.value[0] || D.prf.prefixKey.getDefault();
     q.spc_g1.textContent = c + q.spc_g1.textContent.slice(1);
     q.spc_g3.textContent = c + q.spc_g3.textContent.slice(1);
-  }
+  };
   // every geometry ("mechanical layout") has a css class specifying the precise key arrangement
-  function updGlyphs() { // apply model values to the DOM
+  const updGlyphs = () => { // apply model values to the DOM
     const lc = q.lc.value;
     const l = layouts[lc];
     const m = model[lc];
@@ -32,8 +31,8 @@
       if (g[i][2]) g[i][2].textContent = g2;
       if (g[i][3]) { g[i][3].value = g3; g[i][3].title = tip(g3); }
     }
-  }
-  
+  };
+
   D.prf_tabs.lyt = {
     name: 'Keyboard',
     init() {

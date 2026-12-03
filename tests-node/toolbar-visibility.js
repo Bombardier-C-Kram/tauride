@@ -9,16 +9,26 @@ const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 function load() {
   const values = new Map();
   const storage = {
-    getItem: key => values.get(key) ?? null,
+    getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
-    removeItem: key => values.delete(key),
+    removeItem: (key) => values.delete(key),
   };
   const D = {
-    openExternal() {}, lb: { order: '' }, prf_tabs: {}, commands: {}, keyMap: {}, informal: [],
+    openExternal() {},
+    lb: { order: '' },
+    prf_tabs: {},
+    commands: {},
+    keyMap: {},
+    informal: [],
     kbds: { layouts: { en_US: ['', '', '', ''] } },
   };
-  const context = vm.createContext({ D, nodeRequire: null, localStorage: storage,
-    navigator: { language: 'en-US' }, $: { extend: Object.assign }, });
+  const context = vm.createContext({
+    D,
+    nodeRequire: null,
+    localStorage: storage,
+    navigator: { language: 'en-US' },
+    $: { extend: Object.assign },
+  });
   context.window = { D };
   ['prf_core', 'menu_dsl', 'prf', 'cmds', 'prf_menu', 'km', 'ide'].forEach((name) => {
     vm.runInContext(fs.readFileSync(path.join(root, `src/${name}.js`), 'utf8'), context);
@@ -28,8 +38,8 @@ function load() {
 }
 
 function toolbarItem(D) {
-  const view = D.parseMenuDSL(D.prf.menu()).find(item => item[''] === '&View');
-  return view.items.find(item => item[''].replace(/&/g, '') === 'Show Trace/Edit Toolbar');
+  const view = D.parseMenuDSL(D.prf.menu()).find((item) => item[''] === '&View');
+  return view.items.find((item) => item[''].replace(/&/g, '') === 'Show Trace/Edit Toolbar');
 }
 
 test('View toolbar action and command share the Preferences state without an active editor', () => {
@@ -54,7 +64,7 @@ test('toolbar command is assignable but has no default keyboard shortcut', () =>
   const D = load();
   const item = toolbarItem(D);
   assert.ok(item, 'View must expose Show Trace/Edit Toolbar');
-  const entry = D.cmds.find(command => command[0] === item.cmd);
+  const entry = D.cmds.find((command) => command[0] === item.cmd);
   assert.ok(entry, 'toolbar command must appear in Preferences > Keys');
   assert.deepEqual(Array.from(entry[2]), []);
   assert.equal(typeof D.commands[item.cmd], 'function');

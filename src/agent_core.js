@@ -256,7 +256,12 @@
         echo: text, lines: [], chars: 0, error: null, truncated: false, echoed: m.req === 'answer', first: seq + 1, last: null, prompt: null,
       };
       const result = () => ({
-        echo: f.echo, lines: f.lines, error: f.error, prompt: f.prompt, truncated: f.truncated, seq: [f.first, f.last],
+        echo: f.echo,
+        lines: f.lines,
+        error: f.error,
+        prompt: f.prompt,
+        truncated: f.truncated,
+        seq: [f.first, f.last],
       });
       const owner = { req: m.req, id: m.id };
       inflight = owner;
@@ -464,6 +469,8 @@
     const confirm = (m, controller) => new Promise((resolve) => {
       const { signal } = controller;
       let done = false;
+      let timer;
+      let onAbort;
       const finish = (allowed) => {
         if (done) return;
         done = true;
@@ -471,12 +478,12 @@
         signal.removeEventListener('abort', onAbort);
         resolve(allowed);
       };
-      const onAbort = () => finish(false);
-      const timer = setTimeout(() => controller.abort(), CONFIRM_MS);
+      onAbort = () => finish(false);
+      timer = setTimeout(() => controller.abort(), CONFIRM_MS);
       signal.addEventListener('abort', onAbort, { once: true });
-      Promise.resolve().then(() => (signal.aborted ? false : io.confirm(m, signal))).then(
-        (r) => finish(!!r), () => finish(false),
-      );
+      Promise.resolve().then(
+        () => (signal.aborted ? false : io.confirm(m, signal)),
+      ).then((r) => finish(!!r), () => finish(false));
     });
     // ide.js handles the interpreter's messages from a queue that it runs
     // down on a timer and holds while a window is being built, so D.ide
@@ -487,12 +494,13 @@
     // a waiter, so a disconnect drops it along with the request.
     const settle = (deadline, signal) => new Promise((resolve) => {
       const w = { feed: () => false };
+      let onAbort;
       const finish = (ready) => {
         remove(w);
         signal.removeEventListener('abort', onAbort);
         resolve(ready);
       };
-      const onAbort = () => finish(false);
+      onAbort = () => finish(false);
       const poll = () => {
         const i = io.ide();
         if (!i || i.quiescent) {
@@ -528,6 +536,7 @@
       let owner = null;
       let controller = null;
       let cancelled = false;
+      let pending;
       const cancel = (reason) => {
         if (cancelled) return;
         cancelled = true;
@@ -536,7 +545,7 @@
         pendingActions.delete(pending);
         if (reason === 'refused') fail('refused', `${req} needs control`);
       };
-      const pending = { control: spec.level === 'control', cancel };
+      pending = { control: spec.level === 'control', cancel };
       let fields = m;
       try {
         if (spec.confirm) {
@@ -639,7 +648,20 @@
   };
 
   const api = {
-    create, REQUESTS, CODES, TRACE_ACTIONS, NAME, matches, RING, MAX_LINES, MAX_CHARS, BATCH, FLUSH_MS, DEFAULT_TIMEOUT, CONFIRM_MS, SETTLE_MS,
+    create,
+    REQUESTS,
+    CODES,
+    TRACE_ACTIONS,
+    NAME,
+    matches,
+    RING,
+    MAX_LINES,
+    MAX_CHARS,
+    BATCH,
+    FLUSH_MS,
+    DEFAULT_TIMEOUT,
+    CONFIRM_MS,
+    SETTLE_MS,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {

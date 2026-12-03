@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file -- the test doubles are small classes */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,7 +9,9 @@ const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 
 class Range {
   constructor(startLineNumber, startColumn, endLineNumber, endColumn) {
-    Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn });
+    Object.assign(this, {
+      startLineNumber, startColumn, endLineNumber, endColumn,
+    });
   }
 }
 
@@ -18,12 +21,13 @@ class Selection extends Range {
   }
 
   getStartPosition() { return { lineNumber: this.startLineNumber, column: this.startColumn }; }
+
   getEndPosition() { return { lineNumber: this.endLineNumber, column: this.endColumn }; }
 }
 
 function load() {
   const sent = [];
-  const D = { ide: { Edit: x => sent.push(x) }, util: { ucLength: x => [...x].length } };
+  const D = { ide: { Edit: (x) => sent.push(x) }, util: { ucLength: (x) => [...x].length } };
   const context = vm.createContext({
     D, monaco: { Range, Selection, editor: { EndOfLinePreference: { LF: 0 } } },
   });
@@ -40,10 +44,10 @@ function editor(D, text, selections = [new Selection(1, 1, 1, 1)], eol = '\n') {
       + Math.max(0, Math.min(column - 1, lines[lineNumber - 1].length));
   };
   const model = {
-    getLineContent: i => value.split(eol)[i - 1],
+    getLineContent: (i) => value.split(eol)[i - 1],
     getLineCount: () => value.split(eol).length,
     getEOL: () => eol,
-    getValueInRange: range => value.slice(
+    getValueInRange: (range) => value.slice(
       offset(range.startLineNumber, range.startColumn),
       offset(range.endLineNumber, range.endColumn),
     ).split(eol).join('\n'),
@@ -67,7 +71,11 @@ function editor(D, text, selections = [new Selection(1, 1, 1, 1)], eol = '\n') {
     },
   };
   return Object.assign(Object.create(D.Ed.prototype), {
-    id: 17, tc: false, isReadOnly: false, me, jumps: [],
+    id: 17,
+    tc: false,
+    isReadOnly: false,
+    me,
+    jumps: [],
     addJump() { this.jumps.push(me.getPosition()); },
   });
 }

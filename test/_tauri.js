@@ -8,17 +8,19 @@ const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
 
 const root = path.resolve(__dirname, '..');
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const active = new Set();
 
 function resolveDyalog(env = process.env) {
   const name = env.RIDE_TEST_DYALOG || 'dyalog';
   const candidates = path.isAbsolute(name) || name.includes(path.sep)
     ? [path.resolve(root, name)]
-    : (env.PATH || '').split(path.delimiter).flatMap((dir) =>
-      process.platform === 'win32' ? [path.join(dir, name), path.join(dir, `${name}.exe`)] : [path.join(dir, name)]);
+    : (env.PATH || '').split(path.delimiter).flatMap((dir) => (process.platform === 'win32' ? [path.join(dir, name), path.join(dir, `${name}.exe`)] : [path.join(dir, name)]));
   const executable = candidates.find((candidate) => {
-    try { fs.accessSync(candidate, fs.constants.X_OK); return fs.statSync(candidate).isFile(); } catch (_) { return false; }
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return fs.statSync(candidate).isFile();
+    } catch (_) { return false; }
   });
   if (!executable) throw new Error(`Dyalog executable not found: ${name}; set RIDE_TEST_DYALOG`);
   return executable;
@@ -66,7 +68,9 @@ async function freePort() {
     server.listen(0, '127.0.0.1', resolve);
   });
   const { port } = server.address();
-  await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  await new Promise(
+    (resolve, reject) => { server.close((error) => (error ? reject(error) : resolve())); },
+  );
   return port;
 }
 
@@ -92,7 +96,11 @@ async function waitForStatus(port, child, timeout = 30000, checkFailure = () => 
   throw new Error(`Tauride WebDriver did not become ready on port ${port}; build with --features ui-tests; last status: ${lastStatus}`);
 }
 
-async function sampleNativeProcess(child, directory, { platform = process.platform, run = promisify(execFile) } = {}) {
+async function sampleNativeProcess(
+  child,
+  directory,
+  { platform = process.platform, run = promisify(execFile) } = {},
+) {
   if (platform !== 'darwin') return { status: 'skipped', reason: 'native sampling requires macOS' };
   if (!child || !Number.isSafeInteger(child.pid) || child.pid <= 1 || child.pid === process.pid
     || child.exitCode !== null || child.signalCode !== null) {
@@ -101,8 +109,11 @@ async function sampleNativeProcess(child, directory, { platform = process.platfo
   const file = path.join(directory, 'native-sample.txt');
   let result;
   try {
-    await run('/usr/bin/sample', [String(child.pid), '1', '1', '-file', file],
-      { timeout: 4000, maxBuffer: 131072, encoding: 'utf8' });
+    await run(
+      '/usr/bin/sample',
+      [String(child.pid), '1', '1', '-file', file],
+      { timeout: 4000, maxBuffer: 131072, encoding: 'utf8' },
+    );
     result = { status: 'captured', file: path.basename(file) };
   } catch (error) {
     result = { status: 'failed', error: String(error.message).slice(0, 2000) };
@@ -119,7 +130,7 @@ async function sampleNativeProcess(child, directory, { platform = process.platfo
 }
 
 function frontendSnapshot() {
-  const visible = element => !!element && !element.hidden && getComputedStyle(element).display !== 'none'
+  const visible = (element) => !!element && !element.hidden && getComputedStyle(element).display !== 'none'
     && getComputedStyle(element).visibility !== 'hidden' && !!element.getClientRects().length;
   const ide = window.D && window.D.ide;
   const session = ide && ide.wins && ide.wins[0];
@@ -127,20 +138,28 @@ function frontendSnapshot() {
   const layout = session && session.me && typeof session.me.getLayoutInfo === 'function' && session.me.getLayoutInfo();
   return {
     documentReady: document.readyState,
-    ride: !!window.__RIDE__, windowManager: !!(window.D && window.D.wm),
+    ride: !!window.__RIDE__,
+    windowManager: !!(window.D && window.D.wm),
     splashVisible: visible(document.getElementById('splash')),
     connectionVisible: visible(document.getElementById('cn')),
-    visibleDialogs: [...document.querySelectorAll('.dlg')].filter(visible).slice(0, 20).map(element => element.id || null),
+    visibleDialogs: [...document.querySelectorAll('.dlg')].filter(visible).slice(0, 20).map((element) => element.id || null),
     activeTabs: document.querySelectorAll('#ide .lm_tab.lm_active').length,
-    session: session ? { promptType: session.promptType, model: !!model,
-      connected: !!ide.connected, dead: !!ide.dead, layout: layout && { width: layout.width, height: layout.height } } : null,
+    session: session ? {
+      promptType: session.promptType,
+      model: !!model,
+      connected: !!ide.connected,
+      dead: !!ide.dead,
+      layout: layout && { width: layout.width, height: layout.height },
+    } : null,
   };
 }
 
 async function directEval(port, script, scriptTimeoutMs, requestTimeoutMs) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('No owned driver port');
   const response = await fetch(`http://127.0.0.1:${port}/wdio/eval`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(requestTimeoutMs),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(requestTimeoutMs),
     body: JSON.stringify({ script, window_label: 'main', timeout_ms: scriptTimeoutMs }),
   });
   const text = await response.text();
@@ -161,8 +180,8 @@ function validateStartupSnapshot(snapshot) {
     || typeof snapshot.windowManager !== 'boolean' || typeof snapshot.splashVisible !== 'boolean'
     || typeof snapshot.connectionVisible !== 'boolean'
     || !Number.isSafeInteger(snapshot.activeTabs) || snapshot.activeTabs < 0
-    || !(snapshot.session === null || snapshot.session && typeof snapshot.session.promptType === 'number'
-      && typeof snapshot.session.model === 'boolean')) {
+    || !(snapshot.session === null || (snapshot.session && typeof snapshot.session.promptType === 'number'
+      && typeof snapshot.session.model === 'boolean'))) {
     throw new Error('Invalid startup snapshot from WebDriver');
   }
   return snapshot;
@@ -188,11 +207,16 @@ class TauriApplication {
     this.startupStartedAt = Date.now();
     this.startupStderr = '';
     this.startupStderrDecoder = new StringDecoder('utf8');
-    this.nativeDialogSignal = new Promise(resolve => { this.reportNativeDialog = resolve; });
+    this.nativeDialogSignal = new Promise((resolve) => { this.reportNativeDialog = resolve; });
     this.markStartupPhase('not started');
   }
 
-  isRunning() { return !!this.child && !!this.child.pid && this.child.exitCode === null && this.child.signalCode === null; }
+  isRunning() {
+    return !!this.child
+      && !!this.child.pid
+      && this.child.exitCode === null
+      && this.child.signalCode === null;
+  }
 
   markStartupPhase(phase) {
     this.startupPhase = phase;
@@ -200,35 +224,43 @@ class TauriApplication {
   }
 
   startupState() {
-    return { phase: this.startupPhase, elapsedMs: Date.now() - this.startupStartedAt,
+    return {
+      phase: this.startupPhase,
+      elapsedMs: Date.now() - this.startupStartedAt,
       phaseElapsedMs: Date.now() - this.startupPhaseAt,
-      pid: this.child && this.child.pid || null, running: this.isRunning(),
-      exitCode: this.child && this.child.exitCode, signalCode: this.child && this.child.signalCode,
+      pid: (this.child && this.child.pid) || null,
+      running: this.isRunning(),
+      exitCode: this.child && this.child.exitCode,
+      signalCode: this.child && this.child.signalCode,
       nativeDialog: this.nativeDialog || null,
-      lastFrontendAtMs: this.lastFrontendAtMs ?? null, lastFrontend: this.lastFrontend || null };
+      lastFrontendAtMs: this.lastFrontendAtMs ?? null,
+      lastFrontend: this.lastFrontend || null,
+    };
   }
 
   observeStartupStderr(data) {
     if (this.startupPhase === 'ready' || this.nativeDialog) return;
-    this.startupStderr = (this.startupStderr + this.startupStderrDecoder.write(data));
+    this.startupStderr += this.startupStderrDecoder.write(data);
     let newline;
     while ((newline = this.startupStderr.indexOf('\n')) >= 0) {
       const line = this.startupStderr.slice(0, newline);
       this.startupStderr = this.startupStderr.slice(newline + 1);
-      if (line.length > 20000 || !line.startsWith('[ui-test-dialog] ')) continue;
-      let dialog;
-      try { dialog = JSON.parse(line.slice('[ui-test-dialog] '.length)); } catch (_) { continue; }
-      if (!dialog || typeof dialog.message !== 'string') continue;
-      this.nativeDialog = dialog;
-      // A test that provokes a startup dialog names the one it expects.
-      const expected = this.options.expectStartupDialog;
-      if (!(expected && expected.test(dialog.message))) {
-        this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}`
-          + (dialog.detail ? `\n${dialog.detail}` : ''));
-        this.reportNativeDialog(this.nativeDialogError);
+      let dialog = null;
+      if (line.length <= 20000 && line.startsWith('[ui-test-dialog] ')) {
+        try { dialog = JSON.parse(line.slice('[ui-test-dialog] '.length)); } catch (_) { dialog = null; }
       }
-      this.startupStderr = '';
-      return;
+      if (dialog && typeof dialog.message === 'string') {
+        this.nativeDialog = dialog;
+        // A test that provokes a startup dialog names the one it expects.
+        const expected = this.options.expectStartupDialog;
+        if (!(expected && expected.test(dialog.message))) {
+          this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}${
+            dialog.detail ? `\n${dialog.detail}` : ''}`);
+          this.reportNativeDialog(this.nativeDialogError);
+        }
+        this.startupStderr = '';
+        return;
+      }
     }
     this.startupStderr = this.startupStderr.slice(-20000);
   }
@@ -264,11 +296,15 @@ class TauriApplication {
 
   async startupRead(read) {
     this.checkStartupDialog();
-    return Promise.race([Promise.resolve().then(read), this.nativeDialogSignal.then(error => { throw error; })]);
+    return Promise.race([Promise.resolve().then(read), this.nativeDialogSignal.then((error) => {
+      throw error;
+    })]);
   }
 
   async readFrontendSnapshot() {
-    const snapshot = validateStartupSnapshot(await this.startupRead(() => this.client.execute(frontendSnapshot)));
+    const snapshot = validateStartupSnapshot(
+      await this.startupRead(() => this.client.execute(frontendSnapshot)),
+    );
     this.lastFrontend = snapshot;
     this.lastFrontendAtMs = Date.now() - this.startupStartedAt;
     return snapshot;
@@ -292,7 +328,9 @@ class TauriApplication {
     this.diagnosticDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-startup-diagnostics-'));
     state.directProbe = this.isRunning() ? await readStartupProbe(this.driverPort)
       : { status: 'skipped', reason: 'owned app process is not running' };
-    try { state.sample = await this.sampleNativeProcess(this.diagnosticDirectory); } catch (failure) {
+    try {
+      state.sample = await this.sampleNativeProcess(this.diagnosticDirectory);
+    } catch (failure) {
       state.sample = { status: 'failed', error: String(failure.message).slice(0, 2000) };
     }
     fs.writeFileSync(path.join(this.diagnosticDirectory, 'startup.json'), JSON.stringify(state, null, 2));
@@ -334,28 +372,37 @@ class TauriApplication {
       if (spawnError) throw spawnError;
       this.markStartupPhase('WebDriver status readiness');
       await waitForStatus(port, this.child, this.options.timeout, () => this.checkStartupDialog());
+      // eslint-disable-next-line global-require -- webdriverio is loaded only when a session starts
       const { remote } = require('webdriverio');
       this.markStartupPhase('WebDriver session creation');
       this.client = await this.startupRead(() => remote({
-        hostname: '127.0.0.1', port, path: '/',
+        hostname: '127.0.0.1',
+        port,
+        path: '/',
         capabilities: { browserName: 'wry', 'wdio:tauriServiceOptions': { windowLabel: 'main' } },
-        connectionRetryCount: 0, connectionRetryTimeout: 10000,
-        waitforTimeout: 10000, logLevel: 'silent',
+        connectionRetryCount: 0,
+        connectionRetryTimeout: 10000,
+        waitforTimeout: 10000,
+        logLevel: 'silent',
       }));
       this.markStartupPhase('frontend readiness');
-      await this.waitForFrontend(state => state.ride && state.windowManager && state.documentReady === 'complete',
-        'Tauride main webview did not load');
+      await this.waitForFrontend(
+        (state) => state.ride && state.windowManager && state.documentReady === 'complete',
+        'Tauride main webview did not load',
+      );
       if (this.options.noSession) {
         // The caller drives the connection; no IDE tab is expected yet.
       } else if (this.options.src === 'cn') {
         this.markStartupPhase('connection readiness');
-        await this.waitForFrontend(state => state.connectionVisible, 'Tauride connection screen did not appear');
+        await this.waitForFrontend((state) => state.connectionVisible, 'Tauride connection screen did not appear');
       } else {
         this.markStartupPhase('IDE tab readiness');
-        await this.waitForFrontend(state => state.activeTabs > 0, 'Tauride IDE tab did not appear');
+        await this.waitForFrontend((state) => state.activeTabs > 0, 'Tauride IDE tab did not appear');
         this.markStartupPhase('session prompt readiness');
-        await this.waitForFrontend(state => !!state.session && state.session.promptType === 1 && state.session.model,
-          'Dyalog session did not become ready for input');
+        await this.waitForFrontend(
+          (state) => !!state.session && state.session.promptType === 1 && state.session.model,
+          'Dyalog session did not become ready for input',
+        );
       }
       await this.refreshOwned();
       this.markStartupPhase('ready');
@@ -382,10 +429,8 @@ class TauriApplication {
   // has exited before it can be recorded is skipped.
   async refreshOwned() {
     if (!this.client || !this.isRunning()) return;
-    const pids = await this.client.execute(async () =>
-      window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'));
-    for (const pid of pids) {
-      if (this.owned.some(owned => owned.pid === pid)) continue;
+    const pids = await this.client.execute(async () => window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'));
+    for (const pid of pids.filter((id) => !this.owned.some((owned) => owned.pid === id))) {
       try { this.owned.push(await processes.track(pid)); } catch (error) {
         if (!/exited before it could be tracked/.test(error.message)) throw error;
       }
@@ -410,8 +455,7 @@ class TauriApplication {
   async getWindowState() {
     return this.client.execute(async () => {
       const windows = await window.__TAURI__.webviewWindow.getAllWebviewWindows();
-      return Promise.all(windows.map((w) =>
-        window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label: w.label })));
+      return Promise.all(windows.map((w) => window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label: w.label })));
     });
   }
 
@@ -425,7 +469,9 @@ class TauriApplication {
     if (this.isRunning() && this.client && !this.nativeDialog) {
       let timer;
       try {
-        await Promise.race([this.refreshOwned(), new Promise(resolve => { timer = setTimeout(resolve, 3000); })]);
+        await Promise.race([this.refreshOwned(), new Promise((resolve) => {
+          timer = setTimeout(resolve, 3000);
+        })]);
       } catch (_) { /* Teardown still checks what was recorded earlier. */ }
       clearTimeout(timer);
     }

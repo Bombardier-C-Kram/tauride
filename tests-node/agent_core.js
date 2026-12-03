@@ -745,7 +745,9 @@ test('disconnect cancels an unstarted confirmation and cannot hand it to a repla
   const pending = [];
   t.after(() => pending.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
-    confirm: (m, signal) => new Promise((resolve) => { pending.push({ id: m.id, signal, resolve }); }),
+    confirm: (m, signal) => new Promise((resolve) => {
+      pending.push({ id: m.id, signal, resolve });
+    }),
   });
   io.confirmNeeded = () => true;
   const old = req(c, { id: 1, req: 'execute', text: 'old' });
@@ -776,7 +778,9 @@ test('revoking and restoring control cannot authorize an old Run', async (t) => 
   t.after(() => pending.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
     confirmNeeded: () => true,
-    confirm: (m, signal) => new Promise((resolve) => { pending.push({ id: m.id, signal, resolve }); }),
+    confirm: (m, signal) => new Promise((resolve) => {
+      pending.push({ id: m.id, signal, resolve });
+    }),
   });
   const old = req(c, { id: 1, req: 'execute', text: 'old' });
   await sleep(0);
@@ -806,7 +810,11 @@ test('old Deny and rejected confirmation cannot release a successor confirmation
     t.after(() => pending.forEach((p) => p.resolve(false)));
     const { io, c } = setup(t, 'control', {
       confirmNeeded: () => true,
-      confirm: (m, signal) => new Promise((resolve, reject) => { pending.push({ id: m.id, signal, resolve, reject }); }),
+      confirm: (m, signal) => new Promise((resolve, reject) => {
+        pending.push({
+          id: m.id, signal, resolve, reject,
+        });
+      }),
     });
     const old = req(c, { id: 1, req: 'execute', text: 'old' });
     await sleep(0);
@@ -835,7 +843,11 @@ test('a fresh confirmation still runs, denies, and handles rejection normally', 
   t.after(() => answers.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
     confirmNeeded: () => true,
-    confirm: (m, signal) => new Promise((resolve, reject) => { answers.push({ id: m.id, signal, resolve, reject }); }),
+    confirm: (m, signal) => new Promise((resolve, reject) => {
+      answers.push({
+        id: m.id, signal, resolve, reject,
+      });
+    }),
   });
   const runRequest = req(c, { id: 1, req: 'execute', text: '1' });
   await sleep(0);
@@ -920,7 +932,9 @@ test('the core confirmation deadline denies and cancels its toast', async (t) =>
 test('a delayed status reply and error stay with their original connection', async (t) => {
   const pending = [];
   const { io, c } = setup(t, 'observe', {
-    transcriptStatus: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    transcriptStatus: () => new Promise((resolve, reject) => {
+      pending.push({ resolve, reject });
+    }),
   });
   const old = req(c, { id: 1, req: 'status' });
   await sleep(0);
@@ -1043,9 +1057,9 @@ test('last_error answers the frozen bundle of the latest error, or of the error 
   assert.equal(last(io).err.code, 'not_found');
   assert.match(last(io).err.message, /error-9/);
   assert.deepEqual(asked, [undefined, 'error-1', 'error-9']);
-  for (const error_id of [1, '', null, ['error-1']]) {
-    await req(c, { id: 4, req: 'last_error', error_id });
-    assert.equal(last(io).err.code, 'bad_request', JSON.stringify(error_id));
+  for (const errorId of [1, '', null, ['error-1']]) {
+    await req(c, { id: 4, req: 'last_error', error_id: errorId });
+    assert.equal(last(io).err.code, 'bad_request', JSON.stringify(errorId));
   }
   assert.deepEqual(asked, [undefined, 'error-1', 'error-9'], 'a malformed id is refused before asking');
 });

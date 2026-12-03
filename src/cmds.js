@@ -173,27 +173,29 @@ D.canonicalShortcut = (stroke) => {
   const parts = stroke.replace(/\+(.)/g, '\n$1').split('\n');
   const key = parts.pop();
   const aliases = { Meta: 'Cmd', Alt: 'Option', Win: 'Ctrl' };
-  const modifiers = parts.map(part => aliases[part] || part);
-  return ['Ctrl', 'Cmd', 'Shift', 'Option'].filter(part => modifiers.includes(part))
+  const modifiers = parts.map((part) => aliases[part] || part);
+  return ['Ctrl', 'Cmd', 'Shift', 'Option'].filter((part) => modifiers.includes(part))
     .concat(key).join('+');
 };
 D.effectiveKeys = (preferences = D.prf.keys()) => {
   const keys = {};
   if (!D.mac) {
-    D.cmds.forEach(([command, , defaults]) => { keys[command] = preferences[command] || defaults; });
+    D.cmds.forEach(([command, , defaults]) => {
+      keys[command] = preferences[command] || defaults;
+    });
     return keys;
   }
   const owners = {};
-  const own = command => Object.prototype.hasOwnProperty.call(preferences, command);
+  const own = (command) => Object.prototype.hasOwnProperty.call(preferences, command);
   D.cmds.forEach(([command, , defaults]) => {
     keys[command] = (own(command) ? preferences[command] : defaults).map(D.canonicalShortcut);
-    if (!own(command)) keys[command].forEach(stroke => { owners[stroke] = command; });
+    if (!own(command)) keys[command].forEach((stroke) => { owners[stroke] = command; });
   });
   D.cmds.forEach(([command]) => {
-    if (own(command)) keys[command].forEach(stroke => { owners[stroke] = command; });
+    if (own(command)) keys[command].forEach((stroke) => { owners[stroke] = command; });
   });
-  Object.keys(keys).forEach(command => {
-    keys[command] = keys[command].filter(stroke => owners[stroke] === command);
+  Object.keys(keys).forEach((command) => {
+    keys[command] = keys[command].filter((stroke) => owners[stroke] === command);
   });
   return keys;
 };

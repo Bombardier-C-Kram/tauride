@@ -7,7 +7,7 @@ D.InitHelp(process.argv[2]);
 let n = 0; // n:total
 let m = 0; // m:failed
 const h = D.hlp;
-const a = Object.keys(h).map(k => h[k]).sort();
+const a = Object.keys(h).map((k) => h[k]).sort();
 const o = { host: 'help.dyalog.com', port: 80, path: '' };
 const rec = (i) => {
   if (i >= a.length) {

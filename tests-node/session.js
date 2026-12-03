@@ -1,14 +1,27 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+
 const source = fs.readFileSync('src/ide.js', 'utf8');
-const extract = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const extract = (start, end) => source.slice(
+  source.indexOf(start),
+  source.indexOf(end, source.indexOf(start)),
+);
 function execution(lines, tauri = true, trace = false) {
   const sent = [];
-  const ide = { getStats() {}, pending: [], pasteSources: new Set(), pasteFinishes: new Map(), pasteStarts: new Map() };
+  const ide = {
+    getStats() {},
+    pending: [],
+    pasteSources: new Set(),
+    pasteFinishes: new Map(),
+    pasteStarts: new Map(),
+  };
   vm.runInNewContext(extract('  const fxDefns =', '  ide.host ='), {
-    ide, window: { __RIDE__: tauri, crypto: require('node:crypto').webcrypto, TextEncoder }, D: { send: (name, payload) => sent.push(payload) },
+    ide,
+    window: { __RIDE__: tauri, crypto: crypto.webcrypto, TextEncoder },
+    D: { send: (name, payload) => sent.push(payload) },
   });
   ide.exec(lines, trace);
   return [sent[0].text.trimEnd(), ...ide.pending];
@@ -16,7 +29,7 @@ function execution(lines, tauri = true, trace = false) {
 test('large listing uses bounded commands and retains following input', () => {
   const lines = ['∇ Fn arg', ...Array.from({ length: 500 }, (_, i) => `[${i + 1}] ⍝${'a'.repeat(70)}`), '∇', 'Fn 5'];
   const commands = execution(lines);
-  assert.ok(Math.max(...commands.map(x => Buffer.byteLength(x))) < 450);
+  assert.ok(Math.max(...commands.map((x) => Buffer.byteLength(x))) < 450);
   assert.equal(commands.at(-1), 'Fn 5');
 });
 test('quoted strings and blank source lines survive transfer', () => {
@@ -32,18 +45,33 @@ test('Electron and trace preserve original listing', () => {
 function dialogs(ide = { saveRequests: new Map() }) {
   ide.connected = true;
   const shown = []; const sent = [];
-  const D = { ide, send: (name, x) => sent.push(x), util: { optionsDialog: (x, answer) => { shown.push(x); answer(0); } } };
+  const D = {
+    ide,
+    send: (name, x) => sent.push(x),
+    util: {
+      optionsDialog: (x, answer) => {
+        shown.push(x);
+        answer(0);
+      },
+    },
+  };
   const handler = vm.runInNewContext(`({${extract('    OptionsDialog(x) {', '    StringDialog(x) {')}}).OptionsDialog`, { ide, D });
-  return { ide, shown, sent, handler };
+  return {
+    ide, shown, sent, handler,
+  };
 }
 test('ordinary identical dialogs always ask separately', () => {
-  const d = dialogs(); const request = { title: 'Confirm', text: 'Proceed?', options: ['No', 'Yes'], type: 3 };
+  const d = dialogs(); const request = {
+    title: 'Confirm', text: 'Proceed?', options: ['No', 'Yes'], type: 3,
+  };
   d.handler({ ...request, token: 100 }); d.handler({ ...request, token: 101 });
   assert.equal(d.shown.length, 2);
 });
 test('INPUT LIMIT suppression belongs only to one submitted input', () => {
   const d = dialogs({ inputOperation: {}, saveRequests: new Map() });
-  const request = { title: 'Dyalog APL', text: 'INPUT LIMIT', options: ['OK'], type: 4 };
+  const request = {
+    title: 'Dyalog APL', text: 'INPUT LIMIT', options: ['OK'], type: 4,
+  };
   d.handler({ ...request, token: 1 }); d.handler({ ...request, token: 2 });
   assert.equal(d.shown.length, 1); assert.equal(d.sent.length, 2);
   d.ide.inputOperation = {};
@@ -57,7 +85,9 @@ test('save explanation reaches only one corresponding editor reply', () => {
       ide.wins[win] = { saved: (...args) => replies.push([win, ...args]) };
     }
     const d = dialogs(ide);
-    d.handler({ title: 'Dyalog APL', text: "Can't Fix", options: ['OK'], type: 4, token: 1 });
+    d.handler({
+      title: 'Dyalog APL', text: "Can't Fix", options: ['OK'], type: 4, token: 1,
+    });
     const reply = vm.runInNewContext(`({${extract('    ReplySaveChanges(x) {', '    CloseWindow(x) {')}}).ReplySaveChanges`, { ide });
     for (let win = 1; win <= count; win++) reply({ win, err: 1 });
     assert.deepEqual(replies, count === 1 ? [[1, 1, true]] : [[1, 1, false], [2, 1, false]]);
@@ -68,14 +98,18 @@ test('save explanation reaches only one corresponding editor reply', () => {
 test('ordinary dialog cannot explain a save failure', () => {
   const ide = { saveRequests: new Map([[7, { explained: false }]]) };
   const d = dialogs(ide);
-  d.handler({ title: 'Confirm', text: 'Proceed?', options: ['OK'], type: 4 });
+  d.handler({
+    title: 'Confirm', text: 'Proceed?', options: ['OK'], type: 4,
+  });
   assert.equal(ide.saveRequests.get(7).explained, false);
 });
 function session() {
-  const sent = []; const ide = { promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {} };
+  const sent = []; const ide = {
+    promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {},
+  };
   const D = { send: (name, payload) => sent.push([name, payload]) };
   vm.runInNewContext(extract('  ide.saveRequests =', '  ide.host ='), {
-    ide, D, window: { __RIDE__: true, crypto: require('node:crypto').webcrypto, TextEncoder },
+    ide, D, window: { __RIDE__: true, crypto: crypto.webcrypto, TextEncoder },
   });
   return { ide, D, sent };
 }
@@ -107,12 +141,14 @@ test('busy submission preserves active transfer and pending commands', () => {
 test('Unicode-heavy and apostrophe-heavy source remains below 450 UTF8 bytes per input', () => {
   for (const character of ['⍝', "'", '😀']) {
     const commands = execution(['∇ Fn arg', `[1] ⍝${character.repeat(4000)}`, '∇']);
-    assert.ok(commands.every(command => Buffer.byteLength(command) < 450));
+    assert.ok(commands.every((command) => Buffer.byteLength(command) < 450));
   }
 });
 test('new IDE send wrapper replaces the old IDE wrapper', () => {
   const s = session(); const oldIde = s.ide;
-  const ide = { promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {} };
+  const ide = {
+    promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {},
+  };
   vm.runInNewContext(extract('  ide.saveRequests =', '  // The interpreter'), { ide, D: s.D });
   s.D.send('SaveChanges', { win: 9 });
   assert.equal(oldIde.saveRequests.size, 0);

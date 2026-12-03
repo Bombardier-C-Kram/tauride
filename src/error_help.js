@@ -1,8 +1,12 @@
 (() => {
-  const byteLength = value => Array.from(value).reduce((size, c) => {
-    const point = c.codePointAt(0);
-    return size + (point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4);
-  }, 0);
+  const utf8Size = (point) => {
+    if (point <= 0x7f) return 1;
+    if (point <= 0x7ff) return 2;
+    if (point <= 0xffff) return 3;
+    return 4;
+  };
+  const byteLength = (value) => Array.from(value)
+    .reduce((size, c) => size + utf8Size(c.codePointAt(0)), 0);
   // Only code delimiters are interpreted; every other character stays inert text.
   const renderExplanation = (element, value) => {
     const doc = element.ownerDocument;
@@ -50,7 +54,7 @@
       open: false, busy: false, status: '', text: '', context: null, setup: null, observation: false, provider: null, outcome: null, actions: ['close'],
     };
     // The buttons that apply in a state, in display order.
-    const actionsFor = v => [
+    const actionsFor = (v) => [
       v.observation && 'observe',
       v.setup && v.setup !== 'ready' && 'check',
       v.busy && 'cancel',
@@ -58,7 +62,11 @@
       v.context && 'copy',
       'close',
     ].filter(Boolean);
-    const render = (change) => { view = { ...view, ...change }; view.actions = actionsFor(view); io.render(view); };
+    const render = (change) => {
+      view = { ...view, ...change };
+      view.actions = actionsFor(view);
+      io.render(view);
+    };
     const invokeQuiet = (cmd, args) => Promise.resolve(io.invoke(cmd, args)).catch(() => {});
     const cancel = async () => {
       sequence += 1;
@@ -86,11 +94,11 @@
         const settings = io.settings();
         const providers = await io.providers();
         if (ticket !== sequence) return;
-        const provider = providers.find(p => p.id === settings.provider);
+        const provider = providers.find((p) => p.id === settings.provider);
         if (!provider) throw new Error('Unknown error explanation provider. Choose a provider in Preferences.');
         const config = settings.settings;
         if (!config || typeof config !== 'object' || Array.isArray(config)
-          || Object.keys(config).some(k => !['executable', 'model', 'args'].includes(k) || typeof config[k] !== 'string')
+          || Object.keys(config).some((k) => !['executable', 'model', 'args'].includes(k) || typeof config[k] !== 'string')
           || Object.entries(config).some(([k, value]) => value.includes('\0') || byteLength(value) > (k === 'model' ? 256 : 4096))
           || (!provider.supports_model && config.model)
           || (!provider.supports_args && 'args' in config)) throw new Error('Invalid provider settings. Check Preferences.');
@@ -109,7 +117,9 @@
           ready.add(identity);
         }
         if (!io.level()) {
-          render({ busy: false, setup: 'ready', observation: true, status: `${provider.name} is ready. Enable observation, then reproduce the error so its code and values can be captured.` });
+          render({
+            busy: false, setup: 'ready', observation: true, status: `${provider.name} is ready. Enable observation, then reproduce the error so its code and values can be captured.`,
+          });
           return;
         }
         render({ status: 'Collecting error context…' });
@@ -213,13 +223,15 @@
         error.textContent = v.context ? `${message || 'Selected error'}${v.context.stale ? '\nEarlier error — session state has changed.' : ''}` : '';
         panel.setAttribute('aria-busy', String(v.busy));
         guidance.hidden = !v.setup || v.setup === 'ready';
-        guidance.textContent = v.provider && v.provider.guidance[v.setup] || '';
+        guidance.textContent = (v.provider && v.provider.guidance[v.setup]) || '';
         title.textContent = v.provider ? `Explain error with ${v.provider.name}` : 'Explain error';
         docs.href = v.provider ? v.provider.docs_url : '';
         docs.textContent = v.provider ? `${v.provider.name} setup guide` : 'Provider setup guide';
         disclosure.textContent = `Requesting an explanation sends relevant code, the error and available values to ${v.provider ? v.provider.name : 'your selected provider'}. Suggestions are shown for review.${v.provider && v.provider.enforces_no_tools ? ' The provider is prevented from using tools; suggestions are never executed.' : ' Tauride cannot prevent this provider from using tools or taking actions.'}`;
         docs.hidden = !v.setup || v.setup === 'ready' || !v.provider || !v.provider.docs_url;
-        Object.entries(buttons).forEach(([name, button]) => { button.hidden = !v.actions.includes(name); });
+        Object.entries(buttons).forEach(([name, button]) => {
+          button.hidden = !v.actions.includes(name);
+        });
         if (opening) { previousFocus = document.activeElement; panel.focus(); }
         if (!v.open && previousFocus) { previousFocus.focus(); previousFocus = null; }
       },
@@ -232,7 +244,9 @@
     action('close', 'Close', () => controller.close());
     panel.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); controller.close(); } });
     document.body.appendChild(panel);
-    if (D.agent && D.agent.onErrorChange) D.agent.onErrorChange((info) => { if (!info) controller.close(); });
+    if (D.agent && D.agent.onErrorChange) {
+      D.agent.onErrorChange((info) => { if (!info) controller.close(); });
+    }
     window.addEventListener('pagehide', () => controller.close());
     return controller;
   };

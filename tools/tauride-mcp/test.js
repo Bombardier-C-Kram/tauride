@@ -90,11 +90,8 @@ const evaluate = (text, out, fail) => {
   let m;
   if (text === '⍳5') out('1 2 3 4 5');
   else if (text === '1÷0') fail(DMX, ['DOMAIN ERROR: Divide by zero\n', '      1÷0\n', '       ∧\n']);
-  else if (text === 'slow') { out('working'); return 0; }
-  else if (/⎕DL/.test(text)) { out('tick'); return 0; }
-  else if ((m = /^(\d+) (\d+)⍴'(.)'$/.exec(text))) for (let i = 0; i < +m[1]; i += 1) out(m[3].repeat(+m[2]));
-  else if ((m = /^(\w+)←⎕$/.exec(text))) { state.pendingVar = m[1]; return 2; }
-  else if ((m = /^\)ed (\w+)$/.exec(text))) openWindow(m[1], false);
+  else if (text === 'slow') { out('working'); return 0; } else if (/⎕DL/.test(text)) { out('tick'); return 0; } else if ((m = /^(\d+) (\d+)⍴'(.)'$/.exec(text))) for (let i = 0; i < +m[1]; i += 1) out(m[3].repeat(+m[2]));
+  else if ((m = /^(\w+)←⎕$/.exec(text))) { [, state.pendingVar] = m; return 2; } else if ((m = /^\)ed (\w+)$/.exec(text))) openWindow(m[1], false);
   else if ((m = /^(\w+) (\d+)$/.exec(text)) && state.fns[m[1]]) {
     const [, name, arg] = m;
     if ((state.stops[name] || []).length) {
@@ -281,7 +278,9 @@ const handle = (f, send, level) => {
     }
     case 'last_error': {
       if (f.error_id !== undefined && (typeof f.error_id !== 'string' || f.error_id === '')) return err('bad_request', 'error_id must be an error id');
-      const e = f.error_id === undefined ? state.errors.at(-1) : state.errors.find((x) => x.id === f.error_id);
+      const e = f.error_id === undefined
+        ? state.errors.at(-1)
+        : state.errors.find((x) => x.id === f.error_id);
       return e ? ok(e) : err('not_found', f.error_id === undefined ? 'no error has been captured' : `error ${f.error_id} is not available`);
     }
     case 'stack': return ok({ stack: state.tracer ? [{ description: `${state.tracer.name}[${state.wins[state.tracer.token].currentLine}]` }] : [] });
@@ -292,7 +291,12 @@ const handle = (f, send, level) => {
     }
     case 'wait': {
       const w = {
-        since: f.since === undefined ? state.seq : +f.since, kinds: f.kinds, origin: f.origin, prefix: f.prefix,
+        since: f.since === undefined
+          ? state.seq
+          : +f.since,
+        kinds: f.kinds,
+        origin: f.origin,
+        prefix: f.prefix,
       };
       const timeout = f.timeout > 0 ? f.timeout : 300000;
       const hit = state.events.find((e) => matches(w, e));
@@ -766,4 +770,3 @@ test('mcp last_error returns the bundle as JSON, and isError when there is none'
   const [none] = await rpc([call(4, 'last_error', {})], 1);
   assert.equal(none.result.isError, true);
 });
-

@@ -1,17 +1,37 @@
-const { Key } = require('webdriverio');
 const test = require('ava');
-const { sessionLastLines, tfw, keys, readClipboard } = require('./_utils');
+const { Key } = require('webdriverio');
+const {
+  sessionLastLines, tfw, keys, readClipboard,
+} = require('./_utils');
 
 tfw.init({ src: 'ed', interpreter: true });
 
 async function waitForEditor(c) {
-  await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some(w => w !== D.ide.wins[0] && !w.firstOpen && w.me && w.me.getModel() && w.me.getLayoutInfo().width > 0 && w.me.hasTextFocus() && w.dom.contains(document.activeElement) && D.ide.focusedWin === w)), {
+  await c.waitUntil(async () => c.execute(
+    () => Object.values(D.ide.wins).some(
+      (w) => w !== D.ide.wins[0]
+        && !w.firstOpen
+        && w.me
+        && w.me.getModel()
+        && w.me.getLayoutInfo().width > 0
+        && w.me.hasTextFocus()
+        && w.dom.contains(document.activeElement)
+        && D.ide.focusedWin === w,
+    ),
+  ), {
     timeout: 10000, timeoutMsg: 'Editor did not become ready',
   });
 }
 
 async function waitForPrompt(c) {
-  await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1 && D.ide.wins[0].me.hasTextFocus() && D.ide.wins[0].dom.contains(document.activeElement)), { timeout: 10000 });
+  await c.waitUntil(
+    async () => c.execute(
+      () => D.ide.wins[0].promptType === 1
+        && D.ide.wins[0].me.hasTextFocus()
+        && D.ide.wins[0].dom.contains(document.activeElement),
+    ),
+    { timeout: 10000 },
+  );
 }
 
 async function executeExpression(c, expression) {
@@ -39,7 +59,6 @@ async function copiedText(c, expected, suffix = false) {
   return text;
 }
 
-
 test(
   'ed-uses-os-eol',
   async (t) => {
@@ -61,8 +80,8 @@ test(
     await keys(c, ')ED <]');
     await keys(c, ' ls', Key.Enter);
 
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await waitForEditor(c);
 
     await keys(c, 'A', Key.Enter, 'A');
@@ -72,14 +91,14 @@ test(
     text = await copiedText(c, `A${eol}A`);
     t.is(text, `A${eol}A`);
 
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForPrompt(c);
 
-    const ride_win = await c.$('#ide .ride_win');
-    await ride_win.waitForExist();
+    const rideWin = await c.$('#ide .ride_win');
+    await rideWin.waitForExist();
 
     await keys(c, ')ED f', Key.Enter);
-    await edit_trace.waitForExist();
+    await editTrace.waitForExist();
     await waitForEditor(c);
 
     await keys(c, Key.Enter, '2');
@@ -89,19 +108,19 @@ test(
     text = await copiedText(c, `f${eol}2`);
     t.is(text, `f${eol}2`);
 
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForPrompt(c);
 
     await keys(c, ')ED f', Key.Enter);
 
-    await edit_trace.waitForExist();
+    await editTrace.waitForExist();
     await waitForEditor(c);
     const reopenedLines = await c.execute(() => Object.values(D.ide.wins)
-      .find(w => w.name === 'f' && w.me).me.getModel().getLinesContent());
-    t.deepEqual(reopenedLines.map(line => line.trimStart()), ['f', '2']);
+      .find((w) => w.name === 'f' && w.me).me.getModel().getLinesContent());
+    t.deepEqual(reopenedLines.map((line) => line.trimStart()), ['f', '2']);
     const reopenedText = reopenedLines.join(eol);
     const clipboardSentinel = 'before reopened f copy';
-    await c.execute(value => navigator.clipboard.writeText(value), clipboardSentinel);
+    await c.execute((value) => navigator.clipboard.writeText(value), clipboardSentinel);
     await copiedText(c, clipboardSentinel);
 
     await keys(c, cc, 'a');
@@ -128,8 +147,8 @@ test(
 
     await keys(c, ')ED f', Key.Enter);
 
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await waitForEditor(c);
     await keys(c, Key.Enter, 'ab');
     await keys(c, Key.F2);
@@ -139,18 +158,17 @@ test(
     text = await copiedText(c, '⍝  ab', true);
     t.is(text.slice(-5), '⍝  ab');
 
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForPrompt(c);
-    await c.execute(() => { D.prf.floating(1) });
+    await c.execute(() => { D.prf.floating(1); });
     const main = await c.getWindowHandle();
     await keys(c, ')ED g', Key.Enter);
     // Find g in the reused pool webview; the newest handle is its empty replacement.
     await c.waitUntil(async () => {
-      for (const handle of await c.getWindowHandles()) {
-        if (handle === main) continue;
+      for (const handle of (await c.getWindowHandles()).filter((h) => h !== main)) {
         await c.switchToWindow(handle);
         const ready = await c.execute(() => typeof D !== 'undefined' && D.ide
-          && Object.values(D.ide.wins).some(w => w !== D.ide.wins[0]
+          && Object.values(D.ide.wins).some((w) => w !== D.ide.wins[0]
             && w.name === 'g' && w.me && w.me.getModel()
             && w.me.getModel().getLineContent(1).trim() === 'g'));
         if (ready) return true;
@@ -187,18 +205,18 @@ test(
     await keys(c, 'Sol.foo');
     await keys(c, Key.Control, Key.Enter);
 
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await waitForEditor(c);
 
     await keys(c, Key.F2);
-    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some(w => w.me && w.me.getModel().getAllDecorations().some(d => d.options.glyphMarginClassName === 'breakpoint'))), { timeout: 10000, timeoutMsg: 'Breakpoint decoration did not appear' });
+    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some((w) => w.me && w.me.getModel().getAllDecorations().some((d) => d.options.glyphMarginClassName === 'breakpoint'))), { timeout: 10000, timeoutMsg: 'Breakpoint decoration did not appear' });
     await keys(c, Key.Escape);
 
-    const ride_win = await c.$('#ide .ride_win');
-    await ride_win.waitForExist();
+    const rideWin = await c.$('#ide .ride_win');
+    await rideWin.waitForExist();
 
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForPrompt(c);
     await keys(c, "⎕STOP 'Sol.foo'", Key.Enter);
     await c.waitUntil(async () => (await c.execute(sessionLastLines, 2))[0] === '1', { timeout: 10000 });
@@ -227,18 +245,18 @@ test(
     await keys(c, 'Sol.foo');
     await keys(c, Key.Control, Key.Enter);
 
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await waitForEditor(c);
 
     await keys(c, Key.F2);
-    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some(w => w.me && w.me.getModel().getAllDecorations().some(d => d.options.glyphMarginClassName === 'breakpoint'))), { timeout: 10000, timeoutMsg: 'Breakpoint decoration did not appear' });
+    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some((w) => w.me && w.me.getModel().getAllDecorations().some((d) => d.options.glyphMarginClassName === 'breakpoint'))), { timeout: 10000, timeoutMsg: 'Breakpoint decoration did not appear' });
     await keys(c, Key.Escape);
 
-    const ride_win = await c.$('#ide .ride_win');
-    await ride_win.waitForExist();
+    const rideWin = await c.$('#ide .ride_win');
+    await rideWin.waitForExist();
 
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForPrompt(c);
     await keys(c, "⎕STOP 'Sol.foo'", Key.Enter);
     await c.waitUntil(async () => (await c.execute(sessionLastLines, 2))[0] === '1', { timeout: 10000 });

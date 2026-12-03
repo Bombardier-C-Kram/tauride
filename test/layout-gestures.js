@@ -1,14 +1,20 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
-const { initialModel, apply, check, withoutKnownBugs } = require('./_layout');
-const { perform, settle, assertNoModal, installDialogRecorders, focusObservable } = require('./_layout_driver');
+const {
+  initialModel, apply, check, withoutKnownBugs,
+} = require('./_layout');
+const {
+  perform, settle, assertNoModal, installDialogRecorders, focusObservable,
+} = require('./_layout_driver');
 const { click, drag, frame } = require('./_utils');
 
 // Gestures change the layout outside the model's actions. After each one the expected model is
 // built here, and the snapshot has to pass the same check() as the walks.
 
 const nativeTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
-const DEFAULT_PREFS = { wse: 0, dbg: 0, lbar: 1, sbar: 1, showEditorToolbar: 1, floating: 0, floatSingle: 0 };
+const DEFAULT_PREFS = {
+  wse: 0, dbg: 0, lbar: 1, sbar: 1, showEditorToolbar: 1, floating: 0, floatSingle: 0,
+};
 const TIMEOUT = 10000;
 
 const start = async (t, prefs = {}) => {
@@ -17,15 +23,23 @@ const start = async (t, prefs = {}) => {
   await app.start();
   const c = app.client;
   const all = { ...DEFAULT_PREFS, ...prefs };
-  await c.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, all);
-  // Native input goes to the window with the OS focus, which cannot be observed without a window manager.
-  if (focusObservable()) await c.waitUntil(() => c.execute(async () => {
-    await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
-    return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
-  }), { timeout: TIMEOUT, timeoutMsg: 'The main window did not take the OS focus' });
+  await c.execute((p) => {
+    D.prf.indentOnOpen(0);
+    for (const k of Object.keys(p)) D.prf[k](p[k]);
+  }, all);
+  // Native input goes to the window with the OS focus, which cannot be observed without a window
+  // manager.
+  if (focusObservable()) {
+    await c.waitUntil(() => c.execute(async () => {
+      await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
+      return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+    }), { timeout: TIMEOUT, timeoutMsg: 'The main window did not take the OS focus' });
+  }
   await settle(app);
-  return { app, c, model: initialModel(all), prev: null };
+  return {
+    app, c, model: initialModel(all), prev: null,
+  };
 };
 
 const act = async (ctx, action) => {
@@ -39,8 +53,10 @@ const gestured = (ctx, focus, focusLoss = false) => { ctx.model = apply(ctx.mode
 // Checks the layout after a gesture against `ctx.model` and returns the snapshot.
 const verify = async (t, ctx, label) => {
   await installDialogRecorders(ctx.app);
-  await ctx.c.waitUntil(() => ctx.c.execute(() => document.querySelectorAll('.lm_dragProxy').length === 0),
-    { timeout: TIMEOUT, interval: 100, timeoutMsg: `${label}: the drag proxy is still shown` });
+  await ctx.c.waitUntil(
+    () => ctx.c.execute(() => document.querySelectorAll('.lm_dragProxy').length === 0),
+    { timeout: TIMEOUT, interval: 100, timeoutMsg: `${label}: the drag proxy is still shown` },
+  );
   const snap = await settle(ctx.app);
   t.deepEqual(withoutKnownBugs(check(snap, ctx.model, ctx.prev), ctx.model), [], label);
   await assertNoModal(ctx.app);
@@ -51,7 +67,9 @@ const verify = async (t, ctx, label) => {
 const paneOf = (snap, id) => snap.windows[0].ide.panes.find((p) => p.id === id);
 
 const centreOf = (c, selector, text) => c.execute((sel, name) => {
-  const el = [...document.querySelectorAll(sel)].find((e) => name == null || e.textContent.trim() === name);
+  const el = [
+    ...document.querySelectorAll(sel),
+  ].find((e) => name == null || e.textContent.trim() === name);
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -70,7 +88,10 @@ const stacks = (c) => c.execute(() => [...document.querySelectorAll('.lm_stack')
   return {
     tabs: [...s.querySelectorAll('.lm_tab')].map((t) => t.textContent.trim()),
     active: active && active.textContent.trim(),
-    left: r.left, top: r.top, width: r.width, height: r.height,
+    left: r.left,
+    top: r.top,
+    width: r.width,
+    height: r.height,
   };
 }));
 
@@ -79,13 +100,18 @@ const stacks = (c) => c.execute(() => [...document.querySelectorAll('.lm_stack')
 const dropPoint = async (c, side) => {
   const r = await c.execute(() => {
     const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
-    return { left: b.left, top: b.top, width: b.width, height: b.height };
+    return {
+      left: b.left, top: b.top, width: b.width, height: b.height,
+    };
   });
-  const at = { left: [0.125, 0.5], right: [0.875, 0.5], top: [0.5, 0.125], bottom: [0.5, 0.875] }[side];
+  const at = {
+    left: [0.125, 0.5], right: [0.875, 0.5], top: [0.5, 0.125], bottom: [0.5, 0.875],
+  }[side];
   return { x: r.left + r.width * at[0], y: r.top + r.height * at[1] };
 };
 
-// The window rect once three samples 200 ms apart agree: a window still being positioned moves under the pointer.
+// The window rect once three samples 200 ms apart agree: a window still being positioned moves
+// under the pointer.
 const stableRect = async (c) => {
   let last = [];
   let rect;
@@ -99,7 +125,7 @@ const stableRect = async (c) => {
 
 const near = (t, got, want, tol, message) => t.true(Math.abs(got - want) <= tol, `${message}: ${got} vs ${want}`);
 
-test('drag editor tab beside session', async t => {
+test('drag editor tab beside session', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Beside' });
@@ -121,7 +147,7 @@ test('drag editor tab beside session', async t => {
   near(t, s.rect.top - s.above, e.rect.top - e.above, 5, 'the panes start at the same height');
 });
 
-test('drag editor tab below session', async t => {
+test('drag editor tab below session', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Below' });
@@ -135,7 +161,7 @@ test('drag editor tab below session', async t => {
   t.true(s.display !== 'none' && e.display !== 'none', 'both panes are visible');
 });
 
-test('drag editor tab into a stack', async t => {
+test('drag editor tab into a stack', async (t) => {
   t.timeout(60000);
   // The session's own tab header is hidden, so it cannot take a tab; an editor stack can.
   const ctx = await start(t);
@@ -171,7 +197,7 @@ test('drag editor tab into a stack', async t => {
   t.is((a.active ? b : a).display, 'none', 'the inactive tab is hidden');
 });
 
-test('drag splitter', async t => {
+test('drag splitter', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Split' });
@@ -189,7 +215,7 @@ test('drag splitter', async t => {
   near(t, e1.monaco.width, e1.rect.width, 2, 'Monaco fits the editor pane');
 });
 
-test('maximise and restore buttons', async t => {
+test('maximise and restore buttons', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Max' });
@@ -234,7 +260,7 @@ test('maximise and restore buttons', async t => {
   }
 });
 
-test('close button on unmodified editor', async t => {
+test('close button on unmodified editor', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Closing' });
@@ -250,17 +276,19 @@ test('close button on unmodified editor', async t => {
   t.truthy(close);
   t.is(visible.length, 1, 'one close button is shown');
   await click(ctx.c, visible[0]);
-  await ctx.c.waitUntil(() => ctx.c.execute(() => !Object.keys(D.ide.wins).some((k) => +k)),
-    { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the editor did not close' });
+  await ctx.c.waitUntil(
+    () => ctx.c.execute(() => !Object.keys(D.ide.wins).some((k) => +k)),
+    { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the editor did not close' },
+  );
   ctx.model = apply(ctx.model, { type: 'close', id: editor, via: 'button' });
   const snap = await verify(t, ctx, 'after the click');
-  const ide = snap.windows[0].ide;
+  const { ide } = snap.windows[0];
   t.false(ide.panes.some((p) => p.id === editor), 'the pane is gone from the panes');
   t.false(ide.gl.includes(editor), 'the pane is gone from the GoldenLayout components');
   t.false(ide.wins.includes(editor), 'the pane is gone from D.ide.wins');
 });
 
-nativeTest('title bar drag moves floating window', async t => {
+nativeTest('title bar drag moves floating window', async (t) => {
   t.timeout(60000);
   const ctx = await start(t, { floating: 1, floatSingle: 1 });
   await act(ctx, { type: 'openEditor', name: 'Moving' });
@@ -291,12 +319,14 @@ nativeTest('title bar drag moves floating window', async t => {
   near(t, moved.width, rect.width, 2, 'the window width is unchanged');
   near(t, moved.height, rect.height, 2, 'the window height is unchanged');
   const after = await verify(t, ctx, 'after the drag');
-  const [a, b] = [before, after].map((snap) => snap.windows.find((x) => x.label === label).ide.panes[0]);
+  const [a, b] = [before, after].map(
+    (snap) => snap.windows.find((x) => x.label === label).ide.panes[0],
+  );
   t.is(b.text, a.text, 'the editor text is unchanged');
   t.deepEqual(b.selection, a.selection, 'the selection is unchanged');
 });
 
-nativeTest('edge drag resizes main window', async t => {
+nativeTest('edge drag resizes main window', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Resizing' });
@@ -313,7 +343,9 @@ nativeTest('edge drag resizes main window', async t => {
   }, { timeout: TIMEOUT, interval: 100, timeoutMsg: `the window did not grow: ${JSON.stringify(rect)} ${JSON.stringify(f)}` });
   near(t, grown.width - rect.width, 120, 5, 'the width grew by the drag distance');
   near(t, grown.height - rect.height, 80, 5, 'the height grew by the drag distance');
-  ctx.model = apply(ctx.model, { type: 'resize', target: 'main', width: grown.width, height: grown.height });
+  ctx.model = apply(ctx.model, {
+    type: 'resize', target: 'main', width: grown.width, height: grown.height,
+  });
   gestured(ctx, ctx.model.panes[0].id);
   await verify(t, ctx, 'after the drag');
 });

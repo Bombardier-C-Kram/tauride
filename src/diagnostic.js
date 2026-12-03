@@ -1,5 +1,5 @@
 // Text controls shared by the About dialog and protocol log.
-(function () {
+(function diagnosticModule() {
   function createDiagnosticText(root, close) {
     const field = root.querySelector('textarea[readonly]');
     const copyButton = root.querySelector('[data-diagnostic=copy]');
@@ -22,15 +22,17 @@
 
     const updateCopy = () => { copyButton.disabled = field.selectionStart === field.selectionEnd; };
     const updateCount = () => {
-      count.textContent = query.value ? (matches.length ? `${current + 1} of ${matches.length}` : 'No matches') : '';
+      let text = '';
+      if (query.value) text = matches.length ? `${current + 1} of ${matches.length}` : 'No matches';
+      count.textContent = text;
     };
     const scan = () => {
       matches.length = 0;
       if (!query.value) return;
       const escaped = query.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      for (const match of field.value.matchAll(new RegExp(escaped, 'gi'))) {
+      Array.from(field.value.matchAll(new RegExp(escaped, 'gi'))).forEach((match) => {
         matches.push({ start: match.index, end: match.index + match[0].length });
-      }
+      });
     };
     const matchPosition = (match) => {
       const style = getComputedStyle(field);

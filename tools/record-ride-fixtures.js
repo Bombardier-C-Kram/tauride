@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console, no-restricted-syntax, no-await-in-loop, global-require */
+/* eslint-disable global-require */
 // Records the RIDE transcripts that test/_ride_fake.js replays.
 //
 //   npm run record:ride-fixtures

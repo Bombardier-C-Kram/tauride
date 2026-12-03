@@ -21,13 +21,24 @@ function load() {
     versionInfo: { version: '4.8' },
     ipc: { server: { broadcast: (_, caption) => captions.push(caption) } },
   };
-  const context = vm.createContext({ D, I, document, toggleStats() {}, clearTimeout() {} });
+  const context = vm.createContext({
+    D, I, document, toggleStats() {}, clearTimeout() {},
+  });
   vm.runInContext(source, context);
   const ide = Object.assign(Object.create(D.IDE.prototype), {
-    connected: 1, hasSubscribe: true, wsid: 'ws', host: 'localhost', port: 4502,
-    profile: 'default', dom: { classList: { add() {} } }, updateInputState() {},
-    saveRequests: new Map(), pasteSources: new Set(), pasteFinishes: new Map(),
-    pasteStarts: new Map(), wins: { 0: { die() {} } },
+    connected: 1,
+    hasSubscribe: true,
+    wsid: 'ws',
+    host: 'localhost',
+    port: 4502,
+    profile: 'default',
+    dom: { classList: { add() {} } },
+    updateInputState() {},
+    saveRequests: new Map(),
+    pasteSources: new Set(),
+    pasteFinishes: new Map(),
+    pasteStarts: new Map(),
+    wins: { 0: { die() {} } },
   });
   context.ide = ide;
   D.ide = ide;
@@ -36,17 +47,32 @@ function load() {
     const end = source.indexOf(`    ${next}(`, start);
     return vm.runInContext(`({${source.slice(start, end)}}).${name}`, context);
   }
-  const status = handler('InterpreterStatus', 'ReplyFormatCode');
+  const interpreterStatus = handler('InterpreterStatus', 'ReplyFormatCode');
   const unknownStart = source.indexOf('    UnknownCommand(');
   const unknownEnd = source.indexOf('\n  };', unknownStart);
   const unknown = vm.runInContext(`({${source.slice(unknownStart, unknownEnd)}}).UnknownCommand`, context);
-  return { ide, document, captions, status, unknown,
-    renderTemplate(value) { title = value; ide.updTitle(); } };
+  return {
+    ide,
+    document,
+    captions,
+    status: interpreterStatus,
+    unknown,
+    renderTemplate(value) { title = value; ide.updTitle(); },
+  };
 }
 
 function status(tid) {
-  return { ML: 1, IO: 1, SI: 0, TRAP: 0, DQ: 0, NumThreads: 1,
-    CompactCount: 0, GarbageCount: 0, ...tid };
+  return {
+    ML: 1,
+    IO: 1,
+    SI: 0,
+    TRAP: 0,
+    DQ: 0,
+    NumThreads: 1,
+    CompactCount: 0,
+    GarbageCount: 0,
+    ...tid,
+  };
 }
 
 test('caption shows an unknown thread until status reports a valid nonnegative integer', () => {
@@ -112,8 +138,12 @@ test('legacy title-only mode does not poll threads', () => {
   let timers = 0;
   const ide = { floating: false, hasSubscribe: false, getStats() { polls += 1; } };
   const D = { prf: { sbar: () => statusBar, title: () => 'thread {TID}', dbg: () => 0 } };
-  const context = vm.createContext({ ide, D,
-    setInterval() { timers += 1; return timers; }, clearInterval() { timers -= 1; } });
+  const context = vm.createContext({
+    ide,
+    D,
+    setInterval() { timers += 1; return timers; },
+    clearInterval() { timers -= 1; },
+  });
   const toggleStats = vm.runInContext(`(() => { let statsTid = 0; ${source.slice(start, end)}; return toggleStats; })()`, context);
   toggleStats();
   assert.equal(polls, 0);
@@ -133,7 +163,7 @@ test('status subscriptions pass the protocol send guard while the interpreter is
   const end = cn.indexOf('\n    };', start) + '\n    };'.length;
   const sent = [];
   const D = { ide: { promptType: 0 } };
-  vm.runInNewContext(cn.slice(start, end), { D, sendEach: messages => sent.push(...messages) });
+  vm.runInNewContext(cn.slice(start, end), { D, sendEach: (messages) => sent.push(...messages) });
   D.send('Subscribe', { status: ['statusfields'] });
   D.send('Subscribe', { status: [] });
   D.send('Execute', { text: '1+1\n' });
@@ -153,15 +183,26 @@ test('floating caption event updates the focused mounted editor and tolerates a 
   const D = {
     ide,
     IDE: function IDE() { return ide; },
-    ipc: { config: {}, connectTo: (_, ready) => ready(),
-      of: { ride_master: { on: (name, listener) => { handlers[name] = listener; }, emit() {} } } },
+    ipc: {
+      config: {},
+      connectTo: (_, ready) => ready(),
+      of: { ride_master: { on: (name, listener) => { handlers[name] = listener; }, emit() {} } },
+    },
   };
   vm.runInNewContext(ipcSource, { D, window: {}, setTimeout() {} });
   D.IPC_Client(46001);
-  const first = { id: 1, container: {}, title: 'first-old',
-    updateTitle() { this.title = `first-${ide.caption}`; } };
-  const second = { id: 2, container: {}, title: 'second-old',
-    updateTitle() { this.title = `second-${ide.caption}`; } };
+  const first = {
+    id: 1,
+    container: {},
+    title: 'first-old',
+    updateTitle() { this.title = `first-${ide.caption}`; },
+  };
+  const second = {
+    id: 2,
+    container: {},
+    title: 'second-old',
+    updateTitle() { this.title = `second-${ide.caption}`; },
+  };
   ide.wins = { 1: first, 2: second };
   ide.focusedWin = second;
   handlers.caption('thread 7');

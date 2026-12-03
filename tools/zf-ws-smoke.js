@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console, no-await-in-loop, max-len */
+/* eslint-disable max-len */
 // Drives the zero-footprint bundle (node mk zf) in headless Chrome against a
 // fake RIDE WebSocket server (fake-ride.js, scripted by fake-ride-script.js),
 // covering what zf-smoke.js cannot: the WebSocket queue in src/init.js, a line

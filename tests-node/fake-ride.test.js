@@ -1,4 +1,4 @@
-/* eslint-disable no-await-in-loop, max-len, no-bitwise, no-restricted-syntax */
+/* eslint-disable max-len, no-bitwise */
 /* global BigInt */
 const test = require('node:test');
 const assert = require('node:assert');

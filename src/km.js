@@ -72,6 +72,7 @@
         navigator.clipboard.readText().then((text) => {
           me.executeEdits('D', me.getSelections().map((range) => ({ range, text, forceMoveMarkers: true })));
         }, (error) => {
+          // eslint-disable-next-line no-console -- reported in the webview log
           console.log('Failed to read clipboard', error);
         });
       }
@@ -167,7 +168,9 @@
         ['Character matrix', '-'], ['Array notation', '⋄'], ['Namespace', '⍟'], ['Class', '○']];
       D.util.stringDialog({ title: 'New item', text: 'Name:', token: `nwi-name-${Date.now()}` }, (name) => {
         if (!name || !/^[\w∆⍙#.⎕]+$/.test(name)) return;
-        D.util.optionsDialog({ title: 'New item', text: `Kind of ${name}:`, token: `nwi-kind-${Date.now()}`, options: kinds.map((k) => k[0]).concat('Cancel') }, (i) => {
+        D.util.optionsDialog({
+          title: 'New item', text: `Kind of ${name}:`, token: `nwi-kind-${Date.now()}`, options: kinds.map((k) => k[0]).concat('Cancel'),
+        }, (i) => {
           if (!(i >= 0 && i < kinds.length)) return;
           D.silex(`'${kinds[i][1]}'⎕ED'${name}'`).catch((e) => toastr.error(e.message, 'New item'));
         });
@@ -185,7 +188,8 @@
           properties: ['openFile'],
         };
         const owner = D.ide;
-        const x = window.__RIDE__ ? (await D.el.dialog.showOpenDialog(D.wm.main().native, options)).filePaths
+        const x = window.__RIDE__
+          ? (await D.el.dialog.showOpenDialog(D.wm.main().native, options)).filePaths
           : D.el.dialog.showOpenDialogSync(D.wm.main().native, options);
         if (!x || !x.length || D.ide !== owner || !owner.connected) return;
         const [v] = x;
@@ -249,6 +253,7 @@
           openURI(url);
         },
         (e) => {
+          // eslint-disable-next-line no-console -- reported in the webview log
           console.log(e.msg);
           if (e.supported) return;
           s = s.toLowerCase();
@@ -432,15 +437,16 @@
     'Rc', 'LW', 'RW', 'Lw', 'Rw', 'Uc', 'Dc', 'Ll', 'Rl', 'Ul', 'Dl', 'Us', 'Ds', 'DD', 'DH', 'BH', // 40
     'BP', 'AB', 'HT', 'TH', 'RM', 'CB', 'PR', 'SR', 'IS', 'TL', 'UA', 'AO', 'DO', 'GL', 'CH', 'PU', // 50
     'PA', 'SA', 'RZ', 'AC', 'MA', 'OF', 'FS', 'FA', 'TT', 'FT', 'PL', null, null, null, null, null, // 60
-    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, // 70
+    // 70
+    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
     null, null, null, null, null, null, 'TO', 'MO', null, null, null, null, null, 'S1', 'S2', 'OS', // 80
     'IG', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, // 90
   ];
   const defCmd = (x) => {
     const c = D.commands;
     c[x] || (c[x] = (me) => {
-        const h = me.dyalogCmds;
-        (h && h[x]) ? h.execCommand(x) : $.alert(`Command ${x} not implemented.`);
+      const h = me.dyalogCmds;
+      (h && h[x]) ? h.execCommand(x) : $.alert(`Command ${x} not implemented.`);
     });
   };
   ('CLS CBP EMI MA AC IT VAL indentOrComplete indentMoreOrAutocomplete STL TVO TVB'
@@ -475,10 +481,10 @@
         return;
       }
     }
-    const ide = D.ide;
+    const { ide } = D;
     if (!ide) return;
     const widget = command === 'SC' || command === 'RP';
-    const w = Object.values(ide.wins).find(win => win.me && win.me.hasTextFocus
+    const w = Object.values(ide.wins).find((win) => win.me && win.me.hasTextFocus
       && (win.me.hasTextFocus() || (widget && win.me.hasWidgetFocus())));
     if (!w) return;
     if ((command === 'SI' || command === 'FX') && (!ide.connected || ide.dead)) return;
@@ -493,9 +499,9 @@
       if (!ed.keybindingDisposables) {
         me.onDidDispose(() => {
           ed.keybindingsDisposed = true;
-          ed.keybindingDisposables.forEach(binding => binding.dispose());
+          ed.keybindingDisposables.forEach((binding) => binding.dispose());
         });
-      } else ed.keybindingDisposables.forEach(binding => binding.dispose());
+      } else ed.keybindingDisposables.forEach((binding) => binding.dispose());
       ed.keybindingDisposables = [];
     }
     // Monaco's dynamic keybinding service is shared by all editors.
@@ -591,7 +597,7 @@
       { command: '-editor.action.formatDocument', keybinding: 0 },
       ...(D.mac ? ['actions.find', 'editor.action.startFindReplaceAction',
         'editor.action.commentLine', 'editor.action.quickCommand']
-        .map(command => ({ command: `-${command}`, keybinding: 0 })) : []),
+        .map((command) => ({ command: `-${command}`, keybinding: 0 })) : []),
     ]);
   };
   const l = {

@@ -1,6 +1,7 @@
-const { Key } = require('webdriverio');
 const test = require('ava');
+const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
+
 const nativeTest = process.platform === 'darwin' ? test : test.skip;
 
 tfw.init({ src: 'se', interpreter: true });
@@ -9,20 +10,26 @@ async function mainEditorState(c) {
   return c.execute(() => {
     const editor = D.ide.wins[0].me;
     const range = editor.getSelection();
-    return { text: editor.getModel().getValue(),
-      selection: [range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn] };
+    return {
+      text: editor.getModel().getValue(),
+      selection: [range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn],
+    };
   });
 }
 
 async function openPreferences(c) {
   const main = await c.getWindowHandle();
   await c.execute(() => D.commands.PRF());
-  await c.waitUntil(async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences window did not connect' });
+  await c.waitUntil(
+    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+    { timeout: 10000, timeoutMsg: 'Preferences window did not connect' },
+  );
   const label = await c.execute(() => D.prf_bw.win.label);
   await c.switchToWindow(label);
-  await c.waitUntil(async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'Preferences did not open' });
+  await c.waitUntil(
+    async () => c.execute(() => !I.prf_dlg.hidden),
+    { timeout: 10000, timeoutMsg: 'Preferences did not open' },
+  );
   return { main, label };
 }
 
@@ -31,8 +38,10 @@ async function showTab(c, name) {
     const link = document.querySelector(`#prf_nav a[href="#${tab}"]`);
     link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   }, name);
-  await c.waitUntil(async () => c.execute(tab => !document.getElementById(tab).hidden, name),
-    { timeout: 10000, timeoutMsg: `Preferences ${name} tab did not open` });
+  await c.waitUntil(
+    async () => c.execute((tab) => !document.getElementById(tab).hidden, name),
+    { timeout: 10000, timeoutMsg: `Preferences ${name} tab did not open` },
+  );
 }
 
 async function focusNativeWindow(c) {
@@ -48,8 +57,12 @@ async function focusNativeWindow(c) {
 async function selectedField(c, selector) {
   return c.execute((target) => {
     const field = document.querySelector(target);
-    return { value: field.value, start: field.selectionStart, end: field.selectionEnd,
-      focused: document.activeElement === field };
+    return {
+      value: field.value,
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      focused: document.activeElement === field,
+    };
   }, selector);
 }
 
@@ -116,8 +129,10 @@ nativeTest('physical Cmd+A replaces the focused Preferences Title text', async (
   await keys(c, Key.Command, 'a');
   await assertFieldSelected(t, c, '#title_inp');
   await keys(c, 'thread ');
-  await c.waitUntil(async () => (await selectedField(c, '#title_inp')).value === 'thread ',
-    { timeout: 10000, timeoutMsg: 'Typing did not replace the selected Title text' });
+  await c.waitUntil(
+    async () => (await selectedField(c, '#title_inp')).value === 'thread ',
+    { timeout: 10000, timeoutMsg: 'Typing did not replace the selected Title text' },
+  );
   await c.switchToWindow(main);
   t.deepEqual(await mainEditorState(c), originalMain, 'Cmd+A leaves the session alone');
 });
@@ -139,8 +154,10 @@ nativeTest('Select All in one session leaves another session’s Preferences sel
   const secondId = await c.execute(() => D.wm.newSession({ RIDE_SPAWN: D.lastSpawnedExe }));
   t.truthy(secondId, 'second session opened');
   await c.switchToWindow(`w${secondId}`);
-  await c.waitUntil(async () => c.execute(() => !!(D.ide && D.ide.wins[0] && D.ide.wins[0].me)),
-    { timeout: 30000, timeoutMsg: 'Second session did not connect' });
+  await c.waitUntil(
+    async () => c.execute(() => !!(D.ide && D.ide.wins[0] && D.ide.wins[0].me)),
+    { timeout: 30000, timeoutMsg: 'Second session did not connect' },
+  );
   const { main: foregroundMain } = await openPreferences(c);
   await showTab(c, 'title');
   await c.execute(() => {
@@ -155,9 +172,11 @@ nativeTest('Select All in one session leaves another session’s Preferences sel
 
   await c.switchToWindow(background);
   const after = await selectedField(c, '#title_inp');
-  t.deepEqual([after.value, after.start, after.end],
+  t.deepEqual(
+    [after.value, after.start, after.end],
     [backgroundField.value, backgroundField.start, backgroundField.end],
-    'background Preferences keeps its text and partial selection');
+    'background Preferences keeps its text and partial selection',
+  );
   await c.switchToWindow(backgroundMain);
   t.deepEqual(await mainEditorState(c), backgroundEditor, 'background session editor is unchanged');
   await c.switchToWindow(foregroundMain);

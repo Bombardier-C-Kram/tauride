@@ -7,7 +7,7 @@
 // magic "RIDE", then the UTF-8 payload. The length counts the 8 header bytes.
 // Chunks of one batch are written one after another by design, and the
 // reader, replay and fake interpreter belong together.
-/* eslint-disable no-await-in-loop, max-classes-per-file */
+/* eslint-disable max-classes-per-file */
 const fs = require('node:fs');
 const net = require('node:net');
 const tls = require('node:tls');

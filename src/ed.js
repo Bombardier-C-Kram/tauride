@@ -82,7 +82,9 @@ D.Ed = function Ed(ide, opts) { // constructor
   });
   // Laying out inside the resize callback can resize the container again in
   // the same frame, which the browser reports as a ResizeObserver loop.
-  const meResize = new ResizeObserver(() => requestAnimationFrame(() => me.getModel() && me.layout()));
+  const meResize = new ResizeObserver(
+    () => requestAnimationFrame(() => me.getModel() && me.layout()),
+  );
   meResize.observe(ed.dom.querySelector('.ride_win_me'));
   me.onDidDispose(() => meResize.disconnect());
   ed.me = me;
@@ -273,8 +275,13 @@ D.Ed.prototype = {
     ed.breakpoints = !!x;
     ed.me.updateOptions({ glyphMargin: ed.isCode && ed.breakpoints });
   },
-  lineNumChars() { return this.isScript ? 13 : 5; }, // gutter width in characters (Monaco's default is 5); a script label "[l] [rel]" is wider than "[l]"
-  lineNumFmt() { // gutter formatter; inside a script, lines of a tradfn also get a function-relative number
+  lineNumChars() {
+    return this.isScript ? 13 : 5;
+  // gutter width in characters (Monaco's default is 5); a script label "[l] [rel]" is wider than
+  // "[l]"
+  },
+  // gutter formatter; inside a script, lines of a tradfn also get a function-relative number
+  lineNumFmt() {
     const ed = this;
     if (!D.prf.lineNums()) return 'off';
     let ver; let cachedModel; let rel;
@@ -447,7 +454,11 @@ D.Ed.prototype = {
       etype && ed.dom.classList.add(etype);
       (isAplan || ed.canBeAplan) && ed.dom.classList.add('variable');
     }
-    me.updateOptions({ folding: ed.isCode && !!D.prf.fold(), lineNumbers: ed.lineNumFmt(), lineNumbersMinChars: ed.lineNumChars() });
+    me.updateOptions({
+      folding: ed.isCode && !!D.prf.fold(),
+      lineNumbers: ed.lineNumFmt(),
+      lineNumbersMinChars: ed.lineNumChars(),
+    });
     if (ed.isCode && !(ed.specialWindow >= 16 && ed.specialWindow <= 24)
       && D.prf.indentOnOpen()) ed.RD(me);
     else ed.firstOpen = false;
@@ -516,7 +527,7 @@ D.Ed.prototype = {
     } else {
       ed.oText = ed.me.getValue();
       ed.oStop = ed.getStops(); // saved stops are now known to the interpreter
-      ed.isClosing &&D.send('CloseWindow', { win: ed.id });
+      ed.isClosing && D.send('CloseWindow', { win: ed.id });
     }
   },
   close() {
@@ -589,19 +600,25 @@ D.Ed.prototype = {
         }
         window.focus();
         const pending = D.util.optionsDialog({
-          title: 'Save?', options: ['Yes', 'No', 'Cancel'],
+          title: 'Save?',
+          options: ['Yes', 'No', 'Cancel'],
           text: `The object "${ed.name}" has changed.\nDo you want to save the changes?`,
         }, (r) => {
           delete ed.closePromptPending;
-          if (ed.ide.wins[ed.id] !== ed || !me.getModel() || !ed.ide.connected || ed.ide.dead) return;
+          if (ed.ide.wins[ed.id] !== ed || !me.getModel() || !ed.ide.connected || ed.ide.dead) {
+            return;
+          }
           if (r === 0) ed.EP(me);
           else if (r === 1) ed.QT(me);
           else ed.focus();
         });
-        if (pending && typeof pending.catch === 'function') pending.catch(error => {
-          delete ed.closePromptPending;
-          console.error(error);
-        });
+        if (pending && typeof pending.catch === 'function') {
+          pending.catch((error) => {
+            delete ed.closePromptPending;
+            // eslint-disable-next-line no-console -- reported in the webview log
+            console.error(error);
+          });
+        }
       }, 10);
     }
   },

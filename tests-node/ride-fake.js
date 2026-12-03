@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-syntax -- loops generate one test per case */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');

@@ -2,7 +2,6 @@
 // Prints per-file line and function coverage from an lcov file, then the total.
 // Usage: node tools/lcov-summary.js <lcov.info> [<base directory for file names>]
 // The table is also written to summary.txt beside the lcov file.
-'use strict';
 
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +14,9 @@ function parse(text) {
     const key = i < 0 ? line : line.slice(0, i);
     const val = i < 0 ? '' : line.slice(i + 1);
     if (key === 'SF') {
-      cur = { file: val, lf: 0, lh: 0, fnf: 0, fnh: 0 };
+      cur = {
+        file: val, lf: 0, lh: 0, fnf: 0, fnh: 0,
+      };
       files.push(cur);
     } else if (key === 'end_of_record') {
       cur = null;
@@ -34,7 +35,9 @@ function format(files, base) {
     .sort((a, b) => a.name.localeCompare(b.name));
   const total = rows.reduce((t, f) => ({
     lf: t.lf + f.lf, lh: t.lh + f.lh, fnf: t.fnf + f.fnf, fnh: t.fnh + f.fnh,
-  }), { lf: 0, lh: 0, fnf: 0, fnh: 0 });
+  }), {
+    lf: 0, lh: 0, fnf: 0, fnh: 0,
+  });
   const width = Math.max(4, ...rows.map((r) => r.name.length));
   const line = (name, r) => `${name.padEnd(width)}  ${pct(r.lh, r.lf).padStart(7)} ${`${r.lh}/${r.lf}`.padStart(11)}  ${pct(r.fnh, r.fnf).padStart(7)} ${`${r.fnh}/${r.fnf}`.padStart(9)}`;
   return [

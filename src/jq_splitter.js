@@ -1,4 +1,3 @@
-/* eslint-disable no-underscore-dangle */
 // based on http://methvin.com/splitter (which is dual-licensed MIT,GPL)
 $.fn.splitter = function splitter(args) {
   const opt = args || {};

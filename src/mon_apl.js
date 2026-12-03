@@ -555,7 +555,8 @@
                 }
                 offset += x.length;
               } else if ((m = sm.match(/^[+\-×÷⌈⌊|⍳⍸?*⍟○!⌹<≤=≥>≠≡≢∊⍷∪∩~∧∨⍲⍱⍴,⍪⌽⊖⍉↑↓⊆⊂⊃⌷⍋⍒⊤⊥⍕⍎⊣⊢→^∣]+/))) {
-                // Stop the run where an idiom starts, so that "+⍴⍴" is not swallowed whole as functions.
+                // Stop the run where an idiom starts, so that "+⍴⍴" is not swallowed whole as
+                // functions.
                 let len = 1;
                 while (len < m[0].length && !D.syntax.idiomsRE.test(sm.slice(len))) len += 1;
                 addToken(offset, 'keyword.function');
@@ -675,8 +676,12 @@
     let cache = stateCache.get(model);
     if (!cache || cache.version !== model.getVersionId() || cache.generation !== stateGeneration
       || cache.provider !== provider) {
-      cache = { version: model.getVersionId(), generation: stateGeneration,
-        provider, states: [provider.getInitialState()] };
+      cache = {
+        version: model.getVersionId(),
+        generation: stateGeneration,
+        provider,
+        states: [provider.getInitialState()],
+      };
       stateCache.set(model, cache);
     }
     const target = Math.min(Math.max(line, 0), model.getLineCount());
@@ -688,7 +693,8 @@
   };
   D.aplState = getState;
   // True when a manual completion request would find nothing to offer, because the word left of
-  // the cursor is shorter than the autocompletion threshold. Monaco would then show "No suggestions."
+  // the cursor is shorter than the autocompletion threshold. Monaco would then show "No
+  // suggestions."
   D.acBelowLimit = (me) => {
     const model = me.getModel();
     const { lineNumber: l, column: c } = me.getPosition();
@@ -1197,8 +1203,7 @@
     acProviders.push(ml.registerCompletionItemProvider('apl', ac));
     acProviders.push(ml.registerCompletionItemProvider('apl-session', ac));
     D.prf.prefixKey((x) => {
-      let p;
-      while (p = acProviders.pop()) p.dispose();
+      while (acProviders.length) acProviders.pop().dispose();
       const acs = aplCompletions(x);
       acProviders.push(ml.registerCompletionItemProvider('apl', acs));
       acProviders.push(ml.registerCompletionItemProvider('apl-session', acs));

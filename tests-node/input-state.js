@@ -1,19 +1,34 @@
+/* eslint-disable class-methods-use-this -- the test doubles are small classes */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
 
 function load() {
-  const I = { cn: {}, ide: { hidden: true, classList: { add() {} } }, sb: { hidden: false },
-    sb_busy: { hidden: true }, sb_input_state: { textContent: '' }, sb_busy_icon: { hidden: true } };
+  const I = {
+    cn: {},
+    ide: { hidden: true, classList: { add() {} } },
+    sb: { hidden: false },
+    sb_busy: { hidden: true },
+    sb_input_state: { textContent: '' },
+    sb_busy_icon: { hidden: true },
+  };
   for (const name of ['ml', 'io', 'trap', 'dq', 'cc', 'gc']) I[`sb_${name}`] = {};
   const pref = Object.assign(() => 0, { toggle() {} });
   const D = { prf: new Proxy({}, { get: () => pref }), InitHelp() {}, send() {} };
-  const context = vm.createContext({ D, I, clearTimeout() {}, setTimeout() {},
-    toggleStats() {}, updMenu() {}, eachWin: f => f(D.ide.wins[0]) });
+  const context = vm.createContext({
+    D,
+    I,
+    clearTimeout() {},
+    setTimeout() {},
+    toggleStats() {},
+    updMenu() {},
+    eachWin: (f) => f(D.ide.wins[0]),
+  });
   vm.runInContext(source, context);
   const ide = Object.assign(Object.create(D.IDE.prototype), {
     lbarRecreate() {}, updTitle() {}, updPW() {}, getStats() {}, quiescent: () => true,
@@ -22,7 +37,9 @@ function load() {
   const start = source.indexOf('  const ide = this;');
   const end = source.indexOf('  if (!ide.floating)', start);
   vm.runInContext(`(function(opts = {}) {${source.slice(start, end)}})`, context).call(ide);
-  const se = { promptType: 0, prompt(t) { this.promptType = t; }, focus() {}, die() {} };
+  const se = {
+    promptType: 0, prompt(t) { this.promptType = t; }, focus() {}, die() {},
+  };
   ide.wins = { 0: se };
   context.ide = ide;
   function handler(name, next) {
@@ -36,13 +53,17 @@ function load() {
     HadError: handler('HadError', 'GotoWindow'),
     UnknownCommand: vm.runInContext(`({${source.slice(source.indexOf('    UnknownCommand('), source.indexOf('\n  };', source.indexOf('    UnknownCommand(')))}}).UnknownCommand`, context),
   };
-  return { ide, se, I, handlers };
+  return {
+    ide, se, I, handlers,
+  };
 }
 
 const identity = { arch: 'U/64', apiVersion: 1, version: '20.0' };
 
 test('input availability distinguishes identification, all prompt modes, and unknown states', () => {
-  const { ide, se, I, handlers } = load();
+  const {
+    ide, se, I, handlers,
+  } = load();
   assert.equal(typeof ide.updateInputState, 'function', 'IDE must render input availability');
   ide.updateInputState();
   assert.equal(I.sb_input_state.textContent, 'Interpreter unavailable');
@@ -89,19 +110,29 @@ test('floating editors do not present an unsynchronized session input state', ()
   assert.equal(I.sb_busy.hidden, true);
 });
 
-
 test('browser socket closure calls die on its captured IDE', () => {
   const init = fs.readFileSync(path.join(root, 'src/init.js'), 'utf8');
   const start = init.indexOf('      const ws = new WebSocket');
   const end = init.indexOf('\n    }\n    // Tauri', start);
   const sockets = [];
-  const D = { IDE: function IDE() { this.deaths = 0; this.die = () => { this.deaths += 1; }; D.ide = this; } };
+  const D = {
+    IDE: function IDE() {
+      this.deaths = 0;
+      this.die = () => { this.deaths += 1; };
+      D.ide = this;
+    },
+  };
   class WebSocket {
     constructor() { sockets.push(this); this.readyState = 0; }
+
     send() {}
   }
-  const context = vm.createContext({ D, WebSocket, I: { splash: {} },
-    loc: { protocol: 'http:', host: 'localhost' } });
+  const context = vm.createContext({
+    D,
+    WebSocket,
+    I: { splash: {} },
+    loc: { protocol: 'http:', host: 'localhost' },
+  });
   const connect = vm.runInContext(`(() => {${init.slice(start, end)}})`, context);
   connect();
   const first = D.ide;

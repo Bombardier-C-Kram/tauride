@@ -1,5 +1,4 @@
 // The tests drive the socket's event entry point, which the shim names _event.
-/* eslint-disable no-underscore-dangle */
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs');

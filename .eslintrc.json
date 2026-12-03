@@ -21,6 +21,13 @@
         "toastr":true
 
     },
+    "settings": {
+        // ava is ESM-only and published through a package.json "exports" map, which
+        // eslint-import-resolver-node does not read, so import/no-unresolved cannot
+        // find it. It is a devDependency (package.json); declaring it a core module
+        // stops the resolver from looking.
+        "import/core-modules": ["ava"]
+    },
     "rules" : {
         "no-nested-ternary": "warn",
         "no-plusplus":["error", {"allowForLoopAfterthoughts": true}],
@@ -29,6 +36,25 @@
         "no-cond-assign": ["error", "except-parens"],
         "no-unused-expressions":["error", { "allowShortCircuit": true, "allowTernary": true }],
         "no-param-reassign":["error", { "props": false }],
-        "no-underscore-dangle": ["error", { "allowAfterThis": true }]
-    }
+        // Ride's private-member convention is a leading underscore, and the shim
+        // keeps Node-compatible underscore fields (for example _handle) that
+        // callers read.
+        "no-underscore-dangle": "off",
+        // RIDE protocol field names such as special_window come from the
+        // interpreter; properties cannot be renamed. Identifiers still must be camelCase.
+        "camelcase": ["error", { "properties": "never" }]
+    },
+    "overrides": [
+        {
+            // Tests wait step by step on purpose (each await depends on the previous
+            // one), tools print their results, and for...of is the clearest way to
+            // iterate in both.
+            "files": ["test/**", "tests-node/**", "tools/**"],
+            "rules": {
+                "no-await-in-loop": "off",
+                "no-restricted-syntax": "off",
+                "no-console": "off"
+            }
+        }
+    ]
 }

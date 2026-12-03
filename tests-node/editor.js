@@ -5,30 +5,49 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
-const source = file => fs.readFileSync(path.join(root, file), 'utf8');
+const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 function load(timers = {}) {
   const sent = []; const errors = []; const server = {}; const client = {};
-  const prefs = { lineNums: 1, indent: 4, indentMethods: 2, indentComments: true, prefixKey: '`' };
+  const prefs = {
+    lineNums: 1, indent: 4, indentMethods: 2, indentComments: true, prefixKey: '`',
+  };
   const D = {
-    informal: [], prf: new Proxy({}, { get: (_, key) => () => prefs[key] }),
-    mop: { then: fn => fn() }, bq: {}, bqbqc: {}, send: (...x) => sent.push(x),
-    wins: { 0: { dirty: {}, lineEditor: {}, lines: [], promptType: 1 } },
+    informal: [],
+    prf: new Proxy({}, { get: (_, key) => () => prefs[key] }),
+    mop: { then: (fn) => fn() },
+    bq: {},
+    bqbqc: {},
+    send: (...x) => sent.push(x),
+    wins: {
+      0: {
+        dirty: {}, lineEditor: {}, lines: [], promptType: 1,
+      },
+    },
     ipc: {
-      config: {}, log() {}, serve: fn => fn(), connectTo: (_, fn) => fn(),
+      config: {},
+      log() {},
+      serve: (fn) => fn(),
+      connectTo: (_, fn) => fn(),
       server: { on: (key, fn) => { server[key] = fn; }, start() {}, emit() {} },
       of: { ride_master: { on: (key, fn) => { client[key] = fn; }, emit() {} } },
     },
   };
   const languages = new Proxy({
-    CompletionItemKind: {}, CompletionItemInsertTextRule: {},
+    CompletionItemKind: {},
+    CompletionItemInsertTextRule: {},
     registerCompletionItemProvider: () => ({ dispose() {} }),
   }, { get: (obj, key) => obj[key] || (() => {}) });
   const context = vm.createContext({
-    D, $: { extend: Object.assign, err: x => errors.push(x), alert() {} }, console, toastr: { warning() {} }, setTimeout: timers.setTimeout || setTimeout, clearTimeout: timers.clearTimeout || clearTimeout,
+    D,
+    $: { extend: Object.assign, err: (x) => errors.push(x), alert() {} },
+    console,
+    toastr: { warning() {} },
+    setTimeout: timers.setTimeout || setTimeout,
+    clearTimeout: timers.clearTimeout || clearTimeout,
     monaco: { languages, Range: class {}, editor: { EndOfLinePreference: { LF: 0 } } },
   });
-  ['src/syntax_info.js', 'src/mon_apl.js', 'src/ed.js', 'src/ipc.js'].forEach(file => vm.runInContext(source(file), context));
+  ['src/syntax_info.js', 'src/mon_apl.js', 'src/ed.js', 'src/ipc.js'].forEach((file) => vm.runInContext(source(file), context));
   const km = source('src/km.js');
   D.commands = vm.runInContext(`({${km.slice(km.indexOf('    CAM()'), km.indexOf('    CAW()'))}})`, context);
   D.ide = { wins: {}, promptType: 1 };
@@ -38,12 +57,18 @@ function load(timers = {}) {
   const unknownStart = ideSource.indexOf('    UnknownCommand(');
   const unknownEnd = ideSource.indexOf('\n  };', unknownStart);
   const unknown = vm.runInContext(`({${ideSource.slice(unknownStart, unknownEnd)}})`, context).UnknownCommand;
-  return { D, sent, errors, server, client, clearReply, unknown };
+  return {
+    D, sent, errors, server, client, clearReply, unknown,
+  };
 }
 
 function editor(D, stops = [], saved = [], tc = 0) {
   return Object.assign(Object.create(D.Ed.prototype), {
-    tc, stop: new Set(stops), oStop: saved, updStops() {}, setStop() {},
+    tc,
+    stop: new Set(stops),
+    oStop: saved,
+    updStops() {},
+    setStop() {},
     setLineAttributes() { D.send('SetLineAttributes', {}); },
   });
 }
@@ -99,13 +124,13 @@ test('global clear collects multiple floating editors through the real IPC handl
   const floating = setupIPC(api);
   floating.wins = { 1: editor(D, [3], []), 2: editor(D, [2, 5], [2]), 3: editor(D, [], []) };
   D.ide.wins[4] = editor(D, [7], []);
-  [1, 2, 3].forEach(id => {
+  [1, 2, 3].forEach((id) => {
     const proxy = new D.IPC_WindowProxy(7, {});
     proxy.id = id; D.ide.wins[id] = proxy;
   });
   await D.commands.CAM();
   assert.equal(D.ide.unsavedStops, 3);
-  assert.equal(sent.filter(x => x[0] === 'ClearTraceStopMonitor').length, 1);
+  assert.equal(sent.filter((x) => x[0] === 'ClearTraceStopMonitor').length, 1);
   assert.equal(floating.wins[2].stop.size, 2);
   api.clearReply({ stops: 1, traces: 0, monitors: 0 });
   assert.equal(floating.wins[2].stop.size, 0);
@@ -131,7 +156,7 @@ test('a floating editor closing during collection completes the clear without st
 
 test('an unreachable floating editor reports an error and allows a new clear attempt', async () => {
   let timeout;
-  const api = load({ setTimeout: fn => { timeout = fn; return 1; }, clearTimeout() {} });
+  const api = load({ setTimeout: (fn) => { timeout = fn; return 1; }, clearTimeout() {} });
   const { D, sent, errors } = api;
   setupIPC(api);
   const proxy = new D.IPC_WindowProxy(7, {});
@@ -202,7 +227,11 @@ test('disconnect during stop collection prevents a delayed clear request', async
 test('save failures preserve generic fallback and carry explained state into floating editors', () => {
   const api = load(); const { D, errors } = api;
   const floating = setupIPC(api);
-  const ed = editor(D); ed.ide = floating; ed.dialogCount = 0; ed.isClosing = 1; floating.wins[1] = ed;
+  const ed = editor(D);
+  ed.ide = floating;
+  ed.dialogCount = 0;
+  ed.isClosing = 1;
+  floating.wins[1] = ed;
   const proxy = new D.IPC_WindowProxy(7, {}); proxy.id = 1;
   proxy.saved(1, true);
   assert.equal(errors.length, 0);
@@ -220,7 +249,11 @@ test('save failures preserve generic fallback and carry explained state into flo
 });
 
 function model(lines, version = 1) {
-  return { getVersionId: () => version, getLineCount: () => lines.length, getLineContent: i => lines[i - 1] };
+  return {
+    getVersionId: () => version,
+    getLineCount: () => lines.length,
+    getLineContent: (i) => lines[i - 1],
+  };
 }
 
 test('script numbering uses lexical tradfn boundaries, including recursive dfns', () => {
@@ -255,8 +288,10 @@ test('embedded newlines retain one editor source line and make the entity read o
   ]) {
     let rendered;
     const stop = {};
-    const ed = { id: 1, dom: { classList: { toggle() {} } }, updSize() {}, updateTitle() {}, me: { getModel: () => ({ getEOL: () => '\n', setValue: value => { rendered = value; throw stop; } }) } };
-    assert.throws(() => D.Ed.prototype.open.call(ed, { name: 'f', text, entityType: 1 }), error => error === stop);
+    const ed = {
+      id: 1, dom: { classList: { toggle() {} } }, updSize() {}, updateTitle() {}, me: { getModel: () => ({ getEOL: () => '\n', setValue: (value) => { rendered = value; throw stop; } }) },
+    };
+    assert.throws(() => D.Ed.prototype.open.call(ed, { name: 'f', text, entityType: 1 }), (error) => error === stop);
     assert.equal(rendered, expected);
     assert.equal(ed.isReadOnlyEntity, readonly);
   }

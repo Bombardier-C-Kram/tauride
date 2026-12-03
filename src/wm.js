@@ -25,7 +25,6 @@
     const { labelOf, idOf } = D.wmCore;
     const currentLabel = () => window.__TAURI_INTERNALS__.metadata.currentWindow.label;
 
-    // eslint-disable-next-line no-underscore-dangle
     const fileScheme = D.wmCore.fileSchemeFor(window.__RIDE__.platform);
     const appUrl = (u) => D.wmCore.appUrl(u, fileScheme);
 
@@ -54,7 +53,9 @@
     // changes and visibility in order.
     const sizing = new Map();
     const sizingOf = (label) => {
-      if (!sizing.has(label)) sizing.set(label, { min: null, pending: null, queue: Promise.resolve() });
+      if (!sizing.has(label)) {
+        sizing.set(label, { min: null, pending: null, queue: Promise.resolve() });
+      }
       return sizing.get(label);
     };
     const settle = () => new Promise((r) => { setTimeout(r, 300); });
@@ -117,7 +118,9 @@
 
       setTitle(t) { this.do('setTitle', () => this.ww.setTitle(t)); }
 
-      setContentBounds({ x, y, width, height }) {
+      setContentBounds({
+        x, y, width, height,
+      }) {
         if (x != null && y != null) this.do('setPosition', () => this.ww.setPosition(new LogicalPosition(x, y)));
         if (width && height) this.setContentSize(width, height);
       }
@@ -139,11 +142,19 @@
 
       contentBounds() {
         return this.ready
-          .then(() => Promise.all([this.ww.innerPosition(), this.ww.innerSize(), this.ww.scaleFactor()]))
+          .then(
+            () => Promise.all([
+              this.ww.innerPosition(),
+              this.ww.innerSize(),
+              this.ww.scaleFactor(),
+            ]),
+          )
           .then(([p, s, f]) => {
             const lp = p.toLogical(f);
             const ls = s.toLogical(f);
-            return { x: lp.x, y: lp.y, width: ls.width, height: ls.height };
+            return {
+              x: lp.x, y: lp.y, width: ls.width, height: ls.height,
+            };
           });
       }
 
@@ -186,7 +197,9 @@
         nextId += 1;
         const label = labelOf(id);
         const show = o.show !== false;
-        sizingOf(label).min = o.minWidth && o.minHeight ? new LogicalSize(o.minWidth, o.minHeight) : null;
+        sizingOf(label).min = o.minWidth && o.minHeight
+          ? new LogicalSize(o.minWidth, o.minHeight)
+          : null;
         pageLoad(label);
         const ww = new (WebviewWindow())(label, {
           url: appUrl(typeof url === 'function' ? url(id) : url),
@@ -220,10 +233,17 @@
         return W.monitorFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           .then((m) => m || W.currentMonitor())
           .then((m) => {
-            if (!m) return { x: 0, y: 0, width: window.screen.availWidth, height: window.screen.availHeight };
+            if (!m) {
+              return {
+                x: 0, y: 0, width: window.screen.availWidth, height: window.screen.availHeight,
+              };
+            }
             const f = m.scaleFactor;
             return {
-              x: m.position.x / f, y: m.position.y / f, width: m.size.width / f, height: m.size.height / f,
+              x: m.position.x / f,
+              y: m.position.y / f,
+              width: m.size.width / f,
+              height: m.size.height / f,
             };
           });
       },

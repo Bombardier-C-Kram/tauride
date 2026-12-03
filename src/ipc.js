@@ -1,6 +1,6 @@
 {
-  const pm = ('clearAllStops die execCommand focus insert open processAutocompleteReply prompt saved setTC stateChanged' +
-    ' update zoom ReplyFormatCode SetHighlightLine ValueTip').split(' ');
+  const pm = ('clearAllStops die execCommand focus insert open processAutocompleteReply prompt saved setTC stateChanged'
+    + ' update zoom ReplyFormatCode SetHighlightLine ValueTip').split(' ');
   D.IPC_Client = function IPCClient(winId) {
     // start IPC client
     D.ipc.config.id = `editor${winId}`;
@@ -13,7 +13,8 @@
       let errorHelpSequence = 0;
       const errorHelpQueries = new Map();
       D.errorHelpTarget = (token, line) => new Promise((resolve) => {
-        const request = ++errorHelpSequence;
+        errorHelpSequence += 1;
+        const request = errorHelpSequence;
         const timer = setTimeout(() => { errorHelpQueries.delete(request); resolve(null); }, 1500);
         errorHelpQueries.set(request, (id) => { clearTimeout(timer); resolve(id); });
         rm.emit('errorHelpTarget', { request, token, line });
@@ -34,17 +35,17 @@
         window.close();
       });
       // An editor may have closed by the time a message for it arrives.
-      pm.forEach(k => rm.on(k, ([id, ...x]) => { const w = D.ide.wins[id]; w && w[k](...x); }));
+      pm.forEach((k) => rm.on(k, ([id, ...x]) => { const w = D.ide.wins[id]; w && w[k](...x); }));
       rm.on('countUnsavedStops', ([id, request]) => {
         const w = D.ide.wins[id];
         rm.emit('clearAllStopsReply', [id, request, w ? w.countUnsavedStops() : 0]);
       });
       rm.on('caption', (c) => {
-        const ide = D.ide;
-        ide.caption = c;
-        const focused = ide.focusedWin;
-        const w = focused && ide.wins[focused.id] === focused && focused.container
-          ? focused : ide.getMRUWin();
+        const current = D.ide;
+        current.caption = c;
+        const focused = current.focusedWin;
+        const w = focused && current.wins[focused.id] === focused && focused.container
+          ? focused : current.getMRUWin();
         w && w.container && w.updateTitle();
       });
       rm.on('close', ([id]) => {
@@ -55,7 +56,7 @@
         rm.emit('getUnsavedReply', D.ide.getUnsaved());
       });
       rm.on('prf', ([k, x]) => { D.prf[k](x, 1); });
-      rm.on('ED', id => D.ide.wins[id].ED(D.ide.wins[id].me));
+      rm.on('ED', (id) => D.ide.wins[id].ED(D.ide.wins[id].me));
       rm.on('pendingEditor', (pe) => {
         D.ipc.log('got pendingEditor from ride_master : '.debug);
         const { editorOpts, ee } = pe;
@@ -117,7 +118,7 @@
         window.close();
       });
       rm.on('caption', (c) => { document.title = `Preferences - ${c}`; });
-      rm.on('show', x => D.prf_ui(x));
+      rm.on('show', (x) => D.prf_ui(x));
       rm.on('prf', ([k, x]) => D.prf[k](x, 1));
       rm.on('nudge', () => rm.emit('nudge'));
     });
@@ -184,7 +185,9 @@
     };
     const connected = (kind, socket) => {
       const state = pending[kind];
-      if (!state || state.connected || !socket || socket.label !== state.helper.win.label) return false;
+      if (!state || state.connected || !socket || socket.label !== state.helper.win.label) {
+        return false;
+      }
       state.helper.socket = socket;
       state.connected = true;
       clearTimeout(state.timer);
@@ -205,10 +208,10 @@
       const srv = D.ipc.server;
       srv.on('prfCreated', (data, socket) => {
         if (!matches('prf', socket)) return;
-        Object.keys(D.prf).forEach(k => srv.emit(socket, 'prf', [k, D.prf[k]()]));
+        Object.keys(D.prf).forEach((k) => srv.emit(socket, 'prf', [k, D.prf[k]()]));
         connected('prf', socket);
       });
-      srv.on('prfShow', x => D.prf_ui(x));
+      srv.on('prfShow', (x) => D.prf_ui(x));
       srv.on('prfClose', (data, socket) => {
         if (!matches('prf', socket)) return;
         D.prf_bw.win.hide();
@@ -260,7 +263,7 @@
         [...D.pwins, ...Object.values(D.ide ? D.ide.wins : {})]
           .filter((w) => w.socket === socket).forEach((w) => w.cancelClearStops());
       });
-      srv.on('Edit', data => D.ide.Edit(data));
+      srv.on('Edit', (data) => D.ide.Edit(data));
       srv.on('focusedWin', (id) => {
         const w = D.ide.wins[id];
         D.ide.focusedWin = w;
@@ -279,7 +282,7 @@
         const w = D.ide.wins[id];
         w && D.ide.stepInline(w.me);
       });
-      srv.on('pfKey', x => D.ide.pfKey(x));
+      srv.on('pfKey', (x) => D.ide.pfKey(x));
       srv.on('getStats', () => D.ide.getStats());
       srv.on('getSyntax', (data, socket) => {
         srv.emit(socket, 'syntax', D.syntax);
@@ -298,8 +301,8 @@
       });
       srv.on('getValueTip', (data) => D.ide.getValueTip(...data));
       srv.on('prf', ([k, x]) => { D.prf[k](x); });
-      srv.on('switchWin', data => D.ide.switchWin(data));
-      srv.on('updPW', data => D.ide.updPW(data));
+      srv.on('switchWin', (data) => D.ide.switchWin(data));
+      srv.on('updPW', (data) => D.ide.updPW(data));
       srv.on('unblock', (id) => {
         !!id && D.ide.wins[id].me_resolve(true);
         D.ide.unblock();
@@ -326,7 +329,7 @@
   D.IPC_LinkEditor = function IPCLinkEditor(pe) {
     pe && D.pendingEditors.push(pe);
     if (!D.pendingEditors.length) return;
-    let wp = D.prf.floatSingle() ? D.pwins[0] : D.pwins.find(w => w.id < 0);
+    let wp = D.prf.floatSingle() ? D.pwins[0] : D.pwins.find((w) => w.id < 0);
     if (!wp) {
       D.IPC_CreateWindow(pe.editorOpts.id);
       return;
@@ -347,7 +350,7 @@
     wp.tc = ped.editorOpts.tc;
     wp.entityType = ped.editorOpts.entityType;
     wp.specialWindow = ped.editorOpts.specialWindow;
-    wp.focusTS =  +new Date();
+    wp.focusTS = +new Date();
     D.wins[wp.id] = wp;
     D.ipc.server.emit(wp.socket, 'pendingEditor', ped);
     D.ide.refreshInlineInspectionState();
@@ -403,9 +406,7 @@
     TVO() { D.prf.fold.toggle(); },
     TVB() { D.prf.breakPts.toggle(); },
   };
-  function handlerFor(k) {
-    return function handler(...x) { this.emit(k, ...x); };
-  }
+  const handlerFor = (k) => function handler(...x) { this.emit(k, ...x); };
   pm.forEach((k) => {
     D.IPC_WindowProxy.prototype[k] || (D.IPC_WindowProxy.prototype[k] = handlerFor(k));
   });

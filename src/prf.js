@@ -4,83 +4,86 @@
 //  D.prf.foo(function(newValue,oldValue){}) // add "on change" listener
 //  D.prf.foo.toggle()                       // convenience function for booleans (numbers 0 and 1)
 //  D.prf.foo.getDefault()                   // retrieve default value
-'use strict'
+
 // [name, default]: the type is determined from the default value; the setter
 // enforces the type and handles encoding
 D.prfCore.definePrefs(D.prf = {}, [
-  ['agent',              0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation
-  ['agentControl',       0], // let the agent execute, edit, save and drive the tracer; implies observation
-  ['agentProvider',      'codex'],
+  ['agent', 0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation
+  ['agentControl', 0], // let the agent execute, edit, save and drive the tracer; implies observation
+  ['agentProvider', 'codex'],
   ['agentProviderSettings', { codex: { executable: '', model: '' } }],
-  ['agentConfirm',       0], // ask Run / Deny before each control request except an interrupt
-  ['autoStart',          0], // Auto-start default configuration when Ride starts
-  ['autoCloseBrackets',  1], //whether to insert {}[]() in pairs
-  ['autocompletion',     'classic'],
-  ['autoPW',             0], // update PW on resize of window
-  ['autoStatus',         1], // toggle auto status
-  ['blockCursor',        0], // use block cursor selection?
-  ['cursorBlinking',     'blink'], // cursor blinking
-  ['autocompletionDelay',500],
-  ['autoCompleteCharacterLimit',1],
-  ['colourScheme',       'Default'], //name of the active colour scheme
-  ['colourSchemes',      []],//objects describing user-defined colour schemes
-  ['confirmations',      {}],//saved responses to TaskDialog questions
-  ['connectOnQuit',      0], // open connection page when active session ends
-  ['customAplFont',      ''], // custom APL font, e.g. Consolas
-  ['defaultConfig',      ''], // default session configuration
-  ['doubleClickToEdit',  1], // whether double clicking a function name in session or editor opens an editor on that function
-  ['filenameInTitle',    1], // include filename in editor title
-  ['floating',           0], //floating editor and tracer windows
-  ['floatSingle',        1], //create single floating edit window
-  ['fold',               1], //code folding
-  ['ilf',                1], //when re-formating use ODE style (interpreter level formatting)
-  ['ime',                0], //switch to dyalog IME when Ride starts (Windows-only)
-  ['indent',             4], //-1 disables autoindent
-  ['indentComments',     0], //whether to touch comment-only lines at all
-  ['indentMethods',      -1],//-1 makes methods use the same indent as all other blocks
-  ['indentOnOpen',       1], //whether to re-indent source code on editor open
-  ['kbdLocale',          ''],//e.g. "US", "GB"
-  ['keys',               {}],//a mapping between commands and keystrokes, only diffs from the defaults
-  ['lbar',               1], //show language bar
-  ['lbarOrder',          D.lb.order],
-  ['breakPts',           1],
-  ['lineNums',           1],
-  ['matchBrackets',      1], //whether to highlight matching brackets
-  ['minimapEnabled',     0], // show minimap
-  ['minimapRenderCharacters',1], // minimap render characters
-  ['minimapShowSlider',  "mouseover"], // show minimap slider
-  ['otherExe',           ''],//content of the "exe" text box when "Other..." is selected in the Connect page
-  ['pauseOnError',       0], // whether the interpreter should set thread status to 'Paused' on all threads when encountering an error on any.
-  ['persistentHistory',  1], // save history between sessions
-  ['persistentHistorySize',100], // max lines to save
-  ['prefixKey',          '`'],
-  ['prefixMaps',         {}],//per-locale strings of pairs of characters - diffs from the default map for that locale
-  ['presetsCreated',     []],
-  ['pfkeys',             [...Array(49)].map(() => '')], //command strings for pfkeys
-  ['renderLineHighlight','none'], // highlight current line
-  ['sbar',               1], //show status bar
-  ['selectedExe',        ''],//which interpreter is selected in dropdown in the Connect page?
-  ['selectionHighlight', 0],// hightlight matching words
-  ['sessionLogSize',     0],// max lines of session log to show (0 = unlimited)
-  ['showCCGC',           0], // show CC and GC in statusbar
-  ['showEditorToolbar',  1],// show toolbar in editor windows
-  ['showSessionMargin',  1],// show session margin
-  ['snippetSuggestions', 1],// show snippet suggestions
-  ['statusWindow',       0], //show status window
-  ['title',              '{CAPTION}'], //a.k.a. "caption"
-  ['valueTips',          1], //value tips
-  ['dbg',                0], //show debug panel
-  ['sqp',                1], //show quit prompt
-  ['squiggleTips',       0],
-  ['wrap',               0], //line wrapping in session
-  ['wse',                0], //show workspace explorer?
-  ['editWinsRememberPos',0], //editor windows remember position
-  ['editWins',{              //editor windows size and placement
-    width:800,height:600,
-    x:200,y:200,
-    ox:0,oy:0
-  }], 
-  ['zoom',               0],
+  ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
+  ['autoStart', 0], // Auto-start default configuration when Ride starts
+  ['autoCloseBrackets', 1], // whether to insert {}[]() in pairs
+  ['autocompletion', 'classic'],
+  ['autoPW', 0], // update PW on resize of window
+  ['autoStatus', 1], // toggle auto status
+  ['blockCursor', 0], // use block cursor selection?
+  ['cursorBlinking', 'blink'], // cursor blinking
+  ['autocompletionDelay', 500],
+  ['autoCompleteCharacterLimit', 1],
+  ['colourScheme', 'Default'], // name of the active colour scheme
+  ['colourSchemes', []], // objects describing user-defined colour schemes
+  ['confirmations', {}], // saved responses to TaskDialog questions
+  ['connectOnQuit', 0], // open connection page when active session ends
+  ['customAplFont', ''], // custom APL font, e.g. Consolas
+  ['defaultConfig', ''], // default session configuration
+  ['doubleClickToEdit', 1], // whether double clicking a function name in session or editor opens an editor on that function
+  ['filenameInTitle', 1], // include filename in editor title
+  ['floating', 0], // floating editor and tracer windows
+  ['floatSingle', 1], // create single floating edit window
+  ['fold', 1], // code folding
+  ['ilf', 1], // when re-formating use ODE style (interpreter level formatting)
+  ['ime', 0], // switch to dyalog IME when Ride starts (Windows-only)
+  ['indent', 4], // -1 disables autoindent
+  ['indentComments', 0], // whether to touch comment-only lines at all
+  ['indentMethods', -1], // -1 makes methods use the same indent as all other blocks
+  ['indentOnOpen', 1], // whether to re-indent source code on editor open
+  ['kbdLocale', ''], // e.g. "US", "GB"
+  ['keys', {}], // a mapping between commands and keystrokes, only diffs from the defaults
+  ['lbar', 1], // show language bar
+  ['lbarOrder', D.lb.order],
+  ['breakPts', 1],
+  ['lineNums', 1],
+  ['matchBrackets', 1], // whether to highlight matching brackets
+  ['minimapEnabled', 0], // show minimap
+  ['minimapRenderCharacters', 1], // minimap render characters
+  ['minimapShowSlider', 'mouseover'], // show minimap slider
+  ['otherExe', ''], // content of the "exe" text box when "Other..." is selected in the Connect page
+  ['pauseOnError', 0], // whether the interpreter should set thread status to 'Paused' on all threads when encountering an error on any.
+  ['persistentHistory', 1], // save history between sessions
+  ['persistentHistorySize', 100], // max lines to save
+  ['prefixKey', '`'],
+  ['prefixMaps', {}], // per-locale strings of pairs of characters - diffs from the default map for that locale
+  ['presetsCreated', []],
+  ['pfkeys', [...Array(49)].map(() => '')], // command strings for pfkeys
+  ['renderLineHighlight', 'none'], // highlight current line
+  ['sbar', 1], // show status bar
+  ['selectedExe', ''], // which interpreter is selected in dropdown in the Connect page?
+  ['selectionHighlight', 0], // hightlight matching words
+  ['sessionLogSize', 0], // max lines of session log to show (0 = unlimited)
+  ['showCCGC', 0], // show CC and GC in statusbar
+  ['showEditorToolbar', 1], // show toolbar in editor windows
+  ['showSessionMargin', 1], // show session margin
+  ['snippetSuggestions', 1], // show snippet suggestions
+  ['statusWindow', 0], // show status window
+  ['title', '{CAPTION}'], // a.k.a. "caption"
+  ['valueTips', 1], // value tips
+  ['dbg', 0], // show debug panel
+  ['sqp', 1], // show quit prompt
+  ['squiggleTips', 0],
+  ['wrap', 0], // line wrapping in session
+  ['wse', 0], // show workspace explorer?
+  ['editWinsRememberPos', 0], // editor windows remember position
+  ['editWins', { // editor windows size and placement
+    width: 800,
+    height: 600,
+    x: 200,
+    y: 200,
+    ox: 0,
+    oy: 0,
+  }],
+  ['zoom', 0],
   ['menu',
     '# see below for syntax'
     + '\n'

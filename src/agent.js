@@ -65,15 +65,19 @@ if (window.__RIDE__) {
         kind: w.tc ? 'tracer' : 'editor',
         text: model.getLinesContent(),
         // 0-based, as the protocol's currentRow and SetHighlightLine.line are.
-        currentLine: w.tc && w.HIGHLIGHT ? w.HIGHLIGHT.lineStart - 1 : w.me.getPosition().lineNumber - 1,
+        currentLine: w.tc && w.HIGHLIGHT
+          ? w.HIGHLIGHT.lineStart - 1
+          : w.me.getPosition().lineNumber - 1,
         stops,
         trace: [...w.trace].sort(byLine),
         monitor: [...w.monitor].sort(byLine),
         saved: w.me.getValue() === w.oText && `${stops}` === `${w.oStop}`,
       };
     };
+    let errorCapture;
     const io = {
       send: (frame) => invoke('agent_send', { label, line: JSON.stringify(frame) }).catch(() => {}),
+      // eslint-disable-next-line no-console -- reported in the webview log
       append: (lines) => invoke('transcript_append', { path, lines }).catch((e) => console.error('agent transcript:', e)),
       transcript: () => path,
       transcriptStatus: () => invoke('transcript_status', { path }).catch(() => null),
@@ -161,7 +165,6 @@ if (window.__RIDE__) {
       onAgentEcho: (seq, text) => D.agent.onAgentEcho && D.agent.onAgentEcho(seq, text),
     };
 
-    let errorCapture;
     let settleTimer;
     const errorMarks = new Map();
     const errorTracers = new Map();
@@ -179,7 +182,9 @@ if (window.__RIDE__) {
         if (!want) return;
         ev.changes.forEach((change) => {
           const end = change.range.startLineNumber + change.text.split('\n').length - 1;
-          for (let line = change.range.startLineNumber; line <= end; line++) renderedLines.add(line);
+          for (let line = change.range.startLineNumber; line <= end; line++) {
+            renderedLines.add(line);
+          }
         });
       });
     };
@@ -203,23 +208,29 @@ if (window.__RIDE__) {
         const summary = errorCapture.info();
         const text = summary && summary.id === id ? summary.message : output.map((o) => o.text).join('').split('\n').find((line) => /ERROR|INTERRUPT|WS FULL/.test(line));
         if (!text) return;
+        const occupied = (line) => [...errorMarks.values()].some(
+          (m) => m.model === model
+            && model.getDecorationRange(m.decoration)?.startLineNumber === line,
+        );
         for (let line = model.getLineCount(); line > 0; line--) {
-          if (!renderedLines.has(line)) continue;
-          if (model.getLineContent(line).trim() !== text.trim()) continue;
-          const occupied = [...errorMarks.values()].some((m) => m.model === model && model.getDecorationRange(m.decoration)?.startLineNumber === line);
-          if (occupied) continue;
-          const [decoration] = model.deltaDecorations([], [{
-            range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
-            options: { stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
-          }]);
-          errorMarks.set(id, { model, decoration, text: model.getLineContent(line).trim() });
-          while (errorMarks.size > 8) {
-            const first = errorMarks.keys().next().value;
-            const old = errorMarks.get(first);
-            if (!old.model.isDisposed()) old.model.deltaDecorations([old.decoration], []);
-            errorMarks.delete(first);
+          if (renderedLines.has(line)
+            && model.getLineContent(line).trim() === text.trim()
+            && !occupied(line)) {
+            const [decoration] = model.deltaDecorations([], [{
+              range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
+              options: {
+                stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+              },
+            }]);
+            errorMarks.set(id, { model, decoration, text: model.getLineContent(line).trim() });
+            while (errorMarks.size > 8) {
+              const first = errorMarks.keys().next().value;
+              const old = errorMarks.get(first);
+              if (!old.model.isDisposed()) old.model.deltaDecorations([old.decoration], []);
+              errorMarks.delete(first);
+            }
+            break;
           }
-          break;
         }
       });
     };
@@ -232,7 +243,9 @@ if (window.__RIDE__) {
         errorCapture.settle().then(async () => {
           const summary = errorCapture.info();
           const bundle = summary && await errorCapture.context(summary.id);
-          if (bundle) errorTracers.set(bundle.id, bundle.frameToken === undefined ? [] : [bundle.frameToken]);
+          if (bundle) {
+            errorTracers.set(bundle.id, bundle.frameToken === undefined ? [] : [bundle.frameToken]);
+          }
           markErrors();
         });
       };
@@ -262,7 +275,8 @@ if (window.__RIDE__) {
                 const startLine = Math.max(0, line - 2);
                 return {
                   sourceSnippet: {
-                    origin: 'executable', startLine,
+                    origin: 'executable',
+                    startLine,
                     lines: (w.oText || '').split('\n').slice(startLine, line + 3),
                   },
                   ...description,
@@ -271,7 +285,9 @@ if (window.__RIDE__) {
               }
               return cached && { ...cached, bufferUnavailable: 'Floating editor buffer unavailable; source is last received executable definition' };
             }).filter(Boolean);
-            const summary = pendingMarks.length ? pendingMarks[pendingMarks.length - 1] : errorCapture.info();
+            const summary = pendingMarks.length
+              ? pendingMarks[pendingMarks.length - 1]
+              : errorCapture.info();
             if (summary) {
               errorTracers.set(summary.id, windows.filter((w) => w.kind === 'tracer').map((w) => w.token));
               while (errorTracers.size > 8) errorTracers.delete(errorTracers.keys().next().value);
@@ -281,10 +297,19 @@ if (window.__RIDE__) {
           onError: (id, output) => pendingMarks.push({ id, output }),
           requestStack: () => D.send('GetSIStack', {}),
           preview: (names, token) => Promise.all(names.map((name) => new Promise((resolve) => {
-            const tipToken = D.ide.valueTipToken++;
-            const timer = setTimeout(() => { previewReplies.delete(tipToken); resolve(null); }, 180);
-            previewReplies.set(tipToken, (y) => { clearTimeout(timer); resolve({ name, tip: y.tip, class: y.class }); });
-            D.send('GetValueTip', { win: token, line: name, pos: 0, maxWidth: 80, maxHeight: 6, token: tipToken });
+            const tipToken = D.ide.valueTipToken;
+            D.ide.valueTipToken += 1;
+            const timer = setTimeout(() => {
+              previewReplies.delete(tipToken);
+              resolve(null);
+            }, 180);
+            previewReplies.set(tipToken, (y) => {
+              clearTimeout(timer);
+              resolve({ name, tip: y.tip, class: y.class });
+            });
+            D.send('GetValueTip', {
+              win: token, line: name, pos: 0, maxWidth: 80, maxHeight: 6, token: tipToken,
+            });
           }))).then((values) => values.filter(Boolean)),
         });
         errorCapture.setEnabled(!!want);
@@ -302,6 +327,7 @@ if (window.__RIDE__) {
       const l = core.level();
       if (l && !listening) {
         listening = true;
+        // eslint-disable-next-line no-console -- reported in the webview log
         invoke('agent_listen', { label }).catch((e) => { listening = false; console.error('agent socket:', e); });
       } else if (!l && listening) {
         listening = false;
@@ -315,6 +341,7 @@ if (window.__RIDE__) {
       fs.mkdirSync(dir, { recursive: true });
       path = `${dir}/${label}-${D.ipc.config.appspace}.jsonl`;
       core.setLevel(want);
+      // eslint-disable-next-line no-console -- reported in the webview log
       ready.then(apply).catch((e) => console.error('agent:', e));
       window.addEventListener('pagehide', () => {
         core.flush();
@@ -332,6 +359,7 @@ if (window.__RIDE__) {
       let done = false;
       let $toast;
       let timer;
+      let cancel;
       const answer = (yes) => {
         if (done) return;
         done = true;
@@ -343,7 +371,7 @@ if (window.__RIDE__) {
           toastr.clear($toast, { force: true });
         }
       };
-      const cancel = () => answer(false);
+      cancel = () => answer(false);
       signal.addEventListener('abort', cancel, { once: true });
       const fields = Object.keys(m).filter((k) => !['id', 'req', 'timeout'].includes(k))
         .map((k) => `${k}: ${typeof m[k] === 'string' ? m[k] : JSON.stringify(m[k])}`).join('\n');
@@ -373,7 +401,9 @@ if (window.__RIDE__) {
     const same = (a, b) => a === b || a.trim() === b.trim();
     const markEchoes = (me, ev) => {
       const now = Date.now();
-      for (let i = echoes.length - 1; i >= 0; i--) if (now - echoes[i].at > 5000) echoes.splice(i, 1);
+      for (let i = echoes.length - 1; i >= 0; i--) {
+        if (now - echoes[i].at > 5000) echoes.splice(i, 1);
+      }
       if (!echoes.length) return;
       const model = me.getModel();
       ev.changes.forEach((c) => {
@@ -420,12 +450,13 @@ if (window.__RIDE__) {
         if (started) {
           core.setLevel(want);
           errorCapture.setEnabled(!!want);
+          // eslint-disable-next-line no-console -- reported in the webview log
           ready.then(apply).catch((e) => console.error('agent:', e));
         } else status();
       },
       clearErrorContext: () => errorCapture && errorCapture.clear(),
-      errorInfo: () => errorCapture ? errorCapture.info() : null,
-      errorContext: (id) => errorCapture ? errorCapture.context(id) : Promise.resolve(null),
+      errorInfo: () => (errorCapture ? errorCapture.info() : null),
+      errorContext: (id) => (errorCapture ? errorCapture.context(id) : Promise.resolve(null)),
       errorAt(win, lineNumber) {
         if (!errorCapture || !want) return null;
         const w = typeof win === 'object' ? win : D.ide && D.ide.wins[win];
@@ -436,15 +467,27 @@ if (window.__RIDE__) {
           return summary && !summary.stale && cached && cached.kind === 'tracer' && lineNumber === cached.currentLine + 1 && (errorTracers.get(summary.id) || []).includes(w.id) ? summary.id : null;
         }
         const model = w.me.getModel();
-        for (const [id, mark] of errorMarks) {
+        const marked = [...errorMarks].find(([, mark]) => {
           const range = mark.model === model && model.getDecorationRange(mark.decoration);
-          if (range && range.endColumn > range.startColumn && model.getLineContent(range.startLineNumber).trim() === mark.text && lineNumber >= range.startLineNumber && lineNumber <= range.endLineNumber) return id;
-        }
+          return range
+            && range.endColumn > range.startColumn
+            && model.getLineContent(range.startLineNumber).trim() === mark.text
+            && lineNumber >= range.startLineNumber
+            && lineNumber <= range.endLineNumber;
+        });
+        if (marked) return marked[0];
         const summary = errorCapture.info();
-        if (w.tc && summary && !summary.stale && (errorTracers.get(summary.id) || []).includes(w.id) && w.HIGHLIGHT && lineNumber === w.HIGHLIGHT.lineStart) return summary.id;
+        if (w.tc && summary && !summary.stale
+          && (errorTracers.get(summary.id) || []).includes(w.id)
+          && w.HIGHLIGHT && lineNumber === w.HIGHLIGHT.lineStart) {
+          return summary.id;
+        }
         return null;
       },
-      onErrorChange(listener) { errorListeners.add(listener); return () => errorListeners.delete(listener); },
+      onErrorChange(listener) {
+        errorListeners.add(listener);
+        return () => errorListeners.delete(listener);
+      },
       level: () => want,
       connected: () => !!(core && core.connected()),
       // Asked before every control request except interrupt while agentConfirm
@@ -467,6 +510,7 @@ if (window.__RIDE__) {
         get() { return f; },
         set(g) {
           f = typeof g !== 'function' ? g : (x, y) => {
+            // eslint-disable-next-line no-console -- reported in the webview log
             try { tap(x, y); } catch (e) { console.error(`agent ${name}:`, e); }
             return g(x, y);
           };
@@ -481,26 +525,34 @@ if (window.__RIDE__) {
         const line = y.currentRow || 0;
         const startLine = Math.max(0, line - 2);
         protocolWindows.set(y.token, {
-          ...old, token: y.token, name: y.name || old.name,
+          ...old,
+          token: y.token,
+          name: y.name || old.name,
           kind: (y.debugger === undefined ? old.kind === 'tracer' : y.debugger) ? 'tracer' : 'editor',
           currentLine: y.currentRow === undefined ? old.currentLine : y.currentRow,
           sourceSnippet: y.text ? {
-            origin: 'executable', startLine,
+            origin: 'executable',
+            startLine,
             lines: y.text.slice(startLine, line + 3).map((text) => text.slice(0, 2000)),
           } : old.sourceSnippet,
           executableText: y.text ? y.text.join('\n').slice(0, 24000).split('\n').slice(0, 120) : old.executableText,
         });
-        while (protocolWindows.size > 32) protocolWindows.delete(protocolWindows.keys().next().value);
+        while (protocolWindows.size > 32) {
+          protocolWindows.delete(protocolWindows.keys().next().value);
+        }
       }
       if (x === 'SetHighlightLine' && protocolWindows.has(y.win)) {
         const cached = protocolWindows.get(y.win);
         cached.currentLine = y.line;
         const snippet = cached.sourceSnippet;
-        if (!snippet || y.line < snippet.startLine || y.line >= snippet.startLine + snippet.lines.length) {
-          const start = Math.max(0, y.line - 2);
+        if (!snippet || y.line < snippet.startLine
+          || y.line >= snippet.startLine + snippet.lines.length) {
+          const first = Math.max(0, y.line - 2);
           cached.sourceSnippet = cached.executableText && y.line < cached.executableText.length
-            ? { origin: 'executable', startLine: start, lines: cached.executableText.slice(start, y.line + 3) }
-            : { origin: 'executable', startLine: y.line, lines: [], unavailable: 'Highlighted source beyond retained protocol source' };
+            ? { origin: 'executable', startLine: first, lines: cached.executableText.slice(first, y.line + 3) }
+            : {
+              origin: 'executable', startLine: y.line, lines: [], unavailable: 'Highlighted source beyond retained protocol source',
+            };
         }
       }
       if (x === 'CloseWindow') protocolWindows.delete(y.win);
