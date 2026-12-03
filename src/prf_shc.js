@@ -5,13 +5,9 @@
   let loadedEffective;
   let q; // DOM elements whose ids start with "shc_", keyed by the rest of the id
   const updDups = () => { // check for duplicates and make them show in red
-    const a = q.tbl_wr.querySelectorAll('.shc_text');
-    const h = {}; // h:maps keystrokes to jQuery objects
-    [...a].forEach((k) => {
-      const t = D.canonicalShortcut(k.title);
-      k.classList.toggle('shc_dup', !!h[t]) && h[t].classList.add('shc_dup');
-      h[t] = k;
-    });
+    const a = [...q.tbl_wr.querySelectorAll('.shc_text')];
+    const dup = D.prfShcCore.duplicateFlags(a.map((k) => k.title), D.canonicalShortcut);
+    a.forEach((k, i) => k.classList.toggle('shc_dup', dup[i]));
   };
   const getKeystroke = (b, f) => { // b:"+" button,f:callback
     const e = document.createElement('div');
@@ -78,7 +74,7 @@
     Cmd: '⌘',
   };
   const keyHTML = (x) => {
-    const keys = x.replace(/\+(.)/g, '\n$1').split('\n');
+    const keys = D.prfShcCore.splitStroke(x);
     const btns = keys.map((k) => (
       `<div class=shc_key_btn>${D.mac ? (keyLabels[k] || k) : k}</div>`
     )).join('+');
@@ -128,12 +124,7 @@
     if (q.sc.value || q.defined.checked) { q.sc.value = ''; updSC(); }
   };
   const updKeys = (x) => {
-    const h = {};
-    D.keyMap.dyalog = h;
-    const keys = D.effectiveKeys(x);
-    Object.keys(keys).forEach(command => {
-      keys[command].forEach(stroke => { h[stroke] = command; });
-    });
+    D.keyMap.dyalog = D.prfShcCore.invertKeys(D.effectiveKeys(x));
   };
   D.prf.keys(updKeys);
   D.keyMap.dyalog = {}; // temporarily set keyMap.dyalog to something
@@ -202,26 +193,16 @@
       return null;
     },
     save() {
-      const h = {};
-      const { cmds } = D;
+      const edited = {};
       let a = $('[id^=shc_itm_]'); // a=q.tbl_wr.querySelectorAll('.shc_text')
       for (let i = 0; i < a.length; i++) {
         const cmdName = a[i].id.replace(/^shc_itm_/, '');
-        let shortcuts = a[i].querySelectorAll('[class^=shc_text]');
-        const keys = [];
-        if (shortcuts.length) {
-          shortcuts = shortcuts.forEach((e) => { keys.push(D.canonicalShortcut(e.title)); });
-        }
-        h[cmdName] = keys;
+        edited[cmdName] = [...a[i].querySelectorAll('[class^=shc_text]')]
+          .map((e) => D.canonicalShortcut(e.title));
       }
-      for (let i = 0; i < cmds.length; i++) {
-        const c = cmds[i][0];
-        const equal = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
-        if (D.mac && equal(h[c], loadedEffective[c])) {
-          if (Object.prototype.hasOwnProperty.call(loadedKeys, c)) h[c] = loadedKeys[c];
-          else delete h[c];
-        } else if (equal(h[c], cmds[i][2].map(D.canonicalShortcut))) delete h[c];
-      }
+      const h = D.prfShcCore.overrides(edited, D.cmds, {
+        loadedKeys, loadedEffective, mac: D.mac, canonical: D.canonicalShortcut,
+      });
       a = [''];
       for (let i = 1; i <= 48; i++) { a.push(document.getElementById(`shc_val_PF${i}`).value); }
       D.prf.keys(h); D.prf.pfkeys(a);

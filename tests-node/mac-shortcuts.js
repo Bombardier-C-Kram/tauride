@@ -44,7 +44,9 @@ function load(mac = true, overrides = {}, tauri = false) {
   const closes = [];
   const context = vm.createContext({ D, monaco, navigator: { language: 'en-US' },
     $, URL, window: { __RIDE__: tauri, close: () => closes.push('current') }, setTimeout() {}, console });
-  ['src/cmds.js', 'src/km.js', 'src/prf_shc.js', 'src/se.js', 'src/ed.js'].forEach(file => vm.runInContext(source(file), context));
+  context.window.D = D; // a page's D is a property of window
+  ['src/cmds.js', 'src/km.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/se.js', 'src/ed.js']
+    .forEach((file) => vm.runInContext(source(file), context));
   function pane(id, options = {}) {
     const w = Object.assign({ id, tc: false, isReadOnly: false, isReadOnlyEntity: false, ide: D.ide,
       FX() {}, RD() {}, STL() {}, DC() {}, UC() {}, RC() {}, indentOrComplete() {},

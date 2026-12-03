@@ -5,8 +5,9 @@
 //  D.prf.foo.toggle()                       // convenience function for booleans (numbers 0 and 1)
 //  D.prf.foo.getDefault()                   // retrieve default value
 'use strict'
-D.prf = {};
-[ // name                 default (type is determined from default value; setter enforces type and handles encoding)
+// [name, default]: the type is determined from the default value; the setter
+// enforces the type and handles encoding
+D.prfCore.definePrefs(D.prf = {}, [
   ['agent',              0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation
   ['agentControl',       0], // let the agent execute, edit, save and drive the tracer; implies observation
   ['agentProvider',      'codex'],
@@ -230,96 +231,14 @@ D.prf = {};
     + '\n'
     + '\n# The =PRF ("Preferences...") menu item must be present.',
   ],
-].forEach((kd) => {
-  const [k, d] = kd; // k:preference name (key), d:default value
-  const t = typeof d; // t:type
-  const l = []; // l:listeners
-  const str = t === 'object' ? JSON.stringify : x => `${x}`; // stringifier function
-  const sd = str(d);
-  const p = (x, s) => {
-    if (typeof x === 'function') { l.push(x); return null; } // add listener
-    if (x === undefined) { // get
-      const r = D.db.getItem(k);
-      if (r == null) return d;
-      if (t === 'number') return +r;
-      if (t === 'object') return JSON.parse(r);
-      return r;
-    }
-    // set:
-    let nx;
-    if (t === 'number') nx = +x; // coerce x to type t
-    else if (t === 'string') nx = `${x}`;
-    else if (typeof x === 'string') nx = JSON.parse(x);
-    else nx = x;
-    let sx = str(nx); if (sx === sd) sx = ''; // convert to a string; if default, use ''
-    const sy = D.db.getItem(k) || ''; // old value, stringified
-    if (sx === sy) return nx;
-    let y;
-    if (l.length) y = p(); // old value as an object (only needed if we have any listeners)
-    sx ? D.db.setItem(k, sx) : D.db.removeItem(k); // store
-    for (let i = 0; i < l.length; i++) l[i](nx, y); // notify listeners
-    if (D.ipc) {
-      D.ipc.server && D.ipc.server.broadcast('prf', [k, nx]);
-      !s && D.ipc.of.ride_master && D.ipc.of.ride_master.emit('prf', [k, nx]);
-    }
-    return nx;
-  };
-  D.prf[k] = p;
-  p.getDefault = () => d;
-  p.toggle = () => p(!p());
-});
+], { db: () => D.db, ipc: () => D.ipc });
 
 D.db = !nodeRequire ? localStorage : (function DB() {
   const rq = nodeRequire;
-  const fs = rq('fs');
   const el = rq('@electron/remote');
-  // file-backed storage with API similar to that of localStorage
-  const k = []; // keys
-  const v = []; // values
-  const f = el.process.env.RIDE_PREFS || `${el.app.getPath('userData')}/prefs.json`;
-  try {
-    if (fs.existsSync(f)) {
-      const h = JSON.parse(fs.readFileSync(f, 'utf8'));
-      Object.keys(h).forEach((x) => { k.push(x); v.push(h[x]); });
-    }
-  } catch (e) { console.error(e); }
-  const dbWrite = () => {
-    const s = `{\n${k.map((x, i) => `  ${JSON.stringify(x)}:${JSON.stringify(v[i])}`).sort().join(',\n')}\n}\n`;
-    fs.writeFileSync(f, s);
-  };
-  // var iv=['wse'] //ignored vars (not saved to file)
-  const db = {
-    key(x) { return k[x]; },
-    getItem(x) {
-      const i = k.indexOf(x);
-      return i < 0 ? null : v[i];
-    },
-    setItem(x, y) {
-      const i = k.indexOf(x);
-      if (i < 0) {
-        k.push(x);
-        v.push(y);
-      } else {
-        v[i] = y;
-      }
-      dbWrite();
-    },
-    removeItem(x) {
-      const i = k.indexOf(x);
-      if (i >= 0) {
-        k.splice(i, 1);
-        v.splice(i, 1);
-        dbWrite();
-      }
-    },
-    _getAll() {
-      const r = {};
-      for (let i = 0; i < k.length; i++) r[k[i]] = v[i];
-      return r;
-    },
-  };
-  Object.defineProperty(db, 'length', { get() { return k.length; } });
-  return db;
+  const file = el.process.env.RIDE_PREFS || `${el.app.getPath('userData')}/prefs.json`;
+  // eslint-disable-next-line no-console
+  return D.prfCore.createFileStore({ fs: rq('fs'), file, log: (e) => console.error(e) });
 }());
 if (D.el && D.win && D.prf.ime()) {
   const setImeExe = `${__dirname}\\windows-ime\\set-ime.exe`;

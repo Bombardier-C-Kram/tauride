@@ -540,13 +540,13 @@ D.IDE = function IDE(opts = {}) {
   $(window).resize(updTopBtm);
   const updMenu = () => {
     if (D.ide.floating) return;
-    try {
-      D.installMenu(D.parseMenuDSL(D.prf.menu()));
-    } catch (e) {
+    const onError = (e) => {
       $.err('Invalid menu configuration -- the default menu will be used instead');
       console.error(e);
-      D.installMenu(D.parseMenuDSL(D.prf.menu.getDefault()));
-    }
+    };
+    D.installMenu(
+      D.menuDsl.parseOrDefault(D.parseMenuDSL, D.prf.menu(), D.prf.menu.getDefault(), onError),
+    );
   };
   ide.updMenu = updMenu;
   D.prf.lbar((x) => {

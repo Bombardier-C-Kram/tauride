@@ -44,6 +44,7 @@ function loadFrontend({
     nodeRequire: undefined,
     ...extra,
   });
+  context.window.D = D; // a page's D is a property of window; the pure modules publish on it
   files.forEach((file) => {
     const source = fs.readFileSync(path.join(root, file), 'utf8');
     vm.runInContext(source, context, { filename: file });

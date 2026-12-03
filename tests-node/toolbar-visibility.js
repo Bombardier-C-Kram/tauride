@@ -19,9 +19,10 @@ function load() {
   };
   const context = vm.createContext({ D, nodeRequire: null, localStorage: storage,
     navigator: { language: 'en-US' }, $: { extend: Object.assign }, });
-  for (const name of ['prf', 'cmds', 'prf_menu', 'km', 'ide']) {
+  context.window = { D };
+  ['prf_core', 'menu_dsl', 'prf', 'cmds', 'prf_menu', 'km', 'ide'].forEach((name) => {
     vm.runInContext(fs.readFileSync(path.join(root, `src/${name}.js`), 'utf8'), context);
-  }
+  });
   D.ide = Object.create(D.IDE.prototype);
   return D;
 }

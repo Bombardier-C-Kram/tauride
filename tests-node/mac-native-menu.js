@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const menuDsl = require('../src/menu_dsl');
+
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const commands = ['FX', 'SI', 'SC', 'RP', 'QCP', 'TGC', 'RD'];
@@ -110,7 +112,10 @@ test('only the owning main IDE installs its saved menu, including preference upd
   const ide = { floating: true };
   const D = { ide, mac: true,
     prf: { menu: Object.assign(() => 'Saved custom menu', { getDefault: () => 'Default menu' }) },
-    parseMenuDSL: menu => menu, installMenu: menu => installed.push(menu) };
+    menuDsl,
+    parseMenuDSL: (menu) => menu,
+    installMenu: (menu) => installed.push(menu),
+  };
   vm.runInNewContext(text.slice(start, end), { ide, D, window: { __RIDE__: true }, $: { err() {} }, console });
   assert.equal(typeof ide.updMenu, 'function');
   ide.updMenu();

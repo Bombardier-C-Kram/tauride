@@ -30,7 +30,10 @@ function load({ native = false, savedMenu, jquery } = {}) {
     navigator: { language: 'en-US' }, $: jquery || { extend: Object.assign },
     document: { hasFocus: () => true }, window: { __RIDE__: native,
       addEventListener(name, callback) { listeners[name] = callback; } } });
-  for (const name of ['prf', 'cmds', 'prf_menu', 'km']) vm.runInContext(read(`src/${name}.js`), context);
+  context.window.D = D; // a page's D is a property of window
+  ['prf_core', 'menu_dsl', 'prf', 'cmds', 'prf_menu', 'km'].forEach((name) => {
+    vm.runInContext(read(`src/${name}.js`), context);
+  });
   D.ide = { enabled: true, focusedWin: { me: { id: 'main-tracer' } },
     canInspectInline() { return this.enabled; },
     openInlineInspection(view, me) { if (this.enabled) calls.push([view, me]); } };

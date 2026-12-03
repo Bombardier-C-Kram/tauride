@@ -6,7 +6,7 @@ const test = require('node:test');
 const { loadFrontend } = require('./support/frontend');
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
-const files = ['src/cmds.js', 'src/prf.js', 'src/kbds.js', 'src/prf_shc.js', 'src/km.js'];
+const files = ['src/cmds.js', 'src/prf_core.js', 'src/prf.js', 'src/kbds.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/km.js'];
 const nonMac = ['win', 'linux'];
 
 function load({ platform = 'win', language = 'en-US' } = {}) {
