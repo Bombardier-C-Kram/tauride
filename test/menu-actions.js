@@ -16,8 +16,14 @@ async function item(c, command, checked, dispatch = false) {
   await c.waitUntil(async () => {
     const result = await c.execute(async (code, state) => {
       try {
-        return { id: await window.__TAURI_INTERNALS__.invoke('ui_test_menu_command',
-          { command: code, expectedEnabled: true, expectedChecked: state, dispatch: false }) };
+        return {
+          id: await window.__TAURI_INTERNALS__.invoke(
+            'ui_test_menu_command',
+            {
+              command: code, expectedEnabled: true, expectedChecked: state, dispatch: false,
+            },
+          ),
+        };
       } catch (error) { return { failure: String(error) }; }
     }, command, checked);
     if (result.failure) {
@@ -27,8 +33,7 @@ async function item(c, command, checked, dispatch = false) {
     return result.id.startsWith('app:main:');
   }, { timeout: 10000, timeoutMsg: `${command} did not reach checked=${checked}` });
   if (dispatch) {
-    const id = await c.execute((code, state) => window.__TAURI_INTERNALS__.invoke(
-      'ui_test_menu_command', { command: code, expectedEnabled: true, expectedChecked: state }), command, checked);
+    const id = await c.execute((code, state) => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: code, expectedEnabled: true, expectedChecked: state }), command, checked);
     if (!id.startsWith('app:main:')) throw new Error(`${command} came from ${id}`);
   }
 }
@@ -66,8 +71,12 @@ nativeTest('installed Preferences command opens a helper that Cancel closes', as
     await c.waitUntil(async () => {
       const result = await c.execute(async () => {
         try {
-          return { id: await window.__TAURI_INTERNALS__.invoke('ui_test_menu_command',
-            { command: 'PRF', expectedEnabled: true, dispatch: false }) };
+          return {
+            id: await window.__TAURI_INTERNALS__.invoke(
+              'ui_test_menu_command',
+              { command: 'PRF', expectedEnabled: true, dispatch: false },
+            ),
+          };
         } catch (error) { return { failure: String(error) }; }
       });
       installed = result.failure || result.id;
@@ -80,8 +89,10 @@ nativeTest('installed Preferences command opens a helper that Cancel closes', as
   } catch (error) {
     throw new Error(`${error.message}; last lookup: ${installed}`);
   }
-  await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command',
-    { command: 'PRF', expectedEnabled: true }));
+  await c.execute(() => window.__TAURI_INTERNALS__.invoke(
+    'ui_test_menu_command',
+    { command: 'PRF', expectedEnabled: true },
+  ));
   await c.waitUntil(() => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)), { timeout: 10000 });
   const helper = await c.execute(() => D.prf_bw.win.label);
   await c.switchToWindow(helper);

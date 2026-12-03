@@ -21,7 +21,7 @@
   function apply() { // returns 0 on failure and 1 on success
     let v;
     const k = Object.keys(tabs);
-    const focusEl = w => () => {
+    const focusEl = (w) => () => {
       $.err(w.msg, w.el ? () => { w.el.focus(); } : null);
     };
     for (let i = 0; i < k.length; i++) {
@@ -47,7 +47,7 @@
       D.ensureHelper('prf').then((helper) => {
         D.ipc.server.emit(helper.socket, 'show', tab);
         helper.win.show();
-      }).catch(error => $.err(error.message, 'Preferences'));
+      }).catch((error) => $.err(error.message, 'Preferences'));
       return !1;
     }
     if (D.ide && D.ide.floating) {

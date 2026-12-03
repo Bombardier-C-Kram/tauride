@@ -90,11 +90,8 @@ const evaluate = (text, out, fail) => {
   let m;
   if (text === '⍳5') out('1 2 3 4 5');
   else if (text === '1÷0') fail(DMX, ['DOMAIN ERROR: Divide by zero\n', '      1÷0\n', '       ∧\n']);
-  else if (text === 'slow') { out('working'); return 0; }
-  else if (/⎕DL/.test(text)) { out('tick'); return 0; }
-  else if ((m = /^(\d+) (\d+)⍴'(.)'$/.exec(text))) for (let i = 0; i < +m[1]; i += 1) out(m[3].repeat(+m[2]));
-  else if ((m = /^(\w+)←⎕$/.exec(text))) { state.pendingVar = m[1]; return 2; }
-  else if ((m = /^\)ed (\w+)$/.exec(text))) openWindow(m[1], false);
+  else if (text === 'slow') { out('working'); return 0; } else if (/⎕DL/.test(text)) { out('tick'); return 0; } else if ((m = /^(\d+) (\d+)⍴'(.)'$/.exec(text))) for (let i = 0; i < +m[1]; i += 1) out(m[3].repeat(+m[2]));
+  else if ((m = /^(\w+)←⎕$/.exec(text))) { state.pendingVar = m[1]; return 2; } else if ((m = /^\)ed (\w+)$/.exec(text))) openWindow(m[1], false);
   else if ((m = /^(\w+) (\d+)$/.exec(text)) && state.fns[m[1]]) {
     const [, name, arg] = m;
     if ((state.stops[name] || []).length) {
@@ -766,4 +763,3 @@ test('mcp last_error returns the bundle as JSON, and isError when there is none'
   const [none] = await rpc([call(4, 'last_error', {})], 1);
   assert.equal(none.result.isError, true);
 });
-

@@ -1,4 +1,3 @@
-'use strict';
 // The pure model behind the layout tests: a seeded generator, the state
 // transitions of the layout, and the invariants every observed state must meet.
 // It has no dependencies, so tests-node/layout-model.js runs it without a display.
@@ -115,8 +114,14 @@ const modePrefs = (mode) => {
 
 const PREFS = ['floating', 'floatSingle', 'editWinsRememberPos', 'wse', 'dbg', 'lbar', 'sbar', 'showEditorToolbar'];
 const DEFAULT_PREFS = {
-  floating: false, floatSingle: false, editWinsRememberPos: false, wse: false, dbg: false,
-  lbar: true, sbar: true, showEditorToolbar: true,
+  floating: false,
+  floatSingle: false,
+  editWinsRememberPos: false,
+  wse: false,
+  dbg: false,
+  lbar: true,
+  sbar: true,
+  showEditorToolbar: true,
 };
 const VIA = ['EP', 'QT', 'button', 'CAW'];
 // Windows shorter than this are not walked: small-window behaviour is undecided (issue #106).
@@ -177,7 +182,9 @@ const apply = (model, action) => {
   m.focus = null;
   switch (action.type) {
     case 'openEditor':
-      m.panes.push({ id, kind: 'editor', name: action.name, floating: !!m.prefs.floating });
+      m.panes.push({
+        id, kind: 'editor', name: action.name, floating: !!m.prefs.floating,
+      });
       m.focus = id;
       reveal(m, id);
       break;
@@ -186,7 +193,9 @@ const apply = (model, action) => {
       m.si += 1;
       let t = m.panes.find((p) => p.kind === 'tracer');
       if (!t) {
-        t = { id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating };
+        t = {
+          id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating,
+        };
         m.panes.push(t);
         // Ride bug #204: a docked tracer opening over a maximised session mis-sizes the session.
         if (!t.floating && m.maximised === 'session' && m.prefs.wse && m.prefs.dbg) m.bugLatch[204] = true;
@@ -480,6 +489,17 @@ const KNOWN_BUGS = [
 const withoutKnownBugs = (messages, model) => messages.filter((x) => !KNOWN_BUGS.some((b) => b.matches(x, model)));
 
 module.exports = {
-  KNOWN_BUGS, withoutKnownBugs,
-  rng, coveringArray, MODES, modePrefs, initialModel, minSize, nextAction, apply, walk, heavyStep, check,
+  KNOWN_BUGS,
+  withoutKnownBugs,
+  rng,
+  coveringArray,
+  MODES,
+  modePrefs,
+  initialModel,
+  minSize,
+  nextAction,
+  apply,
+  walk,
+  heavyStep,
+  check,
 };

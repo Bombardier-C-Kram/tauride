@@ -185,7 +185,9 @@ const socketChecks = async (client, sock, status0) => {
 
   await check('status', async () => [
     status0.level === 'control' && status0.prompt === 1 && typeof status0.transcript === 'string' && status0.seq >= 0,
-    { level: status0.level, prompt: status0.prompt, version: status0.version, transcript: status0.transcript },
+    {
+      level: status0.level, prompt: status0.prompt, version: status0.version, transcript: status0.transcript,
+    },
   ]);
   await check('execute ⍳5', async () => {
     const r = await exec('⍳5');
@@ -313,7 +315,9 @@ const socketChecks = async (client, sock, status0) => {
   await check('execute suspends at the stop; windows shows the tracer', async () => {
     const r = await exec(`${FN} 21`);
     tracer = await findWindow(client, FN, 'tracer');
-    return [r.prompt === 1 && !outText(r).includes('42'), { prompt: r.prompt, token: tracer.token, currentLine: tracer.currentLine, stops: tracer.stops }];
+    return [r.prompt === 1 && !outText(r).includes('42'), {
+      prompt: r.prompt, token: tracer.token, currentLine: tracer.currentLine, stops: tracer.stops,
+    }];
   });
   await check('stack', async () => {
     const r = await client.request('stack');

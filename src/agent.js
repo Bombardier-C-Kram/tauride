@@ -262,7 +262,8 @@ if (window.__RIDE__) {
                 const startLine = Math.max(0, line - 2);
                 return {
                   sourceSnippet: {
-                    origin: 'executable', startLine,
+                    origin: 'executable',
+                    startLine,
                     lines: (w.oText || '').split('\n').slice(startLine, line + 3),
                   },
                   ...description,
@@ -284,7 +285,9 @@ if (window.__RIDE__) {
             const tipToken = D.ide.valueTipToken++;
             const timer = setTimeout(() => { previewReplies.delete(tipToken); resolve(null); }, 180);
             previewReplies.set(tipToken, (y) => { clearTimeout(timer); resolve({ name, tip: y.tip, class: y.class }); });
-            D.send('GetValueTip', { win: token, line: name, pos: 0, maxWidth: 80, maxHeight: 6, token: tipToken });
+            D.send('GetValueTip', {
+              win: token, line: name, pos: 0, maxWidth: 80, maxHeight: 6, token: tipToken,
+            });
           }))).then((values) => values.filter(Boolean)),
         });
         errorCapture.setEnabled(!!want);
@@ -424,8 +427,8 @@ if (window.__RIDE__) {
         } else status();
       },
       clearErrorContext: () => errorCapture && errorCapture.clear(),
-      errorInfo: () => errorCapture ? errorCapture.info() : null,
-      errorContext: (id) => errorCapture ? errorCapture.context(id) : Promise.resolve(null),
+      errorInfo: () => (errorCapture ? errorCapture.info() : null),
+      errorContext: (id) => (errorCapture ? errorCapture.context(id) : Promise.resolve(null)),
       errorAt(win, lineNumber) {
         if (!errorCapture || !want) return null;
         const w = typeof win === 'object' ? win : D.ide && D.ide.wins[win];
@@ -481,11 +484,14 @@ if (window.__RIDE__) {
         const line = y.currentRow || 0;
         const startLine = Math.max(0, line - 2);
         protocolWindows.set(y.token, {
-          ...old, token: y.token, name: y.name || old.name,
+          ...old,
+          token: y.token,
+          name: y.name || old.name,
           kind: (y.debugger === undefined ? old.kind === 'tracer' : y.debugger) ? 'tracer' : 'editor',
           currentLine: y.currentRow === undefined ? old.currentLine : y.currentRow,
           sourceSnippet: y.text ? {
-            origin: 'executable', startLine,
+            origin: 'executable',
+            startLine,
             lines: y.text.slice(startLine, line + 3).map((text) => text.slice(0, 2000)),
           } : old.sourceSnippet,
           executableText: y.text ? y.text.join('\n').slice(0, 24000).split('\n').slice(0, 120) : old.executableText,
@@ -500,7 +506,9 @@ if (window.__RIDE__) {
           const start = Math.max(0, y.line - 2);
           cached.sourceSnippet = cached.executableText && y.line < cached.executableText.length
             ? { origin: 'executable', startLine: start, lines: cached.executableText.slice(start, y.line + 3) }
-            : { origin: 'executable', startLine: y.line, lines: [], unavailable: 'Highlighted source beyond retained protocol source' };
+            : {
+              origin: 'executable', startLine: y.line, lines: [], unavailable: 'Highlighted source beyond retained protocol source',
+            };
         }
       }
       if (x === 'CloseWindow') protocolWindows.delete(y.win);

@@ -35,7 +35,7 @@
           }
           return ' '.repeat(indent) + l;
         })
-        .filter(x => !/^\s*&(⍝|&)/.test(x));
+        .filter((x) => !/^\s*&(⍝|&)/.test(x));
     });
   }
   D.el && loadDemoScript(process.env.RIDE_DEMO_SCRIPT);

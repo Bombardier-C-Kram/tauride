@@ -194,7 +194,7 @@
           }
           return;
         }
-        const suggestions = x.options.map(i => ({
+        const suggestions = x.options.map((i) => ({
           label: i,
           insertText: i,
           kind: monaco.languages.CompletionItemKind.Property,

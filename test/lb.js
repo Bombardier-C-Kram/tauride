@@ -1,5 +1,7 @@
 const test = require('ava');
-const { sessionLastLines, inWin, tfw, moveTo } = require('./_utils');
+const {
+  sessionLastLines, inWin, tfw, moveTo,
+} = require('./_utils');
 
 tfw.init({ src: 'lb', interpreter: true });
 
@@ -8,10 +10,10 @@ test(
   async (t) => {
     const { app } = t.context;
     const c = app.client;
-    
+
     const lb = await c.$('#lb');
     await lb.waitForExist();
-    
+
     const lbarVisible = await lb.isDisplayed({ withinViewport: true });
     await c.execute(inWin, 0, '<LBR>');
     t.is(await lb.isDisplayed({ withinViewport: true }), !lbarVisible);
@@ -28,7 +30,7 @@ test(
 
     const lb = await c.$('#lb');
     await lb.waitForExist();
-    
+
     let lbarVisible = await lb.isDisplayed({ withinViewport: true });
     if (!lbarVisible) {
       await c.execute(inWin, 0, '<LBR>');
@@ -40,10 +42,12 @@ test(
     const lb_tip_desc = await c.$('#lb_tip_desc');
     await lb_tip_body.waitForDisplayed();
     t.true(await lb_tip_body.isDisplayed({ withinViewport: true }));
-    await c.waitUntil(async () => (await lb_tip_desc.getText()).toUpperCase() === 'JOT DIAERESIS (⍤)',
-      { timeout: 10000, timeoutMsg: 'Jot Diaeresis tooltip did not appear' });
+    await c.waitUntil(
+      async () => (await lb_tip_desc.getText()).toUpperCase() === 'JOT DIAERESIS (⍤)',
+      { timeout: 10000, timeoutMsg: 'Jot Diaeresis tooltip did not appear' },
+    );
     t.is((await lb_tip_desc.getText()).toUpperCase(), 'JOT DIAERESIS (⍤)');
-    
+
     const lb_tip = await c.$('#lb_tip');
     await moveTo(c, lb_tip);
     await lb_tip.waitForDisplayed();

@@ -1,7 +1,7 @@
 // debug pane
 D.DBG = function DBG() {
   const dbg = this;
-  const encodeHTML = i => $('<div/>').text(i).html();
+  const encodeHTML = (i) => $('<div/>').text(i).html();
 
   dbg.dom = I.debug;
   dbg.dom.hidden = 0;

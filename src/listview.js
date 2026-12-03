@@ -23,7 +23,7 @@ D.ListView = function ListView(e, o) {
 
   lv.render = (array) => {
     lv.items = o.sortFn ? array.sort(o.sortFn) : array;
-    const rf = o.renderItem || (x => x);
+    const rf = o.renderItem || ((x) => x);
     const hf = o.headerFunction || (() => '');
     let html = [`<tr><td>${lv.no_item_message}</td></tr>`];
     if (array.length > 0) {

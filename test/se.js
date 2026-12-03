@@ -1,6 +1,8 @@
-const { Key } = require('webdriverio');
 const test = require('ava');
-const { sessionLastLines, inWin, tfw, keys } = require('./_utils');
+const { Key } = require('webdriverio');
+const {
+  sessionLastLines, inWin, tfw, keys,
+} = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -13,7 +15,6 @@ async function waitForLines(c, expected) {
 async function waitForPrompt(c) {
   await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1), { timeout: 10000 });
 }
-
 
 test(
   'se-simple-expression',
@@ -61,7 +62,6 @@ test(
     t.is(r[0], '      ⍣⍥');
   },
 );
-
 
 test(
   'se-type-ahead',

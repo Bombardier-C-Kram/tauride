@@ -11,9 +11,11 @@ const preferences = {
 };
 
 async function readySession(c) {
-  await c.waitUntil(async () => c.execute(() => !!(D.ide && D.ide.wins[0]
+  await c.waitUntil(
+    async () => c.execute(() => !!(D.ide && D.ide.wins[0]
     && D.ide.wins[0].promptType === 1 && D.ide.wins[0].me.getModel())),
-  { timeout: 30000, timeoutMsg: 'Session did not become ready' });
+    { timeout: 30000, timeoutMsg: 'Session did not become ready' },
+  );
 }
 
 async function focusNativeWindow(c) {
@@ -28,9 +30,11 @@ async function focusNativeWindow(c) {
 
 async function setPreferences(c, values) {
   await c.execute((state) => {
-    for (const [command, value] of Object.entries(state)) D.prf[{
-      AGC: 'agentControl', AGO: 'agent', TTB: 'showEditorToolbar',
-    }[command]](+value);
+    for (const [command, value] of Object.entries(state)) {
+      D.prf[{
+        AGC: 'agentControl', AGO: 'agent', TTB: 'showEditorToolbar',
+      }[command]](+value);
+    }
   }, values);
 }
 
@@ -46,9 +50,11 @@ async function installedItem(c, command, owner, checked) {
   let id;
   await c.waitUntil(async () => {
     try {
-      id = await c.execute((name, expected) => window.__TAURI_INTERNALS__.invoke(
-        'ui_test_menu_command', { command: name, dispatch: false, expectedChecked: expected }),
-      command, checked);
+      id = await c.execute(
+        (name, expected) => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: name, dispatch: false, expectedChecked: expected }),
+        command,
+        checked,
+      );
       return id.startsWith(`app:${owner}:`);
     } catch (_) { return false; }
   }, { timeout: 10000, timeoutMsg: `${owner} did not install ${command} with checked=${checked}` });
@@ -56,8 +62,7 @@ async function installedItem(c, command, owner, checked) {
 }
 
 async function clickInstalledItem(c, command, owner, checked) {
-  const id = await c.execute((name, expected) => window.__TAURI_INTERNALS__.invoke(
-    'ui_test_menu_command', { command: name, expectedChecked: expected }), command, checked);
+  const id = await c.execute((name, expected) => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: name, expectedChecked: expected }), command, checked);
   if (!id.startsWith(`app:${owner}:`)) throw new Error(`${command} came from ${id}, expected ${owner}`);
 }
 
@@ -94,8 +99,10 @@ async function dispatchFromHelper(c, helper, installer, marker) {
 }
 
 async function reachedMenuBarrier(c, marker) {
-  await c.waitUntil(async () => c.execute(value => window.nativeMenuBarrier === value, marker),
-    { timeout: 10000, timeoutMsg: `Menu event barrier ${marker} did not arrive` });
+  await c.waitUntil(
+    async () => c.execute((value) => window.nativeMenuBarrier === value, marker),
+    { timeout: 10000, timeoutMsg: `Menu event barrier ${marker} did not arrive` },
+  );
 }
 
 nativeTest('native checkbox commands follow the first session after focus refreshes its menu', async (t) => {
@@ -113,8 +120,10 @@ nativeTest('native checkbox commands follow the first session after focus refres
     await focusNativeWindow(c);
     await installedItem(c, command, 'main', false);
     await clickInstalledItem(c, command, 'main', false);
-    await c.waitUntil(async () => (await preferenceState(c))[command],
-      { timeout: 10000, timeoutMsg: `${command} did not turn on in the focused first session` });
+    await c.waitUntil(
+      async () => (await preferenceState(c))[command],
+      { timeout: 10000, timeoutMsg: `${command} did not turn on in the focused first session` },
+    );
     await installedItem(c, command, 'main', true);
     await c.switchToWindow(second);
     t.true((await preferenceState(c))[command], `${command} stays on in the last installer`);
@@ -135,8 +144,10 @@ nativeTest('native checkbox command follows the second session after focus refre
   await focusNativeWindow(c);
   await installedItem(c, 'AGC', second, false);
   await clickInstalledItem(c, 'AGC', second, false);
-  await c.waitUntil(async () => (await preferenceState(c)).AGC,
-    { timeout: 10000, timeoutMsg: 'Allow Control did not turn on in the focused second session' });
+  await c.waitUntil(
+    async () => (await preferenceState(c)).AGC,
+    { timeout: 10000, timeoutMsg: 'Allow Control did not turn on in the focused second session' },
+  );
   await installedItem(c, 'AGC', second, true);
   await c.switchToWindow(first);
   t.true((await preferenceState(c)).AGC, 'first session remains enabled');
@@ -150,9 +161,17 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
     D.prf.floating(1);
     D.prf.floatSingle(0);
     D.prf.indentOnOpen(0);
-    D.ide.handlers.OpenWindow({ token: 87001, debugger: true, name: 'nativeMenuTracer',
-      text: ['r←nativeMenuTracer', 'r←87'], entityType: 1, currentRow: 0,
-      stop: [], trace: [], monitor: [] });
+    D.ide.handlers.OpenWindow({
+      token: 87001,
+      debugger: true,
+      name: 'nativeMenuTracer',
+      text: ['r←nativeMenuTracer', 'r←87'],
+      entityType: 1,
+      currentRow: 0,
+      stop: [],
+      trace: [],
+      monitor: [],
+    });
   });
   let tracer;
   await c.waitUntil(async () => {
@@ -169,8 +188,10 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
     }
     return false;
   }, { timeout: 10000, timeoutMsg: 'Floating tracer did not open' });
-  t.false(await c.execute(() => !D.ide.wins[87001].$e.hasClass('no-toolbar')),
-    'tracer starts with its toolbar hidden');
+  t.false(
+    await c.execute(() => !D.ide.wins[87001].$e.hasClass('no-toolbar')),
+    'tracer starts with its toolbar hidden',
+  );
   await c.switchToWindow(first);
   const second = await openSecondSession(c);
   await setPreferences(c, { AGC: true, AGO: true, TTB: true });
@@ -182,30 +203,34 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
     await focusNativeWindow(c);
     await c.execute(() => D.ide.wins[87001].focus());
     await c.waitUntil(async () => c.execute(async () => {
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
       const state = await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label });
       return state.focused && D.ide.wins[87001].me.hasTextFocus();
     }), { timeout: 10000, timeoutMsg: 'Floating tracer did not receive native text focus' });
     await installedItem(c, command, 'main', false);
     await clickInstalledItem(c, command, 'main', false);
     t.true(await c.execute(async () => {
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
       const state = await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label });
       return state.focused && D.ide.wins[87001].me.hasTextFocus();
     }), `${command} keeps native tracer text focus`);
     await c.switchToWindow(first);
-    await c.waitUntil(async () => (await preferenceState(c))[command],
-      { timeout: 10000, timeoutMsg: `${command} did not change in the tracer’s owning session` });
+    await c.waitUntil(
+      async () => (await preferenceState(c))[command],
+      { timeout: 10000, timeoutMsg: `${command} did not change in the tracer’s owning session` },
+    );
     await installedItem(c, command, 'main', true);
     await c.switchToWindow(second);
     t.true((await preferenceState(c))[command], `${command} stays on in the other session`);
   }
   await c.switchToWindow(tracer);
-  await c.waitUntil(async () => c.execute(() => !!D.ide.wins[87001]
+  await c.waitUntil(
+    async () => c.execute(() => !!D.ide.wins[87001]
     && !D.ide.wins[87001].$e.hasClass('no-toolbar')),
-  { timeout: 10000, timeoutMsg: 'Show Trace/Edit Toolbar did not show the floating tracer toolbar' });
+    { timeout: 10000, timeoutMsg: 'Show Trace/Edit Toolbar did not show the floating tracer toolbar' },
+  );
   t.true(await c.execute(async () => {
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     const state = await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label });
     return state.focused && D.ide.wins[87001].me.hasTextFocus();
   }), 'tracer retains native focus');
@@ -221,12 +246,16 @@ nativeTest('native checkbox commands do nothing while a helper window has focus'
   await listenForMenuBarrier(c);
   await c.switchToWindow(first);
   await c.execute(() => D.commands.PRF());
-  await c.waitUntil(async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences did not connect' });
+  await c.waitUntil(
+    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+    { timeout: 10000, timeoutMsg: 'Preferences did not connect' },
+  );
   const helper = await c.execute(() => D.prf_bw.win.label);
   await c.switchToWindow(helper);
-  await c.waitUntil(async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'Preferences did not open' });
+  await c.waitUntil(
+    async () => c.execute(() => !I.prf_dlg.hidden),
+    { timeout: 10000, timeoutMsg: 'Preferences did not open' },
+  );
   await dispatchFromHelper(c, helper, second, 'preferences');
   await c.switchToWindow(first);
   await reachedMenuBarrier(c, 'preferences');
@@ -239,9 +268,11 @@ nativeTest('native checkbox commands do nothing while a helper window has focus'
   await c.switchToWindow(first);
   const handles = await c.getWindowHandles();
   await c.execute(() => D.commands.ABT());
-  await c.waitUntil(async () => (await c.getWindowHandles()).length > handles.length,
-    { timeout: 10000, timeoutMsg: 'About did not open' });
-  const about = (await c.getWindowHandles()).find(handle => !handles.includes(handle));
+  await c.waitUntil(
+    async () => (await c.getWindowHandles()).length > handles.length,
+    { timeout: 10000, timeoutMsg: 'About did not open' },
+  );
+  const about = (await c.getWindowHandles()).find((handle) => !handles.includes(handle));
   await c.switchToWindow(about);
   await (await c.$('textarea[readonly]')).waitForExist();
   await dispatchFromHelper(c, about, second, 'about');

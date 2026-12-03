@@ -18,7 +18,12 @@ function failure(c, text = 'VALUE ERROR', code = 6) {
 
 test('numeric HadError uses actual output and captures source at the settled boundary', async () => {
   const { c, snapshot } = setup();
-  snapshot({ interpreter: { version: '21.0' }, windows: [{ token: 7, kind: 'tracer', text: ['foo;arg', 'arg+1'], executableText: ['foo;arg', 'arg+2'], saved: false, currentLine: 1 }] });
+  snapshot({
+    interpreter: { version: '21.0' },
+    windows: [{
+      token: 7, kind: 'tracer', text: ['foo;arg', 'arg+1'], executableText: ['foo;arg', 'arg+2'], saved: false, currentLine: 1,
+    }],
+  });
   failure(c);
   assert.equal(c.info(), null, 'the IDE has not handled queued messages yet');
   await c.settle();
@@ -163,11 +168,19 @@ test('clearing notifies subscribers with null', async () => {
 test('bounded previews discard late replies after resume and complete on deadline', async () => {
   let resolve;
   let names;
-  const { c, snapshot } = setup({ previewTimeout: 5, maxNames: 2, preview: (xs) => {
-    names = xs;
-    return new Promise((r) => { resolve = r; });
-  } });
-  snapshot({ windows: [{ token: 7, kind: 'tracer', text: ['r←foo a;b;c;d'], currentLine: 0 }] });
+  const { c, snapshot } = setup({
+    previewTimeout: 5,
+    maxNames: 2,
+    preview: (xs) => {
+      names = xs;
+      return new Promise((r) => { resolve = r; });
+    },
+  });
+  snapshot({
+    windows: [{
+      token: 7, kind: 'tracer', text: ['r←foo a;b;c;d'], currentLine: 0,
+    }],
+  });
   failure(c);
   const settling = c.settle();
   await Promise.resolve();
@@ -188,11 +201,23 @@ test('browser errorAt resolves the clicked decoration and rejects unrelated outp
   const source = fs.readFileSync(require.resolve('../src/agent.js'), 'utf8');
   const start = source.indexOf('      errorAt(win, lineNumber) {');
   const end = source.indexOf('      onErrorChange(', start);
-  const model = { getDecorationRange: (id) => ({ startLineNumber: id === 'old' ? 4 : 9, endLineNumber: id === 'old' ? 4 : 9, startColumn: 1, endColumn: 12 }), getLineContent: () => 'VALUE ERROR' };
-  const wins = { 0: { me: { getModel: () => model } }, 7: { id: 7, tc: true, HIGHLIGHT: { lineStart: 3 }, me: { getModel: () => ({}) } } };
+  const model = {
+    getDecorationRange: (id) => ({
+      startLineNumber: id === 'old' ? 4 : 9, endLineNumber: id === 'old' ? 4 : 9, startColumn: 1, endColumn: 12,
+    }),
+    getLineContent: () => 'VALUE ERROR',
+  };
+  const wins = {
+    0: { me: { getModel: () => model } },
+    7: {
+      id: 7, tc: true, HIGHLIGHT: { lineStart: 3 }, me: { getModel: () => ({}) },
+    },
+  };
   wins[9] = { id: 9, tc: true, me: {} };
   const errorCapture = { info: () => ({ id: 'new-error', stale: false }) };
-  const api = vm.runInNewContext(`({${source.slice(start, end)}})`, { want: 'observe', errorCapture, protocolWindows: new Map([[9, { kind: 'tracer', currentLine: 2 }]]), errorTracers: new Map([['new-error', [7, 9]]]), D: { ide: { wins } }, errorMarks: new Map([['old-error', { model, decoration: 'old', text: 'VALUE ERROR' }], ['new-error', { model, decoration: 'new', text: 'VALUE ERROR' }]]) });
+  const api = vm.runInNewContext(`({${source.slice(start, end)}})`, {
+    want: 'observe', errorCapture, protocolWindows: new Map([[9, { kind: 'tracer', currentLine: 2 }]]), errorTracers: new Map([['new-error', [7, 9]]]), D: { ide: { wins } }, errorMarks: new Map([['old-error', { model, decoration: 'old', text: 'VALUE ERROR' }], ['new-error', { model, decoration: 'new', text: 'VALUE ERROR' }]]),
+  });
   assert.equal(api.errorAt(0, 4), 'old-error');
   assert.equal(api.errorAt(0, 9), 'new-error');
   assert.equal(api.errorAt(0, 5), null);
@@ -206,7 +231,6 @@ test('browser errorAt resolves the clicked decoration and rejects unrelated outp
   errorCapture.info = () => ({ id: 'new-error', stale: true });
   assert.equal(api.errorAt(7, 3), null);
 });
-
 
 test('a stack reply requested before resume cannot be assigned to the next error', async () => {
   const { c } = setup();
@@ -235,7 +259,11 @@ for (const markerFirst of [false, true]) {
 test('new error while preview is pending preserves old immutable context without late values', async () => {
   const pending = [];
   const { c, snapshot } = setup({ preview: () => new Promise((resolve) => pending.push(resolve)) });
-  snapshot({ windows: [{ token: 7, kind: 'tracer', text: ['foo;a'], currentLine: 1 }] });
+  snapshot({
+    windows: [{
+      token: 7, kind: 'tracer', text: ['foo;a'], currentLine: 1,
+    }],
+  });
   failure(c);
   const first = c.settle();
   await Promise.resolve();
@@ -270,7 +298,13 @@ test('capture waits for a nonbusy prompt after delayed error output', async () =
 test('formal arguments precede locals and previews use the uniquely highlighted tracer', async () => {
   let seen;
   const { c, snapshot } = setup({ preview: async (names, token) => { seen = { names, token }; return []; } });
-  snapshot({ windows: [{ token: 1, name: 'Other', kind: 'tracer', text: ['Other;x'] }, { token: 8, name: 'Fn', kind: 'tracer', text: ['r←left Fn right;temp'] }] });
+  snapshot({
+    windows: [{
+      token: 1, name: 'Other', kind: 'tracer', text: ['Other;x'],
+    }, {
+      token: 8, name: 'Fn', kind: 'tracer', text: ['r←left Fn right;temp'],
+    }],
+  });
   failure(c);
   c.recv('SetHighlightLine', { win: 8, line: 1 });
   await c.settle();
@@ -288,7 +322,11 @@ test('ambiguous tracer frames do not request previews', async () => {
 
 test('floating tracer keeps executable source and labels missing display buffer', async () => {
   const { c, snapshot } = setup();
-  snapshot({ windows: [{ token: 9, kind: 'tracer', executableText: ['r←Fn arg;temp', 'arg+1'], bufferUnavailable: 'Floating buffer unavailable' }] });
+  snapshot({
+    windows: [{
+      token: 9, kind: 'tracer', executableText: ['r←Fn arg;temp', 'arg+1'], bufferUnavailable: 'Floating buffer unavailable',
+    }],
+  });
   failure(c);
   await c.settle();
   const w = (await c.context()).windows[0];
@@ -298,7 +336,12 @@ test('floating tracer keeps executable source and labels missing display buffer'
 
 test('complete serialized context stays below 64KiB with multibyte APL across fields', async () => {
   const { c, snapshot } = setup({ preview: async () => [{ name: 'a', tip: ['⍳'.repeat(24000)] }] });
-  snapshot({ interpreter: { caption: '⍳'.repeat(24000) }, windows: [{ token: 7, kind: 'tracer', text: ['Fn;a', '⍳'.repeat(24000)], executableText: ['⍳'.repeat(24000)] }] });
+  snapshot({
+    interpreter: { caption: '⍳'.repeat(24000) },
+    windows: [{
+      token: 7, kind: 'tracer', text: ['Fn;a', '⍳'.repeat(24000)], executableText: ['⍳'.repeat(24000)],
+    }],
+  });
   c.sent('Execute', { text: 'foo\n' });
   c.recv('EchoInput', { input: '⍳'.repeat(24000) });
   c.recv('AppendSessionOutput', { result: `VALUE ERROR\n${'⍳'.repeat(24000)}` });
@@ -313,7 +356,9 @@ test('complete serialized context stays below 64KiB with multibyte APL across fi
 
 test('current fifth tracer and its late failing line survive earlier long windows', async () => {
   const { c, snapshot } = setup();
-  const windows = Array.from({ length: 5 }, (_, i) => ({ token: i + 1, kind: 'tracer', name: 'Fn', currentLine: 250, text: ['r←Fn arg', ...Array(300).fill('ordinary line')] }));
+  const windows = Array.from({ length: 5 }, (_, i) => ({
+    token: i + 1, kind: 'tracer', name: 'Fn', currentLine: 250, text: ['r←Fn arg', ...Array(300).fill('ordinary line')],
+  }));
   windows[4].text[250] = 'arg÷0 ⍝ failing line';
   snapshot({ windows });
   failure(c);
@@ -337,7 +382,11 @@ for (const command of ['SetThread', 'SetSIStack']) {
   test(`${command} invalidates pending previews and preserves historical context`, async () => {
     let release;
     const { c, snapshot } = setup({ preview: () => new Promise((resolve) => { release = resolve; }) });
-    snapshot({ windows: [{ token: 7, name: 'Fn', kind: 'tracer', text: ['r←Fn arg;temp'], currentLine: 1 }] });
+    snapshot({
+      windows: [{
+        token: 7, name: 'Fn', kind: 'tracer', text: ['r←Fn arg;temp'], currentLine: 1,
+      }],
+    });
     failure(c);
     const pending = c.settle();
     await Promise.resolve();
@@ -355,7 +404,11 @@ for (const command of ['SetThread', 'SetSIStack']) {
 
 test('failing source snippet uses executable definition when the tracer buffer was modified', async () => {
   const { c, snapshot } = setup();
-  snapshot({ windows: [{ token: 7, kind: 'tracer', name: 'Fn', currentLine: 1, saved: false, text: ['Fn', 'edited buffer line'], executableText: ['Fn', 'actual executable line'] }] });
+  snapshot({
+    windows: [{
+      token: 7, kind: 'tracer', name: 'Fn', currentLine: 1, saved: false, text: ['Fn', 'edited buffer line'], executableText: ['Fn', 'actual executable line'],
+    }],
+  });
   failure(c);
   await c.settle();
   const w = (await c.context()).windows[0];
@@ -368,11 +421,14 @@ test('failing source snippet uses executable definition when the tracer buffer w
 test('capture explicitly requests a stack without debugger subscription and avoids duplicate inflight requests', async () => {
   let requests = 0;
   let c;
-  ({ c } = setup({ stackTimeout: 100, requestStack: () => {
-    requests += 1;
-    c.sent('GetSIStack', {});
-    setTimeout(() => c.recv('ReplyGetSIStack', { stack: [{ description: 'Fn[2]' }] }), 5);
-  } }));
+  ({ c } = setup({
+    stackTimeout: 100,
+    requestStack: () => {
+      requests += 1;
+      c.sent('GetSIStack', {});
+      setTimeout(() => c.recv('ReplyGetSIStack', { stack: [{ description: 'Fn[2]' }] }), 5);
+    },
+  }));
   failure(c);
   await c.settle();
   assert.equal(requests, 1);
@@ -388,11 +444,14 @@ test('capture explicitly requests a stack without debugger subscription and avoi
 
 test('explicit stack request discards a queued reply from an earlier execution', async () => {
   let c;
-  ({ c } = setup({ stackTimeout: 100, requestStack: () => {
-    c.sent('GetSIStack', {});
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'old[1]' }] });
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'current[2]' }] });
-  } }));
+  ({ c } = setup({
+    stackTimeout: 100,
+    requestStack: () => {
+      c.sent('GetSIStack', {});
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'old[1]' }] });
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'current[2]' }] });
+    },
+  }));
   c.sent('GetSIStack', {});
   failure(c);
   await c.settle();
@@ -401,10 +460,13 @@ test('explicit stack request discards a queued reply from an earlier execution',
 
 test('connection reset discards abandoned stack request correlations', async () => {
   let c;
-  ({ c } = setup({ stackTimeout: 40, requestStack: () => {
-    c.sent('GetSIStack', {});
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'new session[1]' }] });
-  } }));
+  ({ c } = setup({
+    stackTimeout: 40,
+    requestStack: () => {
+      c.sent('GetSIStack', {});
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'new session[1]' }] });
+    },
+  }));
   c.sent('GetSIStack', {});
   c.clear();
   failure(c);
@@ -414,10 +476,13 @@ test('connection reset discards abandoned stack request correlations', async () 
 
 test('disabled observation drains outstanding stack replies before reenable', async () => {
   let c;
-  ({ c } = setup({ stackTimeout: 40, requestStack: () => {
-    c.sent('GetSIStack', {});
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
-  } }));
+  ({ c } = setup({
+    stackTimeout: 40,
+    requestStack: () => {
+      c.sent('GetSIStack', {});
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
+    },
+  }));
   c.sent('GetSIStack', {});
   c.setEnabled(false);
   c.recv('ReplyGetSIStack', { stack: [{ description: 'disabled[1]' }] });
@@ -429,11 +494,14 @@ test('disabled observation drains outstanding stack replies before reenable', as
 
 test('reenabled observation rejects an old reply still inflight until its successor arrives', async () => {
   let c;
-  ({ c } = setup({ stackTimeout: 40, requestStack: () => {
-    c.sent('GetSIStack', {});
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'before disable[1]' }] });
-    c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
-  } }));
+  ({ c } = setup({
+    stackTimeout: 40,
+    requestStack: () => {
+      c.sent('GetSIStack', {});
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'before disable[1]' }] });
+      c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
+    },
+  }));
   c.sent('GetSIStack', {});
   c.setEnabled(false);
   c.setEnabled(true);

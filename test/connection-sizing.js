@@ -8,9 +8,12 @@ async function layout(c) {
     const w = window.__TAURI__.window.getCurrentWindow();
     const size = await w.innerSize();
     return {
-      width: size.width, height: size.height,
-      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
-      fullscreen: await w.isFullscreen(), maximized: await w.isMaximized(),
+      width: size.width,
+      height: size.height,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      fullscreen: await w.isFullscreen(),
+      maximized: await w.isMaximized(),
       expanded: $('#cn_rhs').is(':visible'),
     };
   });
@@ -34,10 +37,10 @@ async function settledLayout(c, matches = () => true) {
 
 async function toggle(c, expanded) {
   await (await c.$('#cn_favs .list_sel .cog')).click();
-  return settledLayout(c, result => result.expanded === expanded);
+  return settledLayout(c, (result) => result.expanded === expanded);
 }
 
-test('cn-normal-height-resizes-after-cog-toggles', async t => {
+test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
   const c = t.context.app.client;
   await (await c.$('#cn_neu')).click();
   await settledLayout(c);
@@ -45,7 +48,7 @@ test('cn-normal-height-resizes-after-cog-toggles', async t => {
     const current = await layout(c);
     if (current.expanded !== expanded) await toggle(c, expanded);
     if (process.platform === 'darwin') {
-      const main = (await t.context.app.getWindowState()).find(w => w.label === 'main');
+      const main = (await t.context.app.getWindowState()).find((w) => w.label === 'main');
       const minimum = main.nativeConstraints.contentMinSize;
       t.is(minimum.height, 400, 'Cog leaves the native minimum content height at 400');
       t.is(minimum.width, expanded ? 885 : 400, 'Cog sets the native minimum content width');
@@ -66,7 +69,7 @@ test('cn-normal-height-resizes-after-cog-toggles', async t => {
 });
 
 for (const mode of ['fullscreen', 'maximized']) {
-  test(`cn-cog-preserves-${mode}-size`, async t => {
+  test(`cn-cog-preserves-${mode}-size`, async (t) => {
     const c = t.context.app.client;
     await (await c.$('#cn_neu')).click();
     const initial = await settledLayout(c);
@@ -83,7 +86,7 @@ for (const mode of ['fullscreen', 'maximized']) {
     }
     if (mode === 'fullscreen') await c.fullscreenWindow();
     else await c.maximizeWindow();
-    const before = await settledLayout(c, result => result[mode]);
+    const before = await settledLayout(c, (result) => result[mode]);
     t.true(before[mode]);
     for (const expanded of [true, false, true, false]) {
       const after = await toggle(c, expanded);
@@ -94,7 +97,7 @@ for (const mode of ['fullscreen', 'maximized']) {
       }
     }
     await c.setWindowRect(null, null, 900, 500);
-    const restored = await settledLayout(c, result => !result.fullscreen && !result.maximized);
+    const restored = await settledLayout(c, (result) => !result.fullscreen && !result.maximized);
     t.false(restored.fullscreen);
     t.false(restored.maximized);
     t.true((await toggle(c, true)).expanded);

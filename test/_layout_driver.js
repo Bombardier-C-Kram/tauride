@@ -1,4 +1,3 @@
-'use strict';
 // Reads the layout of a running app into a Snapshot (see test/_layout.js) and
 // performs the model's actions on it. It needs no WebDriver module of its own:
 // `app` is a TauriApplication whose `client` is the WebDriver session, or a fake
@@ -15,8 +14,10 @@ const stateOf = (app) => {
 };
 
 const TIMEOUT = 10000;
-const wait = (c, fn, message, ...args) => c.waitUntil(() => c.execute(fn, ...args),
-  { timeout: TIMEOUT, interval: 100, timeoutMsg: message });
+const wait = (c, fn, message, ...args) => c.waitUntil(
+  () => c.execute(fn, ...args),
+  { timeout: TIMEOUT, interval: 100, timeoutMsg: message },
+);
 
 const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived && D.ide.promptType === 1
   && !D.ide.inputOperation && D.ide.quiescent());
@@ -35,7 +36,8 @@ const inMain = async (app) => {
 
 // Labels of the floating windows of this session, pooled or in use.
 const floatingLabels = (app) => app.client.execute(
-  () => (window.D && D.pwins ? D.pwins.map((p) => D.wm.get(p.bwId).label) : []));
+  () => (window.D && D.pwins ? D.pwins.map((p) => D.wm.get(p.bwId).label) : []),
+);
 
 // Runs `fn` in the window that holds the pane with `token`, then returns to the
 // main window. Every handle is tried because only the owning window has the pane.
@@ -56,11 +58,18 @@ const inHolder = async (app, token, fn, ...args) => {
 const readIde = (ids) => {
   const rectOf = (n) => {
     const r = n.getBoundingClientRect();
-    return { left: r.left, top: r.top, width: r.width, height: r.height };
+    return {
+      left: r.left, top: r.top, width: r.width, height: r.height,
+    };
   };
   const out = {
-    gl: [], panes: [], wins: [], activeElementPane: null,
-    chrome: { lbar: false, sbar: false, menuBar: false, wse: false, dbg: false },
+    gl: [],
+    panes: [],
+    wins: [],
+    activeElementPane: null,
+    chrome: {
+      lbar: false, sbar: false, menuBar: false, wse: false, dbg: false,
+    },
   };
   const ide = window.D && D.ide;
   const shown = (id) => { const n = document.getElementById(id); return !!n && !n.hidden; };
@@ -76,7 +85,7 @@ const readIde = (ids) => {
     const name = item.componentName;
     const stack = item.parent;
     const isActive = !stack || !stack.getActiveContentItem || stack.getActiveContentItem() === item;
-    const display = getComputedStyle(item.element[0]).display;
+    const { display } = getComputedStyle(item.element[0]);
     let pane;
     if (name === 'win') {
       const token = item.config.componentState.id;
@@ -89,8 +98,13 @@ const readIde = (ids) => {
       const kind = +token === 0 ? 'session' : (w.tc ? 'tracer' : 'editor');
       const sel = kind === 'editor' && w.me.getModel() ? w.me.getSelection() : null;
       pane = {
-        id, kind, active: isActive, display,
-        rect: isActive ? rectOf(parent) : { left: 0, top: 0, width: 0, height: 0 },
+        id,
+        kind,
+        active: isActive,
+        display,
+        rect: isActive ? rectOf(parent) : {
+          left: 0, top: 0, width: 0, height: 0,
+        },
         monaco: isActive ? { width: info.width, height: info.height } : null,
         above: isActive && stack ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
         text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
@@ -109,10 +123,18 @@ const readIde = (ids) => {
       out.chrome[name] = true;
       const el = item.container.getElement()[0];
       pane = {
-        id: name, kind: name, active: isActive, display,
-        rect: isActive ? rectOf(el) : { left: 0, top: 0, width: 0, height: 0 },
+        id: name,
+        kind: name,
+        active: isActive,
+        display,
+        rect: isActive ? rectOf(el) : {
+          left: 0, top: 0, width: 0, height: 0,
+        },
         above: isActive && stack ? el.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
-        monaco: null, text: '', selection: null, toolbar: null,
+        monaco: null,
+        text: '',
+        selection: null,
+        toolbar: null,
       };
       if (el.contains(active)) out.activeElementPane = name;
     }
@@ -254,16 +276,20 @@ const realClient = (app) => {
       return `w${id}`;
     },
     async ready(label) {
-      await c.waitUntil(async () => (await c.getWindowHandles()).includes(label),
-        { timeout: TIMEOUT, timeoutMsg: `Session window ${label} did not open` });
+      await c.waitUntil(
+        async () => (await c.getWindowHandles()).includes(label),
+        { timeout: TIMEOUT, timeoutMsg: `Session window ${label} did not open` },
+      );
       await c.switchToWindow(label);
       await wait(c, sessionReady, `Session ${label} did not become ready`);
     },
     async close(label, observer) {
       await c.switchToWindow(observer);
       await closeWindowByLabel(c, label);
-      await c.waitUntil(async () => !(await c.getWindowHandles()).includes(label),
-        { timeout: TIMEOUT, timeoutMsg: `Session window ${label} did not close` });
+      await c.waitUntil(
+        async () => !(await c.getWindowHandles()).includes(label),
+        { timeout: TIMEOUT, timeoutMsg: `Session window ${label} did not close` },
+      );
     },
     switchTo: (label) => c.switchToWindow(label),
     assertNoModal: () => assertNoModal(app),
@@ -319,9 +345,10 @@ const run = async (app, model, action, io) => {
     }
     case 'close': {
       await inMain(app);
-      const gone = (tokens) => c.waitUntil(() => c.execute(
-        (ts) => ts.every((t) => !D.ide.wins[t]), tokens),
-      { timeout: TIMEOUT, interval: 100, timeoutMsg: `panes ${tokens} did not close` });
+      const gone = (tokens) => c.waitUntil(
+        () => c.execute((ts) => ts.every((t) => !D.ide.wins[t]), tokens),
+        { timeout: TIMEOUT, interval: 100, timeoutMsg: `panes ${tokens} did not close` },
+      );
       if (action.via === 'CAW') {
         const tokens = [...state.ids.keys()];
         await c.execute(() => D.commands.CAW());
@@ -432,16 +459,24 @@ const sessionCheck = async (app, model) => {
   try {
     let before = await mark();
     await execLine(c, '1+1');
-    await wait(c, (n) => D.ide.wins[0].me.getModel().getLinesContent().slice(n).some((l) => l.trim() === '2'),
-      '1+1 did not print 2 in the session', before);
+    await wait(
+      c,
+      (n) => D.ide.wins[0].me.getModel().getLinesContent().slice(n).some((l) => l.trim() === '2'),
+      '1+1 did not print 2 in the session',
+      before,
+    );
     if (model.panes.some((p) => p.floating)) {
       const floating = model.panes.find((p) => p.floating);
       before = await mark();
       const found = await inHolder(app, tokenOf(state, floating.id), (t) => { D.commands.BXQ(D.ide.wins[t].me); });
       if (!found) out.push(`pane ${floating.id} has no window to run BXQ from`);
       else {
-        await wait(c, (n) => D.ide.wins[0].me.getModel().getLinesContent().slice(n).some((l) => /box/i.test(l)),
-          'BXQ from a floating window did not print in the session', before);
+        await wait(
+          c,
+          (n) => D.ide.wins[0].me.getModel().getLinesContent().slice(n).some((l) => /box/i.test(l)),
+          'BXQ from a floating window did not print in the session',
+          before,
+        );
       }
     }
   } catch (e) {
@@ -451,4 +486,6 @@ const sessionCheck = async (app, model) => {
   return out;
 };
 
-module.exports = { collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck, focusObservable };
+module.exports = {
+  collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck, focusObservable,
+};

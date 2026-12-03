@@ -1,5 +1,7 @@
 const test = require('ava');
-const { tfw, click, drag, frame, moveTo } = require('./_utils');
+const {
+  tfw, click, drag, frame, moveTo,
+} = require('./_utils');
 const { focusObservable } = require('./_layout_driver');
 
 tfw.init({ src: 'se', interpreter: true });
@@ -17,7 +19,7 @@ async function focus(c) {
   if (!focusObservable()) return;
   await c.waitUntil(() => c.execute(async () => {
     await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
   }), { timeout: 10000 });
 }

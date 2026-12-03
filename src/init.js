@@ -87,13 +87,15 @@ const Console = console;
           let id = null;
           if (line && D.ide.floating && D.errorHelpTarget) id = await D.errorHelpTarget(win.id, line);
           else if (line && D.agent) id = D.agent.errorAt(win.id, line);
-          if (id != null) cmitems.unshift({
-            label: 'Explain This Error…',
-            click: () => {
-              if (D.ide.floating) D.ide.ipc.emit('explainError', { id });
-              else D.errorHelp && D.errorHelp.explain(id);
-            },
-          }, { type: 'separator' });
+          if (id != null) {
+            cmitems.unshift({
+              label: 'Explain This Error…',
+              click: () => {
+                if (D.ide.floating) D.ide.ipc.emit('explainError', { id });
+                else D.errorHelp && D.errorHelp.explain(id);
+              },
+            }, { type: 'separator' });
+          }
         }
         const cmenu = D.el.Menu.buildFromTemplate(cmitems);
         cmenu.popup();
@@ -160,16 +162,37 @@ const Console = console;
           return { id: win.id, win };
         };
         Promise.resolve(D.IPC_Server({
-          prf: fail => helper({ minWidth: 790, minHeight: 600 },
-            `${loc}?type=prf&appid=${D.ipc.config.appspace}`, fail),
-          dialog: fail => helper({ modal: true, width: 400, height: 350,
-            resizable: false, minimizable: false, maximizable: false },
-          `file://${__dirname}/dialog.html?appid=${D.ipc.config.appspace}`, fail),
-          status: fail => helper({ modal: false, width: 600, height: 400,
-            resizable: true, minimizable: true, maximizable: true },
-          `file://${__dirname}/status.html?appid=${D.ipc.config.appspace}`, fail),
+          prf: (fail) => helper(
+            { minWidth: 790, minHeight: 600 },
+            `${loc}?type=prf&appid=${D.ipc.config.appspace}`,
+            fail,
+          ),
+          dialog: (fail) => helper(
+            {
+              modal: true,
+              width: 400,
+              height: 350,
+              resizable: false,
+              minimizable: false,
+              maximizable: false,
+            },
+            `file://${__dirname}/dialog.html?appid=${D.ipc.config.appspace}`,
+            fail,
+          ),
+          status: (fail) => helper(
+            {
+              modal: false,
+              width: 600,
+              height: 400,
+              resizable: true,
+              minimizable: true,
+              maximizable: true,
+            },
+            `file://${__dirname}/status.html?appid=${D.ipc.config.appspace}`,
+            fail,
+          ),
         })).then(() => nodeRequire(`${__dirname}/src/cn`)())
-          .catch(error => $.err(error.message, 'Connection'));
+          .catch((error) => $.err(error.message, 'Connection'));
       }
     } else {
       const ws = new WebSocket((loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host);
@@ -201,7 +224,7 @@ const Console = console;
           $.confirm('Quit Tauride and all its sessions. Are you sure?', document.title, (x) => {
             quitPending = false;
             if (x) D.el.app.quit();
-          }).catch(error => { quitPending = false; console.error(error); });
+          }).catch((error) => { quitPending = false; console.error(error); });
         } else {
           D.el.app.quit();
         }
@@ -211,7 +234,7 @@ const Console = console;
     window.onbeforeunload = (e) => {
       if (D.ide && D.ide.connected && !D.ide.closing) {
         e.returnValue = false;
-        const ide = D.ide;
+        const { ide } = D;
         if (ide.closePromptPending) return;
         ide.closePromptPending = true;
         setTimeout(() => {
@@ -231,10 +254,12 @@ const Console = console;
           if (D.prf.sqp() && !window.__rideQuitting && !(D.el && process.env.NODE_ENV === 'test')) {
             const msg = D.spawned ? 'Quit Dyalog APL.' : 'Disconnect from interpreter.';
             const confirmation = $.confirm(`${msg} Are you sure?`, document.title, finish);
-            if (confirmation && typeof confirmation.catch === 'function') confirmation.catch(error => {
-              delete ide.closePromptPending;
-              console.error(error);
-            });
+            if (confirmation && typeof confirmation.catch === 'function') {
+              confirmation.catch((error) => {
+                delete ide.closePromptPending;
+                console.error(error);
+              });
+            }
           } else finish(true);
         }, 10);
         return;
@@ -336,7 +361,7 @@ const Console = console;
       }
       if (env.RIDE_CSS) {
         $('<style>')
-          .text(env.RIDE_CSS.split(path.delimiter).map(x => `@import url("${x}");`))
+          .text(env.RIDE_CSS.split(path.delimiter).map((x) => `@import url("${x}");`))
           .appendTo('head');
       }
     }

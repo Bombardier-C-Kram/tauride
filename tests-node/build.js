@@ -25,7 +25,7 @@ function fixture(t) {
   return { directory, write };
 }
 
-test('notices include shipped package license texts and are replaced on rebuild', t => {
+test('notices include shipped package license texts and are replaced on rebuild', (t) => {
   const { directory } = fixture(t);
   const output = path.join(directory, 'ThirdPartyNotices.txt');
   generateLicenses(output, { root: directory, packages: ['jquery', 'buffer'] });
@@ -38,14 +38,16 @@ test('notices include shipped package license texts and are replaced on rebuild'
   assert.equal(fs.readFileSync(output, 'utf8'), original);
 });
 
-test('missing attribution fails the build rather than silently omitting a shipped package', t => {
+test('missing attribution fails the build rather than silently omitting a shipped package', (t) => {
   const { directory } = fixture(t);
   fs.rmSync(path.join(directory, 'node_modules/jquery/LICENSE.md'));
-  assert.throws(() => generateLicenses(path.join(directory, 'notices.txt'),
-    { root: directory, packages: ['jquery'] }), /license.*jquery|jquery.*license/i);
+  assert.throws(() => generateLicenses(
+    path.join(directory, 'notices.txt'),
+    { root: directory, packages: ['jquery'] },
+  ), /license.*jquery|jquery.*license/i);
 });
 
-test('Toastr attribution preserves its published source copyright and complete MIT terms', t => {
+test('Toastr attribution preserves its published source copyright and complete MIT terms', (t) => {
   const { directory, write } = fixture(t);
   fs.rmSync(path.join(directory, 'node_modules/toastr/LICENSE.md'));
   write('node_modules/toastr/package.json', JSON.stringify({ name: 'toastr', version: '2.1.4', licenses: [{ type: 'MIT' }] }));
@@ -60,7 +62,7 @@ test('Toastr attribution preserves its published source copyright and complete M
   assert.doesNotMatch(text, /frontend implementation/);
 });
 
-test('shared and browser builds work without Electron and retain attribution through clean', { skip: process.platform === 'win32' }, t => {
+test('shared and browser builds work without Electron and retain attribution through clean', { skip: process.platform === 'win32' }, (t) => {
   const { directory, write } = fixture(t);
   for (const file of ['mk', 'generate-licenses.js']) fs.copyFileSync(path.join(root, file), path.join(directory, file));
   write('tools/build-monaco.js', "module.exports = () => { const fs = require('node:fs'); fs.mkdirSync('_/monaco', {recursive:true}); fs.writeFileSync('_/monaco/monaco.js', 'frontend bundle'); };\n");

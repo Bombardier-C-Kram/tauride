@@ -12,10 +12,12 @@ test('connection screen opens Preferences on first use without startup helper we
   }));
   t.false(await c.execute(() => !!document.getElementById('splash')));
   t.deepEqual(await c.execute(async () => (await window.__TAURI__.webviewWindow.getAllWebviewWindows())
-    .map(win => win.label)), ['main']);
+    .map((win) => win.label)), ['main']);
   await c.execute(() => D.commands.PRF());
-  await c.waitUntil(() => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Connection Preferences did not connect on first use' });
+  await c.waitUntil(
+    () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+    { timeout: 10000, timeoutMsg: 'Connection Preferences did not connect on first use' },
+  );
   const label = await c.execute(() => D.prf_bw.win.label);
   await c.switchToWindow(label);
   await (await c.$('#prf_dlg')).waitForDisplayed();

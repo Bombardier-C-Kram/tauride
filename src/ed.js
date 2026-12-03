@@ -516,7 +516,7 @@ D.Ed.prototype = {
     } else {
       ed.oText = ed.me.getValue();
       ed.oStop = ed.getStops(); // saved stops are now known to the interpreter
-      ed.isClosing &&D.send('CloseWindow', { win: ed.id });
+      ed.isClosing && D.send('CloseWindow', { win: ed.id });
     }
   },
   close() {
@@ -589,7 +589,8 @@ D.Ed.prototype = {
         }
         window.focus();
         const pending = D.util.optionsDialog({
-          title: 'Save?', options: ['Yes', 'No', 'Cancel'],
+          title: 'Save?',
+          options: ['Yes', 'No', 'Cancel'],
           text: `The object "${ed.name}" has changed.\nDo you want to save the changes?`,
         }, (r) => {
           delete ed.closePromptPending;
@@ -598,10 +599,12 @@ D.Ed.prototype = {
           else if (r === 1) ed.QT(me);
           else ed.focus();
         });
-        if (pending && typeof pending.catch === 'function') pending.catch(error => {
-          delete ed.closePromptPending;
-          console.error(error);
-        });
+        if (pending && typeof pending.catch === 'function') {
+          pending.catch((error) => {
+            delete ed.closePromptPending;
+            console.error(error);
+          });
+        }
       }, 10);
     }
   },

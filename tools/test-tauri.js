@@ -5,7 +5,7 @@ const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const buildOnly = args.includes('--build-only');
-const testArgs = args.filter(arg => arg !== '--build-only');
+const testArgs = args.filter((arg) => arg !== '--build-only');
 
 function run(command, commandArgs, options = {}) {
   const result = spawnSync(command, commandArgs, { cwd: root, stdio: 'inherit', ...options });

@@ -1,5 +1,3 @@
-'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parse, format } = require('../tools/lcov-summary');
@@ -10,7 +8,9 @@ const lcov = [
 ].join('\n');
 
 test('lcov records parse into per-file line and function counts', () => {
-  assert.deepEqual(parse(lcov).map(({ file, lf, lh, fnf, fnh }) => [file, lf, lh, fnf, fnh]), [
+  assert.deepEqual(parse(lcov).map(({
+    file, lf, lh, fnf, fnh,
+  }) => [file, lf, lh, fnf, fnh]), [
     ['/r/a.rs', 10, 5, 4, 3],
     ['/r/sub/b.rs', 10, 10, 0, 0],
   ]);

@@ -5,14 +5,28 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 function load(initial = {}) {
-  const prefs = { indent: 4, indentMethods: -1, indentComments: true,
-    prefixKey: '`', autocompletion: 'shell', autoCompleteCharacterLimit: 2, ...initial };
+  const prefs = {
+    indent: 4,
+    indentMethods: -1,
+    indentComments: true,
+    prefixKey: '`',
+    autocompletion: 'shell',
+    autoCompleteCharacterLimit: 2,
+    ...initial,
+  };
   const providers = {};
-  const D = { informal: [], bq: {}, bqbqc: {}, mop: { then: fn => fn() },
-    prf: new Proxy({}, { get: (_, key) => () => prefs[key] }) };
+  const D = {
+    informal: [],
+    bq: {},
+    bqbqc: {},
+    mop: { then: (fn) => fn() },
+    prf: new Proxy({}, { get: (_, key) => () => prefs[key] }),
+  };
   class Range {
     constructor(startLineNumber, startColumn, endLineNumber, endColumn) {
-      Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn });
+      Object.assign(this, {
+        startLineNumber, startColumn, endLineNumber, endColumn,
+      });
     }
   }
   const languages = new Proxy({
@@ -20,14 +34,18 @@ function load(initial = {}) {
     registerCompletionItemProvider: () => ({ dispose() {} }),
     CompletionItemKind: { Property: 9 },
   }, { get: (object, key) => object[key] || (() => {}) });
-  const context = vm.createContext({ D, $: { extend: Object.assign },
-    monaco: { languages, Range, Selection: Range }, setTimeout });
-  ['syntax_info.js', 'mon_apl.js', 'ac.js', 'ed.js'].forEach(file => {
+  const context = vm.createContext({
+    D,
+    $: { extend: Object.assign },
+    monaco: { languages, Range, Selection: Range },
+    setTimeout,
+  });
+  ['syntax_info.js', 'mon_apl.js', 'ac.js', 'ed.js'].forEach((file) => {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context);
   });
   function tokenize(lines) {
     let state = providers.apl.getInitialState();
-    return lines.map(line => {
+    return lines.map((line) => {
       const result = providers.apl.tokenize(line, state);
       state = result.endState;
       return result.tokens;
@@ -37,7 +55,7 @@ function load(initial = {}) {
 }
 
 function scopeAt(tokens, offset) {
-  return tokens.filter(token => token.startIndex <= offset).at(-1)?.scopes;
+  return tokens.filter((token) => token.startIndex <= offset).at(-1)?.scopes;
 }
 
 for (const indent of [1, 4, 10]) {
@@ -48,7 +66,7 @@ for (const indent of [1, 4, 10]) {
       const line = `${' '.repeat(indent)}${label} x←1`;
       const tokens = api.tokenize([':Class C', '∇ f', line, '∇', ':EndClass'])[2];
       assert.equal(scopeAt(tokens, indent - 1), 'white.apl');
-      assert.equal(tokens.find(token => token.scopes === 'meta.label.apl').startIndex, indent);
+      assert.equal(tokens.find((token) => token.scopes === 'meta.label.apl').startIndex, indent);
       for (let i = indent; i < indent + label.length; i++) {
         assert.equal(scopeAt(tokens, i), 'meta.label.apl', `label character at ${i}`);
       }
@@ -80,7 +98,7 @@ test('dfn guards and array notation separators do not become labels', () => {
     const tokens = api.tokenize(['∇ f', line, '∇'])[1];
     assert.equal(scopeAt(tokens, line.indexOf('End')), 'identifier.local.aplan.apl');
     assert.equal(scopeAt(tokens, line.indexOf(':')), 'delimiter.aplan.apl');
-    assert.ok(!tokens.some(token => token.scopes === 'meta.label.apl'));
+    assert.ok(!tokens.some((token) => token.scopes === 'meta.label.apl'));
   }
 });
 
@@ -99,7 +117,7 @@ function editor(api, text, column = text.length + 1) {
     getSelections: () => [{ startLineNumber: 1, endLineNumber: 1 }],
     onDidCompositionStart: () => ({ dispose() {} }),
     onDidCompositionEnd: () => ({ dispose() {} }),
-    onDidChangeModelContent: fn => { changed = fn; },
+    onDidChangeModelContent: (fn) => { changed = fn; },
     onDidBlurEditorText: () => ({ dispose() {} }),
     getContribution: () => controller,
     executeEdits: (_, edits) => {
@@ -121,11 +139,13 @@ function editor(api, text, column = text.length + 1) {
   };
   const complete = api.D.ac(me);
   const reply = (options, skip = 0, manual = 1) => {
-    model.ac = { position, complete: result => replies.push(result) };
+    model.ac = { position, complete: (result) => replies.push(result) };
     me.tabComplete = manual;
     complete({ options, skip });
   };
-  return { me, reply, replies, actions };
+  return {
+    me, reply, replies, actions,
+  };
 }
 
 for (const mode of ['shell', 'classic']) {
@@ -133,11 +153,13 @@ for (const mode of ['shell', 'classic']) {
     test(`${mode} first Tab with no matches reaches next stop: indent ${indent}, column ${column}`, () => {
       const api = load({ autocompletion: mode, indent });
       const text = '1234567';
-      const { me, reply, actions, replies } = editor(api, text, column);
+      const {
+        me, reply, actions, replies,
+      } = editor(api, text, column);
       reply([]);
       assert.equal(me.getValue(), text.slice(0, column - 1) + ' '.repeat(spaces) + text.slice(column - 1));
       assert.equal(me.tabComplete, 0);
-      assert.equal(actions.filter(action => action === 'type').length, 1);
+      assert.equal(actions.filter((action) => action === 'type').length, 1);
       assert.equal(replies.length, 0);
     });
   }
@@ -145,7 +167,9 @@ for (const mode of ['shell', 'classic']) {
 
 for (const mode of ['shell', 'classic']) {
   test(`${mode} automatic empty reply never inserts whitespace`, () => {
-    const { me, reply, actions, replies } = editor(load({ autocompletion: mode }), '1234567');
+    const {
+      me, reply, actions, replies,
+    } = editor(load({ autocompletion: mode }), '1234567');
     reply([], 0, 0);
     assert.equal(me.getValue(), '1234567');
     assert.equal(me.tabComplete, 0);
@@ -162,7 +186,9 @@ for (const mode of ['shell', 'classic']) {
 
 for (const [options, expected] of [[['alpha'], 'alpha'], [['alphabet', 'alphanumeric'], 'alpha']]) {
   test(`shell first Tab completes common prefix of ${options.length} matches`, () => {
-    const { me, reply, replies, actions } = editor(load(), 'al');
+    const {
+      me, reply, replies, actions,
+    } = editor(load(), 'al');
     reply(options, 2);
     assert.equal(me.getValue(), expected);
     assert.equal(me.getPosition().column, expected.length + 1);
@@ -173,7 +199,9 @@ for (const [options, expected] of [[['alpha'], 'alpha'], [['alphabet', 'alphanum
 }
 
 test('shell waits on an unchanged prefix, then offers matches on the second Tab', () => {
-  const { me, reply, replies, actions } = editor(load(), 'alpha');
+  const {
+    me, reply, replies, actions,
+  } = editor(load(), 'alpha');
   const options = ['alphabet', 'alphanumeric'];
   reply(options, 5);
   assert.equal(me.getValue(), 'alpha');
@@ -183,7 +211,7 @@ test('shell waits on an unchanged prefix, then offers matches on the second Tab'
   reply(options, 5, 2);
   assert.equal(me.getValue(), 'alpha');
   assert.equal(me.tabComplete, 0);
-  assert.deepEqual(Array.from(replies[0].suggestions, item => item.label), options);
+  assert.deepEqual(Array.from(replies[0].suggestions, (item) => item.label), options);
   for (const item of replies[0].suggestions) {
     assert.equal(item.range.startColumn, 1);
     assert.equal(item.range.endColumn, 6);
@@ -191,15 +219,19 @@ test('shell waits on an unchanged prefix, then offers matches on the second Tab'
 });
 
 test('classic matching reply offers suggestions without inserting a prefix', () => {
-  const { me, reply, replies, actions } = editor(load({ autocompletion: 'classic' }), 'al');
+  const {
+    me, reply, replies, actions,
+  } = editor(load({ autocompletion: 'classic' }), 'al');
   reply(['alpha', 'alpine'], 2);
   assert.equal(me.getValue(), 'al');
-  assert.deepEqual(Array.from(replies[0].suggestions, item => item.insertText), ['alpha', 'alpine']);
+  assert.deepEqual(Array.from(replies[0].suggestions, (item) => item.insertText), ['alpha', 'alpine']);
   assert.deepEqual(actions, []);
 });
 
 test('shell automatic matching reply suppresses suggestions without changing text', () => {
-  const { me, reply, replies, actions } = editor(load(), 'al');
+  const {
+    me, reply, replies, actions,
+  } = editor(load(), 'al');
   reply(['alpha'], 2, 0);
   assert.equal(me.getValue(), 'al');
   assert.equal(replies.length, 0);

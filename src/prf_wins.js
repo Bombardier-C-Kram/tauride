@@ -47,7 +47,7 @@
       };
       q.del.onclick = delQns;
       q.sel_all.onclick = () => {
-        [...q.qns.options].forEach(x => x.selected = true)
+        [...q.qns.options].forEach((x) => x.selected = true);
         return !1;
       };
       q.qns.onkeydown = (x) => {
@@ -83,7 +83,7 @@
       q.oy.value = w.oy;
       updEnabled();
       const conf = D.prf.confirmations();
-      q.qns.innerHTML = Object.keys(conf).map(k => `<option value=${conf[k]}>${k}`).join('');
+      q.qns.innerHTML = Object.keys(conf).map((k) => `<option value=${conf[k]}>${k}`).join('');
     },
     activate() { q.sw.focus(); },
     save() {
@@ -91,14 +91,14 @@
       D.prf.editWinsRememberPos(q.mm.checked);
       D.prf.floating(q.fw.checked);
       D.prf.floatSingle(q.fs.checked);
-      p.indent             (q.ai.checked ? (+q.isw.value || 0) : -1);
-      p.indentMethods      (q.aim.checked ? (+q.swm.value || 0) : -1);
-      p.indentComments     (q.icom.checked);
-      p.indentOnOpen       (q.io.checked);
-      p.ilf                (!!+q.ilf.value);
-      p.doubleClickToEdit  (q.dce.checked);
-      p.showEditorToolbar  (q.set.checked);
-      p.filenameInTitle    (q.fit.checked);
+      p.indent(q.ai.checked ? (+q.isw.value || 0) : -1);
+      p.indentMethods(q.aim.checked ? (+q.swm.value || 0) : -1);
+      p.indentComments(q.icom.checked);
+      p.indentOnOpen(q.io.checked);
+      p.ilf(!!+q.ilf.value);
+      p.doubleClickToEdit(q.dce.checked);
+      p.showEditorToolbar(q.set.checked);
+      p.filenameInTitle(q.fit.checked);
       D.prf.editWins({
         width: +q.sw.value,
         height: +q.sh.value,
@@ -108,7 +108,7 @@
         oy: +q.oy.value,
       });
       const conf = {};
-      [...q.qns.options].forEach(x => conf[x.label] = +x.value)
+      [...q.qns.options].forEach((x) => conf[x.label] = +x.value);
       D.prf.confirmations(conf);
     },
     validate() {

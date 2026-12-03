@@ -117,7 +117,9 @@
 
       setTitle(t) { this.do('setTitle', () => this.ww.setTitle(t)); }
 
-      setContentBounds({ x, y, width, height }) {
+      setContentBounds({
+        x, y, width, height,
+      }) {
         if (x != null && y != null) this.do('setPosition', () => this.ww.setPosition(new LogicalPosition(x, y)));
         if (width && height) this.setContentSize(width, height);
       }
@@ -143,7 +145,9 @@
           .then(([p, s, f]) => {
             const lp = p.toLogical(f);
             const ls = s.toLogical(f);
-            return { x: lp.x, y: lp.y, width: ls.width, height: ls.height };
+            return {
+              x: lp.x, y: lp.y, width: ls.width, height: ls.height,
+            };
           });
       }
 
@@ -220,7 +224,11 @@
         return W.monitorFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           .then((m) => m || W.currentMonitor())
           .then((m) => {
-            if (!m) return { x: 0, y: 0, width: window.screen.availWidth, height: window.screen.availHeight };
+            if (!m) {
+              return {
+                x: 0, y: 0, width: window.screen.availWidth, height: window.screen.availHeight,
+              };
+            }
             const f = m.scaleFactor;
             return {
               x: m.position.x / f, y: m.position.y / f, width: m.size.width / f, height: m.size.height / f,

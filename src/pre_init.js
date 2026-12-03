@@ -1,5 +1,5 @@
 // early set up of environment properties
-var D = typeof D === "undefined" ? {} : D;
+var D = typeof D === 'undefined' ? {} : D;
 
 D.commands = {};
 D.keyMap = { dyalog: {}, dyalogDefault: {} };

@@ -116,7 +116,9 @@
       }
       if (/[\r\n]/.test(expr)) return Promise.reject(new Error('silex: expression must be one line'));
       return new Promise((resolve, reject) => {
-        queue.push({ tag: (io.tag || randomTag)(), expr, resolve, reject });
+        queue.push({
+          tag: (io.tag || randomTag)(), expr, resolve, reject,
+        });
         report();
         pump();
       });
@@ -139,7 +141,9 @@
       report();
     }
 
-    return { run, filter, send, cancel, claims, busy: () => !!cur || queue.length > 0 };
+    return {
+      run, filter, send, cancel, claims, busy: () => !!cur || queue.length > 0,
+    };
   }
 
   // A PF key definition: text to type, <CODE> commands and <SILEX(expr)>,
@@ -152,7 +156,9 @@
     return steps;
   };
 
-  const api = { create, wrap, supports, pfKeySteps };
+  const api = {
+    create, wrap, supports, pfKeySteps,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.silexCore = api;

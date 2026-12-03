@@ -28,14 +28,23 @@ function installFixtureApp(script) {
 test('test app environment isolates preferences and interpreter logs without changing HOME', () => {
   for (const inheritedLog of [undefined, '/home/user/.dyalog/default.dlf']) {
     const env = isolatedEnv('/tmp/test-profile', 4567, {}, {
-      PATH: '/usr/bin', HOME: '/home/user', RIDE_CONNECT: 'production:4502',
-      RIDE_JS: '/home/user/start.js', RIDE_PREFS: '/home/user/prefs.json', RIDE_SPAWN: 'old',
+      PATH: '/usr/bin',
+      HOME: '/home/user',
+      RIDE_CONNECT: 'production:4502',
+      RIDE_JS: '/home/user/start.js',
+      RIDE_PREFS: '/home/user/prefs.json',
+      RIDE_SPAWN: 'old',
       ...(inheritedLog ? { LOG_FILE: inheritedLog } : {}),
     });
     assert.deepEqual(env, {
-      PATH: '/usr/bin', HOME: '/home/user', XDG_CONFIG_HOME: '/tmp/test-profile',
-      APPDATA: '/tmp/test-profile', ENABLE_CEF: '0', LOG_FILE: path.join('/tmp/test-profile', 'dyalog*.dlf'),
-      TAURI_WEBDRIVER_PORT: '4567', TAURI_UI_TEST_STDIN: '1',
+      PATH: '/usr/bin',
+      HOME: '/home/user',
+      XDG_CONFIG_HOME: '/tmp/test-profile',
+      APPDATA: '/tmp/test-profile',
+      ENABLE_CEF: '0',
+      LOG_FILE: path.join('/tmp/test-profile', 'dyalog*.dlf'),
+      TAURI_WEBDRIVER_PORT: '4567',
+      TAURI_UI_TEST_STDIN: '1',
     });
   }
 });
@@ -44,8 +53,10 @@ test('binary selection honors explicit and Cargo target paths', () => {
   const binary = path.join(os.tmpdir(), 'custom-app');
   const target = path.join(os.tmpdir(), 'cargo');
   assert.equal(binaryPath({ RIDE_TEST_BINARY: binary }), binary);
-  assert.equal(binaryPath({ CARGO_TARGET_DIR: target }),
-    path.join(target, 'debug', process.platform === 'win32' ? 'tauride.exe' : 'tauride'));
+  assert.equal(
+    binaryPath({ CARGO_TARGET_DIR: target }),
+    path.join(target, 'debug', process.platform === 'win32' ? 'tauride.exe' : 'tauride'),
+  );
 });
 
 test('readiness waits for the embedded W3C status endpoint to report ready', async () => {
@@ -68,7 +79,7 @@ test('readiness timeout distinguishes an initializing webview from an unreachabl
     res.end(JSON.stringify({ value: { ready: false, message: 'waiting for webview initialization' } }));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
+  const { port } = server.address();
   const child = { exitCode: null, signalCode: null };
   try {
     await assert.rejects(waitForStatus(port, child, 150), /last status: HTTP 200:.*waiting for webview initialization/);
@@ -144,7 +155,6 @@ test('readiness timeout terminates the owned startup process', async () => {
   }
 });
 
-
 // Windows terminates a timed-out AVA worker with TerminateProcess, which runs no signal
 // handlers; there the ownership pipe in the next test is what ends the app.
 test('AVA timeout runs process cleanup before its test worker exits', { skip: process.platform === 'win32' }, () => {
@@ -183,7 +193,6 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 });
-
 
 test('abrupt worker termination closes its app ownership pipe', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-pipe-fixture-'));
@@ -226,8 +235,15 @@ test('abrupt worker termination closes its app ownership pipe', async () => {
 
 test('startup diagnostics cache the last successful frontend snapshot when the next command stalls', async () => {
   const app = new TauriApplication({ src: 'cn' });
-  const snapshot = { documentReady: 'complete', ride: true, windowManager: true,
-    splashVisible: false, connectionVisible: false, activeTabs: 1, session: { promptType: 1, model: true } };
+  const snapshot = {
+    documentReady: 'complete',
+    ride: true,
+    windowManager: true,
+    splashVisible: false,
+    connectionVisible: false,
+    activeTabs: 1,
+    session: { promptType: 1, model: true },
+  };
   app.client = { execute: async () => snapshot };
   app.markStartupPhase('frontend readiness');
   assert.deepEqual(await app.readFrontendSnapshot(), snapshot);
@@ -251,7 +267,7 @@ test('startup diagnostics retain bounded evidence and sample only the live owned
   app.output = 'app output';
   const failure = new Error('execute request 119 timed out');
   const events = [];
-  app.sampleNativeProcess = async directory => {
+  app.sampleNativeProcess = async (directory) => {
     events.push(['sample', app.isRunning(), app.child.pid]);
     fs.writeFileSync(path.join(directory, 'native-sample.txt'), 'owned process thread sample');
     return { status: 'captured', file: 'native-sample.txt' };
@@ -305,8 +321,11 @@ test('native sampling validates ownership and bounds its macOS command and retai
       assert.equal(result.status, 'skipped');
     }
     assert.equal(calls.length, 0);
-    const result = await sampleNativeProcess({ pid: 12345, exitCode: null, signalCode: null }, directory,
-      { platform: 'darwin', run });
+    const result = await sampleNativeProcess(
+      { pid: 12345, exitCode: null, signalCode: null },
+      directory,
+      { platform: 'darwin', run },
+    );
     assert.equal(result.status, 'captured');
     assert.equal(calls.length, 1);
     assert.equal(calls[0].command, '/usr/bin/sample');
@@ -317,23 +336,51 @@ test('native sampling validates ownership and bounds its macOS command and retai
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-
 test('frontend snapshot contains readiness and geometry without source text or environment', () => {
   const vm = require('node:vm');
   const { frontendSnapshot } = require('../test/_tauri');
   const model = { getValue() { throw new Error('must not read frontend source'); } };
   const snapshot = vm.runInNewContext(`(${frontendSnapshot.toString()})()`, {
-    window: { __RIDE__: {}, D: { wm: {}, ide: { connected: true, dead: false, wins: {
-      0: { promptType: 1, me: { getModel: () => model,
-        getLayoutInfo: () => ({ width: 800, height: 500, extra: 'private' }) } },
-    } } } },
-    document: { readyState: 'complete', getElementById: () => ({ hidden: true,
-      getClientRects: () => [] }), querySelectorAll: selector => selector === '.dlg' ? [] : [{}] },
+    window: {
+      __RIDE__: {},
+      D: {
+        wm: {},
+        ide: {
+          connected: true,
+          dead: false,
+          wins: {
+            0: {
+              promptType: 1,
+              me: {
+                getModel: () => model,
+                getLayoutInfo: () => ({ width: 800, height: 500, extra: 'private' }),
+              },
+            },
+          },
+        },
+      },
+    },
+    document: {
+      readyState: 'complete',
+      getElementById: () => ({
+        hidden: true,
+        getClientRects: () => [],
+      }),
+      querySelectorAll: (selector) => (selector === '.dlg' ? [] : [{}]),
+    },
     getComputedStyle: () => ({ display: 'none', visibility: 'hidden' }),
   });
   assert.deepEqual(JSON.parse(JSON.stringify(snapshot)), {
-    documentReady: 'complete', ride: true, windowManager: true, splashVisible: false, connectionVisible: false, visibleDialogs: [], activeTabs: 1,
-    session: { promptType: 1, model: true, connected: true, dead: false, layout: { width: 800, height: 500 } },
+    documentReady: 'complete',
+    ride: true,
+    windowManager: true,
+    splashVisible: false,
+    connectionVisible: false,
+    visibleDialogs: [],
+    activeTabs: 1,
+    session: {
+      promptType: 1, model: true, connected: true, dead: false, layout: { width: 800, height: 500 },
+    },
   });
 });
 
@@ -350,29 +397,34 @@ test('failure-only direct probe uses a bounded callback request to the owned mai
     assert.match(body.script, /arguments\[arguments.length - 1\]/);
     assert.doesNotMatch(body.script, /__wd_temp_|__wdio_exec_/);
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ value: { documentReady: 'complete', activeTabs: 1,
-      splashVisible: false } }));
+    res.end(JSON.stringify({
+      value: {
+        documentReady: 'complete',
+        activeTabs: 1,
+        splashVisible: false,
+      },
+    }));
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
     const result = await readStartupProbe(server.address().port);
     assert.equal(result.status, 'captured');
     assert.equal(result.snapshot.documentReady, 'complete');
     assert.equal(result.snapshot.splashVisible, false);
-  } finally { await new Promise(resolve => server.close(resolve)); }
+  } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
 test('failure-only direct probe HTTP abort bounds a stalled diagnostic endpoint', async () => {
   const { readStartupProbe } = require('../test/_tauri');
   const server = http.createServer(() => {});
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const started = Date.now();
   try {
     const result = await readStartupProbe(server.address().port);
     assert.equal(result.status, 'failed');
     assert.match(result.error, /timeout|aborted/i);
     assert.ok(Date.now() - started < 3000, 'Diagnostic request must not hold up cleanup');
-  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
 });
 
 async function withStartupFixture(scenario, action) {
@@ -447,7 +499,7 @@ async function withStartupFixture(scenario, action) {
   const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: scenario.connection ? 'cn' : 'se' });
   app.sampleNativeProcess = async () => ({ status: 'skipped', reason: 'unit fixture' });
-  const readEvents = () => fs.existsSync(events) ? fs.readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse) : [];
+  const readEvents = () => (fs.existsSync(events) ? fs.readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse) : []);
   try { await action(app, readEvents); } finally {
     try { await app.stop(); } finally {
       if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
@@ -462,19 +514,26 @@ test('startup uses ordinary WebDriver snapshots and quit with no DirectEval read
     await app.start();
     assert.equal(app.startupPhase, 'ready');
     assert.equal(app.isRunning(), true);
-    assert.equal(events().filter(e => e.snapshot && !e.direct).length, 3);
-    assert.equal(events().filter(e => e.path === '/wdio/eval').length, 0);
-    assert.equal(events().some(e => e.ordinaryReadHeld), false);
+    assert.equal(events().filter((e) => e.snapshot && !e.direct).length, 3);
+    assert.equal(events().filter((e) => e.path === '/wdio/eval').length, 0);
+    assert.equal(events().some((e) => e.ordinaryReadHeld), false);
     await app.stop();
     assert.equal(app.isRunning(), false);
     assert.equal(fs.existsSync(app.userData), false);
-    assert.ok(events().some(e => e.path && e.path.endsWith('/execute/sync') && e.quit), 'Quit stays on ordinary WebDriver');
+    assert.ok(events().some((e) => e.path && e.path.endsWith('/execute/sync') && e.quit), 'Quit stays on ordinary WebDriver');
   });
 });
 
 test('startup polls only false readiness and preserves frontend, tab and prompt gates', async () => {
-  const ready = { documentReady: 'complete', ride: true, windowManager: true,
-    splashVisible: false, activeTabs: 1, promptType: 1, model: true };
+  const ready = {
+    documentReady: 'complete',
+    ride: true,
+    windowManager: true,
+    splashVisible: false,
+    activeTabs: 1,
+    promptType: 1,
+    model: true,
+  };
   const states = [
     { ...ready, ride: false }, { ...ready, windowManager: false }, { ...ready, documentReady: 'loading' }, ready,
     { ...ready, activeTabs: 0 }, ready,
@@ -482,8 +541,8 @@ test('startup polls only false readiness and preserves frontend, tab and prompt 
   ];
   await withStartupFixture({ states }, async (app, events) => {
     await app.start();
-    assert.equal(events().filter(e => e.snapshot).length, states.length);
-    assert.equal(events().some(e => e.ordinaryReadHeld), false);
+    assert.equal(events().filter((e) => e.snapshot).length, states.length);
+    assert.equal(events().some((e) => e.ordinaryReadHeld), false);
     assert.equal(app.lastFrontend.session.promptType, 1);
     assert.equal(app.lastFrontend.session.model, true);
   });
@@ -498,11 +557,11 @@ for (const scenario of [{ error: 'fixture HTTP execution failed' }, { scriptErro
       await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);
       assert.equal(app.isRunning(), false);
       assert.equal(fs.existsSync(app.userData), false);
-      const reads = events().filter(e => e.path === '/wdio/eval');
+      const reads = events().filter((e) => e.path === '/wdio/eval');
       assert.equal(reads.length, 1, 'Only the failure-only diagnostic probe uses DirectEval');
       assert.equal(reads[0].timeout, 1500);
-      assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
-      assert.equal(events().some(e => e.ordinaryReadHeld), false);
+      assert.equal(events().filter((e) => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
+      assert.equal(events().some((e) => e.ordinaryReadHeld), false);
     });
   });
 }
@@ -512,32 +571,40 @@ test('startup phase deadline rejects false readiness instead of weakening its gu
   let reads = 0;
   app.readFrontendSnapshot = async () => { reads += 1; return { activeTabs: 0 }; };
   const started = Date.now();
-  await assert.rejects(app.waitForFrontend(state => state.activeTabs > 0, 'IDE did not become ready', 60), /IDE did not become ready/);
+  await assert.rejects(app.waitForFrontend((state) => state.activeTabs > 0, 'IDE did not become ready', 60), /IDE did not become ready/);
   assert.ok(reads > 0);
   assert.ok(Date.now() - started < 500);
 });
 
 test('connection startup waits for the connection screen without a Session', async () => {
-  const ready = { documentReady: 'complete', ride: true, windowManager: true,
-    splashVisible: false, activeTabs: 0, promptType: 0, model: false };
+  const ready = {
+    documentReady: 'complete',
+    ride: true,
+    windowManager: true,
+    splashVisible: false,
+    activeTabs: 0,
+    promptType: 0,
+    model: false,
+  };
   await withStartupFixture({ connection: true, states: [ready, { ...ready, connectionVisible: false }, ready] }, async (app, events) => {
     await app.start();
     assert.equal(app.startupPhase, 'ready');
     assert.equal(app.lastFrontend.session, null);
     assert.equal(app.lastFrontend.activeTabs, 0);
     assert.equal(app.lastFrontend.connectionVisible, true);
-    assert.equal(events().filter(e => e.snapshot && !e.direct).length, 3);
-    assert.equal(events().filter(e => e.path === '/wdio/eval').length, 0);
-    assert.equal(events().some(e => e.ordinaryReadHeld), false);
+    assert.equal(events().filter((e) => e.snapshot && !e.direct).length, 3);
+    assert.equal(events().filter((e) => e.path === '/wdio/eval').length, 0);
+    assert.equal(events().some((e) => e.ordinaryReadHeld), false);
   });
 });
 
-
 test('native startup dialog preempts a held ordinary read and exits through its ownership pipe', async () => {
-  const nativeDialog = { title: 'Error', message: 'Interpreter exited with code 23', detail: 'fixture failure', buttons: ['OK'] };
+  const nativeDialog = {
+    title: 'Error', message: 'Interpreter exited with code 23', detail: 'fixture failure', buttons: ['OK'],
+  };
   await withStartupFixture({ nativeDialog }, async (app, events) => {
     const started = Date.now();
-    await assert.rejects(app.start(), error => {
+    await assert.rejects(app.start(), (error) => {
       assert.match(error.message, /Interpreter exited with code 23/);
       assert.match(error.message, /Startup phase: frontend readiness/);
       assert.match(error.message, /Startup diagnostics:/);
@@ -549,17 +616,19 @@ test('native startup dialog preempts a held ordinary read and exits through its 
     assert.ok(Date.now() - started < 4000, 'Alert failure does not wait for a blocked 10-second WebDriver request');
     assert.equal(app.isRunning(), false);
     assert.equal(fs.existsSync(app.userData), false);
-    assert.equal(events().filter(e => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
-    assert.equal(events().some(e => e.quit), false, 'Modal cleanup does not dispatch blocked JavaScript');
-    assert.equal(events().some(e => e.ownershipEOF), true);
+    assert.equal(events().filter((e) => e.path && e.path.endsWith('/execute/sync') && !e.quit && !e.pids).length, 1);
+    assert.equal(events().some((e) => e.quit), false, 'Modal cleanup does not dispatch blocked JavaScript');
+    assert.equal(events().some((e) => e.ownershipEOF), true);
   });
 });
 
 test('startup dialog parsing preserves split UTF-8 and ignores alerts after ready', async () => {
   const app = new TauriApplication();
   app.markStartupPhase('session prompt readiness');
-  const dialog = { title: '⍺', message: 'Interpreter exited with code 23', detail: '⍳ failure', buttons: ['OK'] };
-  const line = Buffer.from('[ui-test-dialog] ' + JSON.stringify(dialog) + '\n');
+  const dialog = {
+    title: '⍺', message: 'Interpreter exited with code 23', detail: '⍳ failure', buttons: ['OK'],
+  };
+  const line = Buffer.from(`[ui-test-dialog] ${JSON.stringify(dialog)}\n`);
   const split = line.indexOf(Buffer.from('⍺')) + 1;
   app.observeStartupStderr(line.subarray(0, split));
   assert.equal(app.nativeDialog, undefined);
@@ -580,16 +649,21 @@ test('CEF defaults off in test children and preserves explicit interpreter overr
 test('startup alert survives coalesced large stderr chunks while unfinished lines stay bounded', () => {
   const app = new TauriApplication();
   app.markStartupPhase('IDE tab readiness');
-  const dialog = { title: '\u0001'.repeat(256), message: '\u0001'.repeat(1024),
-    detail: '\u0001'.repeat(1024), buttons: Array(8).fill('\u0001'.repeat(64)), type: '\u0001'.repeat(32) };
-  const line = '[ui-test-dialog] ' + JSON.stringify(dialog) + '\n';
+  const dialog = {
+    title: '\u0001'.repeat(256),
+    message: '\u0001'.repeat(1024),
+    detail: '\u0001'.repeat(1024),
+    buttons: Array(8).fill('\u0001'.repeat(64)),
+    type: '\u0001'.repeat(32),
+  };
+  const line = `[ui-test-dialog] ${JSON.stringify(dialog)}\n`;
   assert.ok(Buffer.byteLength(line) > 17000 && Buffer.byteLength(line) < 20000);
-  app.observeStartupStderr(Buffer.from('earlier log\n' + line + 'later unrelated log'.repeat(4000) + '\n'));
+  app.observeStartupStderr(Buffer.from(`earlier log\n${line}${'later unrelated log'.repeat(4000)}\n`));
   assert.deepEqual(app.nativeDialog, dialog);
   const unfinished = new TauriApplication();
   unfinished.markStartupPhase('frontend readiness');
   unfinished.observeStartupStderr(Buffer.from('unrelated'.repeat(10000)));
   assert.ok(unfinished.startupStderr.length <= 20000);
-  unfinished.observeStartupStderr(Buffer.from('\n' + line));
+  unfinished.observeStartupStderr(Buffer.from(`\n${line}`));
   assert.deepEqual(unfinished.nativeDialog, dialog);
 });

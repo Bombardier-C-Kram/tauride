@@ -806,7 +806,11 @@ test('old Deny and rejected confirmation cannot release a successor confirmation
     t.after(() => pending.forEach((p) => p.resolve(false)));
     const { io, c } = setup(t, 'control', {
       confirmNeeded: () => true,
-      confirm: (m, signal) => new Promise((resolve, reject) => { pending.push({ id: m.id, signal, resolve, reject }); }),
+      confirm: (m, signal) => new Promise((resolve, reject) => {
+        pending.push({
+          id: m.id, signal, resolve, reject,
+        });
+      }),
     });
     const old = req(c, { id: 1, req: 'execute', text: 'old' });
     await sleep(0);
@@ -835,7 +839,11 @@ test('a fresh confirmation still runs, denies, and handles rejection normally', 
   t.after(() => answers.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
     confirmNeeded: () => true,
-    confirm: (m, signal) => new Promise((resolve, reject) => { answers.push({ id: m.id, signal, resolve, reject }); }),
+    confirm: (m, signal) => new Promise((resolve, reject) => {
+      answers.push({
+        id: m.id, signal, resolve, reject,
+      });
+    }),
   });
   const runRequest = req(c, { id: 1, req: 'execute', text: '1' });
   await sleep(0);

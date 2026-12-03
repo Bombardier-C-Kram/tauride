@@ -21,7 +21,7 @@
     const entries = new Map();
     const stackRequests = [];
     const listeners = new Set();
-    const info = () => latest ? freeze({ id: latest.id, message: latest.message, stale: latest.stale }) : null;
+    const info = () => (latest ? freeze({ id: latest.id, message: latest.message, stale: latest.stale }) : null);
     const notify = () => { const x = info(); listeners.forEach((f) => { try { f(x); } catch (e) { /* A subscriber cannot stop capture. */ } }); };
     const bounded = (value, truncated, field) => {
       let chars = 0;
@@ -48,7 +48,9 @@
       return copy(value);
     };
     const finish = (e) => {
-      const bundle = { id: e.id, message: e.message, stale: e.stale, error: e.error, input: e.input, output: e.output, interpreter: e.interpreter, windows: e.windows, stack: e.stack, frameToken: e.frameToken, values: e.values, unavailable: e.unavailable, truncated: [...e.truncated] };
+      const bundle = {
+        id: e.id, message: e.message, stale: e.stale, error: e.error, input: e.input, output: e.output, interpreter: e.interpreter, windows: e.windows, stack: e.stack, frameToken: e.frameToken, values: e.values, unavailable: e.unavailable, truncated: [...e.truncated],
+      };
       const compact = JSON.parse(JSON.stringify(bundle));
       while (new TextEncoder().encode(JSON.stringify(compact)).length > 60000) {
         let longest = null;
@@ -123,7 +125,9 @@
         outputTruncated = false;
         const capturedOutput = bounded(output, truncated, 'output');
         const message = (errorLine(capturedOutput) || `Interpreter error ${code || ''}`).slice(0, 500);
-        const e = { id: `error-${++serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated };
+        const e = {
+          id: `error-${++serial}`, message, stale: false, epoch, pending: true, error: bounded(y, truncated, 'error'), input: bounded(input, truncated, 'input'), output: capturedOutput, windows: [], values: [], unavailable: [], truncated,
+        };
         latest = e; entries.set(e.id, e);
         while (entries.size > maxErrors) entries.delete(entries.keys().next().value);
         output = [];
@@ -172,7 +176,7 @@
         if (io.preview && names.length) {
           let timer;
           const result = await Promise.race([
-            Promise.resolve().then(() => e.epoch === epoch && !e.stale && enabled ? io.preview(names, tracer.token) : null).catch(() => null),
+            Promise.resolve().then(() => (e.epoch === epoch && !e.stale && enabled ? io.preview(names, tracer.token) : null)).catch(() => null),
             new Promise((r) => { timer = setTimeout(() => r(null), io.previewTimeout || 200); }),
           ]);
           clearTimeout(timer);
@@ -197,7 +201,7 @@
       setEnabled(x) { if (enabled === !!x) return; enabled = !!x; if (!enabled) clear(true); },
       clear,
       settle,
-      info: () => latest && !latest.pending ? info() : null,
+      info: () => (latest && !latest.pending ? info() : null),
       async context(id) {
         const e = id ? entries.get(id) : latest;
         if (!e || !e.frozen) return null;

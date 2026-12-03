@@ -5,14 +5,15 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
-const source = file => fs.readFileSync(path.join(root, file), 'utf8');
+const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 function queue() {
   const timers = new Map(); const received = []; const batches = []; const sent = [];
   let nextId = 0; let now = 1000;
   const ide = {
-    wins: { 0: { add: x => batches.push(Array.from(x, value => ({ ...value }))) } },
-    handlers: { Seen: x => received.push(x) }, refreshInlineInspectionState() {},
+    wins: { 0: { add: (x) => batches.push(Array.from(x, (value) => ({ ...value }))) } },
+    handlers: { Seen: (x) => received.push(x) },
+    refreshInlineInspectionState() {},
   };
   const D = { ide, send: (...x) => sent.push(x), prf: { floating: () => false } };
   class Clock extends Date { constructor() { super(now); } }
@@ -21,16 +22,20 @@ function queue() {
   const end = text.indexOf('  ide.tracer =', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(text.slice(start, end), {
-    ide, D, Date: Clock,
+    ide,
+    D,
+    Date: Clock,
     setTimeout: (callback, delay) => { nextId += 1; timers.set(nextId, { callback, delay }); return nextId; },
-    clearTimeout: id => timers.delete(id),
+    clearTimeout: (id) => timers.delete(id),
   });
   const run = () => {
     assert.ok(timers.size, 'a queue continuation is scheduled');
     const [id, timer] = timers.entries().next().value;
     timers.delete(id); now += timer.delay; timer.callback();
   };
-  return { ide, D, timers, received, batches, sent, run };
+  return {
+    ide, D, timers, received, batches, sent, run,
+  };
 }
 
 test('scheduled handler failure exposes the original error and future messages resume', () => {
@@ -40,7 +45,7 @@ test('scheduled handler failure exposes the original error and future messages r
   q.D.recv('Fail', {});
   assert.equal(calls, 0, 'failure must take the timer path');
   assert.equal(q.timers.size, 1);
-  assert.throws(q.run, value => value === error);
+  assert.throws(q.run, (value) => value === error);
   q.D.recv('Seen', 'later');
   if (q.timers.size) q.run();
   assert.deepEqual(q.received, ['first', 'later']);
@@ -53,7 +58,7 @@ test('messages already behind a scheduled failure resume without another receive
   q.ide.handlers.Fail = () => { calls += 1; throw error; };
   q.D.recv('Seen', 'first'); q.D.recv('Fail', {});
   q.D.recv('Seen', 'second'); q.D.recv('Seen', 'third');
-  assert.throws(q.run, value => value === error);
+  assert.throws(q.run, (value) => value === error);
   assert.equal(q.timers.size, 1);
   q.run();
   assert.deepEqual(q.received, ['first', 'second', 'third']);
@@ -65,7 +70,7 @@ test('a failure while blocked waits for unblock without scheduling retries', () 
   const q = queue(); const error = new Error('blocked failure');
   q.ide.handlers.Fail = () => { q.ide.block(); throw error; };
   q.D.recv('Seen', 'first'); q.D.recv('Fail', {}); q.D.recv('Seen', 'second');
-  assert.throws(q.run, value => value === error);
+  assert.throws(q.run, (value) => value === error);
   assert.equal(q.timers.size, 0);
   assert.deepEqual(q.received, ['first']);
   q.ide.unblock();
@@ -77,14 +82,14 @@ test('a failure while blocked waits for unblock without scheduling retries', () 
 test('queue recovery preserves adjacent output batches and command order', () => {
   const q = queue(); const error = new Error('output failure');
   q.ide.handlers.Fail = () => { throw error; };
-  q.ide.handlers.Seen = x => q.received.push([x, q.batches.length]);
+  q.ide.handlers.Seen = (x) => q.received.push([x, q.batches.length]);
   q.D.recv('Seen', 'first'); q.D.recv('Fail', {});
   q.D.recv('AppendSessionOutput', { result: 'one', group: 3, type: 4 });
   q.D.recv('AppendSessionOutput', { result: 'two' });
   q.D.recv('Seen', 'middle');
   q.D.recv('AppendSessionOutput', { result: 'three' });
   q.D.recv('Unrecognised', {});
-  assert.throws(q.run, value => value === error);
+  assert.throws(q.run, (value) => value === error);
   q.run();
   assert.deepEqual(q.batches, [
     [{ text: 'one', group: 3, type: 4 }, { text: 'two', group: 0, type: 0 }],
@@ -98,28 +103,36 @@ test('queue recovery preserves adjacent output batches and command order', () =>
 function tree() {
   const children = []; const tips = []; const D = {};
   const dom = {
-    innerHTML: '', getElementsByClassName: () => [], getElementsByTagName: () => [],
+    innerHTML: '',
+    getElementsByClassName: () => [],
+    getElementsByTagName: () => [],
     getBoundingClientRect: () => ({ bottom: 100 }),
   };
   const $ = () => ({ find: () => ({ length: 0 }) });
   $.debounce = (delay, callback) => callback;
-  vm.runInNewContext(source('src/bonsai.js'), { D, $, setTimeout, clearTimeout });
+  vm.runInNewContext(source('src/bonsai.js'), {
+    D, $, setTimeout, clearTimeout,
+  });
   const bt = new D.Bonsai(dom, {
     children: (id, callback) => children.push({ id, callback }),
     valueTip: (node, callback) => tips.push({ node, callback }),
   });
-  const finish = nodes => children.shift().callback(nodes);
-  const expand = id => {
+  const finish = (nodes) => children.shift().callback(nodes);
+  const expand = (id) => {
     const button = {
-      matches: selector => selector === '.bt_node_expand',
+      matches: (selector) => selector === '.bt_node_expand',
       parentNode: { parentNode: { dataset: { id } } },
       nextSibling: { classList: { contains: () => false } },
     };
     dom.ondblclick({ target: { previousSibling: button, matches: () => false } });
   };
-  return { bt, dom, children, tips, finish, expand };
+  return {
+    bt, dom, children, tips, finish, expand,
+  };
 }
-const node = (id, text, expandable = false) => ({ id, text, expandable, icon: '2_1' });
+const node = (id, text, expandable = false) => ({
+  id, text, expandable, icon: '2_1',
+});
 
 test('old value tip cannot complete a new refresh and current values still display', () => {
   const t = tree(); t.finish([node(2, 'old')]);
@@ -205,19 +218,25 @@ test('expanded descendants wait for their current children before publishing the
 function explorer() {
   const timers = new Map(); const sent = []; let nextId = 0;
   const dom = {
-    innerHTML: '', getElementsByClassName: () => [], getElementsByTagName: () => [],
+    innerHTML: '',
+    getElementsByClassName: () => [],
+    getElementsByTagName: () => [],
     getBoundingClientRect: () => ({ bottom: 100 }),
   };
   const $ = () => ({ find: () => ({ length: 0 }) });
   $.debounce = (delay, callback) => callback;
   const ide = { valueTipRequests: {}, valueTipToken: 0 };
-  const D = { ide, util: { esc: x => x }, send: (name, payload) => sent.push([name, { ...payload }]) };
+  const D = { ide, util: { esc: (x) => x }, send: (name, payload) => sent.push([name, { ...payload }]) };
   const context = vm.createContext({
-    D, ide, $, I: { wse: dom }, console,
+    D,
+    ide,
+    $,
+    I: { wse: dom },
+    console,
     setTimeout: (callback, delay, ...args) => { nextId += 1; timers.set(nextId, () => callback(...args)); return nextId; },
-    clearTimeout: id => timers.delete(id),
+    clearTimeout: (id) => timers.delete(id),
   });
-  ['src/bonsai.js', 'src/wse.js'].forEach(file => vm.runInContext(source(file), context));
+  ['src/bonsai.js', 'src/wse.js'].forEach((file) => vm.runInContext(source(file), context));
   const text = source('src/ide.js');
   const method = (start, end) => vm.runInContext(`({${text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)))}})`, context);
   ide.getValueTip = method('  getValueTip(source,', '  setConnInfo(').getValueTip;
@@ -236,10 +255,12 @@ function explorer() {
   const toggle = vm.runInContext(`${text.slice(text.indexOf('  const togglePanel ='), text.indexOf('  const toggleDBG ='))}; toggleWSE`, context);
   mount();
   const reply = (id, nodes) => ide.wse.replyTreeList({
-    nodeId: id, nodeIds: nodes.map(x => x.id), names: nodes.map(x => x.text), classes: nodes.map(() => 2),
+    nodeId: id, nodeIds: nodes.map((x) => x.id), names: nodes.map((x) => x.text), classes: nodes.map(() => 2),
   });
-  const expire = id => { const callback = timers.get(id); timers.delete(id); callback(); };
-  return { ide, wse: ide.wse, sent, timers, reply, expire, dom, toggle };
+  const expire = (id) => { const callback = timers.get(id); timers.delete(id); callback(); };
+  return {
+    ide, wse: ide.wse, sent, timers, reply, expire, dom, toggle,
+  };
 }
 
 test('actual WSE and IDE routing cannot deliver an old value tip to a new same-id request', () => {
@@ -278,9 +299,9 @@ test('an old WSE value-tip timeout cannot consume a new same-id request', () => 
 
 test('same-node TreeList replies retain the callback that owns each request', () => {
   const e = explorer(); e.reply(0, [node(2, 'namespace')]);
-  const bt = e.wse.bt;
+  const { bt } = e.wse;
   bt.nodes[2].expanded = 1;
-  bt.childrenCb(2, children => { bt.nodes[2].children = children; });
+  bt.childrenCb(2, (children) => { bt.nodes[2].children = children; });
   const oldNodes = bt.nodes;
   e.wse.refresh(); e.reply(0, [node(2, 'namespace')]);
   assert.equal(bt.pendingCalls, 1);
@@ -309,17 +330,17 @@ test('a TreeList callback can request the same node again without losing its rep
 
 test('a failed output batch is consumed and later output and commands resume', () => {
   const q = queue(); const error = new Error('session append failed'); let calls = 0;
-  q.ide.wins[0].add = batch => {
+  q.ide.wins[0].add = (batch) => {
     calls += 1;
     if (calls === 1) throw error;
-    q.batches.push(Array.from(batch, value => ({ ...value })));
+    q.batches.push(Array.from(batch, (value) => ({ ...value })));
   };
   q.D.recv('Seen', 'first');
   q.D.recv('AppendSessionOutput', { result: 'failed one' });
   q.D.recv('AppendSessionOutput', { result: 'failed two' });
   q.D.recv('Seen', 'middle');
   q.D.recv('AppendSessionOutput', { result: 'later' });
-  assert.throws(q.run, value => value === error);
+  assert.throws(q.run, (value) => value === error);
   q.run();
   assert.equal(calls, 2);
   assert.deepEqual(q.received, ['first', 'middle']);
@@ -330,14 +351,13 @@ test('a failed output batch is consumed and later output and commands resume', (
 test('a synchronous first-message failure preserves the error and future dispatch', () => {
   const q = queue(); const error = new Error('synchronous failure'); let calls = 0;
   q.ide.handlers.Fail = () => { calls += 1; throw error; };
-  assert.throws(() => q.D.recv('Fail', {}), value => value === error);
+  assert.throws(() => q.D.recv('Fail', {}), (value) => value === error);
   q.D.recv('Seen', 'later');
   if (q.timers.size) q.run();
   assert.equal(calls, 1);
   assert.deepEqual(q.received, ['later']);
   assert.equal(q.timers.size, 0);
 });
-
 
 test('panel close and reopen retain reply ownership and ignore the outgoing tip', () => {
   const e = explorer(); e.reply(0, [node(2, 'old')]);
@@ -365,7 +385,7 @@ test('panel reopen keeps old timeouts and TreeList replies with their original r
   original.bt.requestValueTip(original.bt.nodes[2]);
   const oldTimeout = e.timers.keys().next().value;
   const button = {
-    matches: selector => selector === '.bt_node_expand',
+    matches: (selector) => selector === '.bt_node_expand',
     parentNode: { parentNode: { dataset: { id: 2 } } },
     nextSibling: { classList: { contains: () => false } },
   };

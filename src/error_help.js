@@ -1,5 +1,5 @@
 (() => {
-  const byteLength = value => Array.from(value).reduce((size, c) => {
+  const byteLength = (value) => Array.from(value).reduce((size, c) => {
     const point = c.codePointAt(0);
     return size + (point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4);
   }, 0);
@@ -50,7 +50,7 @@
       open: false, busy: false, status: '', text: '', context: null, setup: null, observation: false, provider: null, outcome: null, actions: ['close'],
     };
     // The buttons that apply in a state, in display order.
-    const actionsFor = v => [
+    const actionsFor = (v) => [
       v.observation && 'observe',
       v.setup && v.setup !== 'ready' && 'check',
       v.busy && 'cancel',
@@ -86,11 +86,11 @@
         const settings = io.settings();
         const providers = await io.providers();
         if (ticket !== sequence) return;
-        const provider = providers.find(p => p.id === settings.provider);
+        const provider = providers.find((p) => p.id === settings.provider);
         if (!provider) throw new Error('Unknown error explanation provider. Choose a provider in Preferences.');
         const config = settings.settings;
         if (!config || typeof config !== 'object' || Array.isArray(config)
-          || Object.keys(config).some(k => !['executable', 'model', 'args'].includes(k) || typeof config[k] !== 'string')
+          || Object.keys(config).some((k) => !['executable', 'model', 'args'].includes(k) || typeof config[k] !== 'string')
           || Object.entries(config).some(([k, value]) => value.includes('\0') || byteLength(value) > (k === 'model' ? 256 : 4096))
           || (!provider.supports_model && config.model)
           || (!provider.supports_args && 'args' in config)) throw new Error('Invalid provider settings. Check Preferences.');
@@ -109,7 +109,9 @@
           ready.add(identity);
         }
         if (!io.level()) {
-          render({ busy: false, setup: 'ready', observation: true, status: `${provider.name} is ready. Enable observation, then reproduce the error so its code and values can be captured.` });
+          render({
+            busy: false, setup: 'ready', observation: true, status: `${provider.name} is ready. Enable observation, then reproduce the error so its code and values can be captured.`,
+          });
           return;
         }
         render({ status: 'Collecting error context…' });

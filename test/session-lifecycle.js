@@ -1,11 +1,11 @@
 const test = require('ava');
-const { Key } = require('webdriverio');
-const { TauriApplication } = require('./_tauri');
-const processes = require('./_processes');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { Key } = require('webdriverio');
+const processes = require('./_processes');
+const { TauriApplication } = require('./_tauri');
 
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
 const posixTest = process.platform === 'win32' ? test.skip : test;
@@ -24,7 +24,7 @@ async function track(t) {
     return Number(D.remoteIdentification.pid);
   });
   const owned = await processes.track(pid);
-  t.false(t.context.owned.some(p => p.pid === pid), 'each Session owns a distinct interpreter');
+  t.false(t.context.owned.some((p) => p.pid === pid), 'each Session owns a distinct interpreter');
   t.context.owned.push(owned);
   return { label: await c.getWindowHandle(), owned };
 }
@@ -41,8 +41,8 @@ async function survivor(t, session, marker) {
   const c = t.context.app.client;
   await c.switchToWindow(session.label);
   t.true(await processes.alive(session.owned), 'surviving Session interpreter is still running');
-  await c.execute(tag => D.ide.exec([`⎕←'${tag}=',⍕2+2`], 0), marker);
-  await wait(c, tag => D.ide.wins[0].me.getValue().includes(`${tag}=4`), marker);
+  await c.execute((tag) => D.ide.exec([`⎕←'${tag}=',⍕2+2`], 0), marker);
+  await wait(c, (tag) => D.ide.wins[0].me.getValue().includes(`${tag}=4`), marker);
   await ready(c);
 }
 
@@ -50,32 +50,36 @@ async function close(t, observer, target, command = false) {
   const c = t.context.app.client;
   await c.switchToWindow(observer.label);
   if (command) {
-    await c.execute(async label => {
+    await c.execute(async (label) => {
       const win = await window.__TAURI__.webviewWindow.WebviewWindow.getByLabel(label);
       await win.setFocus();
     }, target.label);
-    await c.execute((label, chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys',
-      { keys: chord, targetLabel: label }), target.label, [Key.Command, 'w']);
+    await c.execute((label, chord) => window.__TAURI_INTERNALS__.invoke(
+      'ui_test_keys',
+      { keys: chord, targetLabel: label },
+    ), target.label, [Key.Command, 'w']);
   } else {
     // Native close() uses the same CloseRequested path as the title bar close button.
-    await c.execute(async label => {
+    await c.execute(async (label) => {
       const win = await window.__TAURI__.webviewWindow.WebviewWindow.getByLabel(label);
       await win.close();
     }, target.label);
   }
-  await c.waitUntil(async () => !(await c.getWindowHandles()).includes(target.label),
-    { timeout: 10000, timeoutMsg: `Session ${target.label} did not close` });
+  await c.waitUntil(
+    async () => !(await c.getWindowHandles()).includes(target.label),
+    { timeout: 10000, timeoutMsg: `Session ${target.label} did not close` },
+  );
   await processes.waitForExit(target.owned);
   t.pass(`interpreter ${target.owned.pid} exited before harness teardown`);
 }
 
-test.beforeEach(async t => {
+test.beforeEach(async (t) => {
   t.context.owned = [];
   t.context.app = new TauriApplication({ src: 'se', interpreter: true });
   await t.context.app.start();
 });
 
-test.afterEach.always(async t => {
+test.afterEach.always(async (t) => {
   try {
     if (t.context.app) await t.context.app.stop();
   } finally {
@@ -95,7 +99,7 @@ test('repeated native Session closes reap their interpreters and preserve the si
   }
 });
 
-macTest('Cmd-W reaps only the focused local Session interpreter', async t => {
+macTest('Cmd-W reaps only the focused local Session interpreter', async (t) => {
   const first = await track(t);
   const keeper = await sibling(t);
   const c = t.context.app.client;
@@ -105,7 +109,7 @@ macTest('Cmd-W reaps only the focused local Session interpreter', async t => {
   await survivor(t, keeper, '#lifecycle131cmd');
 });
 
-macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', async t => {
+macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', async (t) => {
   await track(t);
   await sibling(t);
   await sibling(t);
@@ -120,16 +124,16 @@ macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', 
   await c.execute(() => D.ide.exec(["⎕←'#busy131' ⋄ ⎕DL 30"], 0));
   await wait(c, () => D.ide.wins[0].me.getValue().includes('#busy131') && D.ide.promptType === 0);
   try {
-    await c.execute(chord => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Command, 'q']);
+    await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Command, 'q']);
   } catch (_) { /* App quit can end the RPC; bounded exit checks below must still pass. */ }
-  await Promise.all(t.context.owned.map(p => processes.waitForExit(p, 15000)));
+  await Promise.all(t.context.owned.map((p) => processes.waitForExit(p, 15000)));
   await c.waitUntil(() => !app.isRunning(), { timeout: 15000, timeoutMsg: 'Tauride did not exit after Quit' });
   t.is(app.child.exitCode, 0, 'Cmd-Q exits Tauride successfully');
   t.is(app.child.signalCode, null, 'Cmd-Q does not terminate Tauride by a signal');
   t.pass('app and all recorded interpreters exited before harness teardown');
 });
 
-macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async t => {
+macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async (t) => {
   const session = await track(t);
   const { app } = t.context;
   const c = app.client;
@@ -139,16 +143,18 @@ macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', 
   process.kill(wrapper, 'SIGTERM');
   await processes.waitForExit(wrapperProcess, 5000);
   t.true(await processes.alive(session.owned), 'the interpreter outlives its wrapper, as Dyalog ignores SIGTERM');
-  await c.waitUntil(() => /\[ui-test-dialog\] .*Interpreter received SIGTERM/.test(app.output),
-    { timeout: 10000, timeoutMsg: 'the ended wrapper is not reported' });
-  await c.execute(chord => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Enter]);
+  await c.waitUntil(
+    () => /\[ui-test-dialog\] .*Interpreter received SIGTERM/.test(app.output),
+    { timeout: 10000, timeoutMsg: 'the ended wrapper is not reported' },
+  );
+  await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Enter]);
   await wait(c, async () => {
     const win = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
     await win.setFocus();
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label: win.label })).focused;
   });
   try {
-    await c.execute(chord => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Command, 'q']);
+    await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Command, 'q']);
   } catch (_) { /* App quit can end the RPC; bounded exit checks below must still pass. */ }
   await processes.waitForExit(session.owned, 15000);
   await c.waitUntil(() => !app.isRunning(), { timeout: 15000, timeoutMsg: 'Tauride did not exit after Quit' });

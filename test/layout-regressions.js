@@ -48,7 +48,7 @@ const sessionFills = async (app) => {
   return { session: session.rect, width: main.width };
 };
 
-test.failing('#206 saving a remembered window position overwrites editWins.getDefault()', async t => {
+test.failing('#206 saving a remembered window position overwrites editWins.getDefault()', async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
     ctx.before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
@@ -57,20 +57,24 @@ test.failing('#206 saving a remembered window position overwrites editWins.getDe
     await ctx.c.switchToWindow(label);
     try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
     await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
-    await ctx.c.waitUntil(() => ctx.c.execute(() => D.prf.editWins().width === 700),
-      { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' });
+    await ctx.c.waitUntil(
+      () => ctx.c.execute(() => D.prf.editWins().width === 700),
+      { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' },
+    );
     return ctx;
   }, async ({ c, before }) => {
     t.is(await c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
   });
 });
 
-test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async t => {
+test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { wse: 1, dbg: 1 });
     for (const action of [
       { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
-      { type: 'resize', target: 'main', width: 811, height: 616 },
+      {
+        type: 'resize', target: 'main', width: 811, height: 616,
+      },
     ]) await act(ctx, action);
     must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the stop');
     const before = await sessionFills(ctx.app);
@@ -86,7 +90,7 @@ test.failing('#204 a docked tracer opening while the session is maximised resize
   });
 });
 
-test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async t => {
+test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { wse: 1 });
     await act(ctx, { type: 'openTracer' });
@@ -102,7 +106,7 @@ test.failing('#205 closing the docked tracer while the session is maximised leav
   });
 });
 
-test.failing('#207 a floating tracer window keeps the OS focus after a stop', async t => {
+test.failing('#207 a floating tracer window keeps the OS focus after a stop', async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { floating: 1, floatSingle: 1 });
     await act(ctx, { type: 'openEditor', name: 'Fl1' });
@@ -140,11 +144,13 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
 const focusAfterGesture = (gesture) => async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, {});
-    if (focusObservable()) await ctx.c.waitUntil(() => ctx.c.execute(async () => {
-      await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
-      return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
-    }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
+    if (focusObservable()) {
+      await ctx.c.waitUntil(() => ctx.c.execute(async () => {
+        await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+        const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
+        return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+      }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
+    }
     await act(ctx, { type: 'openEditor', name: 'Focus1' });
     await settle(ctx.app);
     must(await inEditor(ctx.c), 'the editor has the keyboard focus before the gesture');
@@ -171,7 +177,9 @@ test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(a
   // The held tab's stack is removed, so the session spans the layout: drop on its bottom 25%.
   const root = await c.execute(() => {
     const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
-    return { left: b.left, top: b.top, width: b.width, height: b.height };
+    return {
+      left: b.left, top: b.top, width: b.width, height: b.height,
+    };
   });
   await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
 }));

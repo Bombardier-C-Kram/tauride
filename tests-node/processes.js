@@ -20,7 +20,7 @@ async function childProcess(t) {
   return child;
 }
 
-test('tracked process reports a leak before cleanup and disappears after cleanup', { skip: !posix }, async t => {
+test('tracked process reports a leak before cleanup and disappears after cleanup', { skip: !posix }, async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   assert.equal(owned.pid, child.pid);
@@ -32,7 +32,7 @@ test('tracked process reports a leak before cleanup and disappears after cleanup
   await processes.cleanup(owned);
 });
 
-test('cleanup leaves a live PID alone when its recorded process identity differs', { skip: !posix }, async t => {
+test('cleanup leaves a live PID alone when its recorded process identity differs', { skip: !posix }, async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   const stale = { ...owned, started: `${owned.started} stale identity` };
@@ -42,7 +42,7 @@ test('cleanup leaves a live PID alone when its recorded process identity differs
   assert.equal(await processes.alive(owned), true);
 });
 
-test('naturally exited process needs no cleanup and cannot be newly tracked', { skip: !posix }, async t => {
+test('naturally exited process needs no cleanup and cannot be newly tracked', { skip: !posix }, async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   const exited = once(child, 'exit');
@@ -59,7 +59,7 @@ test('process ownership rejects the test runner and invalid PIDs', async () => {
   }
 });
 
-test('identity uses PowerShell on win32', async t => {
+test('identity uses PowerShell on win32', async (t) => {
   const calls = [];
   t.after(() => processes.deps.reset());
   processes.deps.platform = () => 'win32';
@@ -69,14 +69,14 @@ test('identity uses PowerShell on win32', async t => {
   assert.ok(calls[0][1].join(' ').includes('Get-Process -Id 1234'));
 });
 
-test('identity of a missing process is null on win32', async t => {
+test('identity of a missing process is null on win32', async (t) => {
   t.after(() => processes.deps.reset());
   processes.deps.platform = () => 'win32';
   processes.deps.run = async () => { throw Object.assign(new Error('not found'), { code: 1, stdout: '', stderr: 'Cannot find a process' }); };
   assert.equal(await processes.identity(1234), null);
 });
 
-test('teardown error names surviving pid', async t => {
+test('teardown error names surviving pid', async (t) => {
   t.after(() => processes.deps.reset());
   processes.deps.run = async () => ({ stdout: 'same start\n' });
   processes.deps.kill = () => {};
@@ -86,7 +86,7 @@ test('teardown error names surviving pid', async t => {
   await assert.rejects(app.verifyOwnedExited(), /Interpreter 4321 outlived the app/);
 });
 
-test('teardown cleans up every survivor and names them all', async t => {
+test('teardown cleans up every survivor and names them all', async (t) => {
   t.after(() => processes.deps.reset());
   const killed = [];
   processes.deps.run = async () => ({ stdout: 'same start\n' });
@@ -110,7 +110,7 @@ function stubApp(pidLists) {
   app.owned = [];
   app.child = { pid: 1, exitCode: null, signalCode: null };
   app.client = {
-    execute: async fn => {
+    execute: async (fn) => {
       const text = String(fn);
       calls.push(text.includes('quit_all') ? 'quit_all' : 'pids');
       if (text.includes('quit_all')) { app.child.exitCode = 0; return null; }
@@ -121,7 +121,7 @@ function stubApp(pidLists) {
   return { app, calls };
 }
 
-test('refreshOwned skips a listed PID that already exited', async t => {
+test('refreshOwned skips a listed PID that already exited', async (t) => {
   t.after(() => processes.deps.reset());
   processes.deps.run = async (command, args) => {
     if (args.includes('4001')) throw Object.assign(new Error('gone'), { code: 1, stdout: '' });
@@ -129,21 +129,21 @@ test('refreshOwned skips a listed PID that already exited', async t => {
   };
   const { app } = stubApp([[4001, 4002]]);
   await app.refreshOwned();
-  assert.deepEqual(app.owned.map(o => o.pid), [4002]);
+  assert.deepEqual(app.owned.map((o) => o.pid), [4002]);
 });
 
-test('refreshOwned keeps tracked PIDs and adds new ones', async t => {
+test('refreshOwned keeps tracked PIDs and adds new ones', async (t) => {
   t.after(() => processes.deps.reset());
   processes.deps.run = async (command, args) => ({ stdout: `start ${args.join(' ')}\n` });
   const { app } = stubApp([[4001], [4002]]);
   await app.refreshOwned();
   const first = app.owned[0];
   await app.refreshOwned();
-  assert.deepEqual(app.owned.map(o => o.pid), [4001, 4002]);
+  assert.deepEqual(app.owned.map((o) => o.pid), [4001, 4002]);
   assert.equal(app.owned[0], first);
 });
 
-test('cleanup refreshes owned processes before quit_all', async t => {
+test('cleanup refreshes owned processes before quit_all', async (t) => {
   t.after(() => processes.deps.reset());
   processes.deps.run = async () => ({ stdout: 'started\n' });
   const { app, calls } = stubApp([[4003]]);
@@ -152,5 +152,5 @@ test('cleanup refreshes owned processes before quit_all', async t => {
   processes.deps.run = async () => { if (calls.includes('quit_all')) throw Object.assign(new Error('gone'), { code: 1, stdout: '' }); return { stdout: 'started\n' }; };
   await app.cleanup();
   assert.deepEqual(calls, ['pids', 'quit_all']);
-  assert.deepEqual(app.owned.map(o => o.pid), [4003]);
+  assert.deepEqual(app.owned.map((o) => o.pid), [4003]);
 });

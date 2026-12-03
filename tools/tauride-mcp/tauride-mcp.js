@@ -82,7 +82,9 @@ const resolveSocket = (spec) => {
   if (u) {
     const token = new URLSearchParams(u[3] || '').get('token');
     if (!token) throw new Error(`${spec}: a tcp:// socket needs ?token=<token>`);
-    return { host: u[1], port: +u[2], token, shown: `${u[1]}:${u[2]}` };
+    return {
+      host: u[1], port: +u[2], token, shown: `${u[1]}:${u[2]}`,
+    };
   }
   const portFile = /\.port$/.test(spec) ? spec
     : (/\.sock$/.test(spec) && !fs.existsSync(spec) && fs.existsSync(spec.replace(/\.sock$/, '.port')) && spec.replace(/\.sock$/, '.port'));
@@ -95,7 +97,9 @@ const resolveSocket = (spec) => {
   }
   const m = /^\s*([^\s:]+):(\d+)\s+(\S+)/.exec(text);
   if (!m) throw new Error(`${portFile}: expected "127.0.0.1:<port> <token>"`);
-  return { host: m[1], port: +m[2], token: m[3], shown: `${m[1]}:${m[2]} (${portFile})` };
+  return {
+    host: m[1], port: +m[2], token: m[3], shown: `${m[1]}:${m[2]} (${portFile})`,
+  };
 };
 
 const connectFailure = (e, sockPath) => {
@@ -179,8 +183,10 @@ const connect = (spec, onEvent) => new Promise((resolve, reject) => {
   sock.on('connect', () => {
     connected = true;
     // The TCP port answers nothing until it has the token, and closes on anything else.
-    if (target.token) sock.write(`${JSON.stringify({ auth: target.token })}
+    if (target.token) {
+      sock.write(`${JSON.stringify({ auth: target.token })}
 `);
+    }
     resolve(client);
   });
 });

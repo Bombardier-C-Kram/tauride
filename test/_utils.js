@@ -26,8 +26,8 @@ const center = (client, element) => client.execute((target) => {
 }, element);
 // A point is `{ x, y }` in CSS pixels (or in outer-frame points with frame 'outer');
 // anything else is an element, targeted at its centre.
-const pointOf = async (client, target) => (target && typeof target.x === 'number' && typeof target.y === 'number')
-  ? { x: target.x, y: target.y } : center(client, target);
+const pointOf = async (client, target) => ((target && typeof target.x === 'number' && typeof target.y === 'number')
+  ? { x: target.x, y: target.y } : center(client, target));
 
 exports.moveTo = async (client, element) => {
   await nativeInput(client, 'ui_test_move_to', await center(client, element));
@@ -42,7 +42,9 @@ exports.click = async (client, target) => {
 exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAfterPress = false } = {}) => {
   const start = await pointOf(client, from);
   const end = await pointOf(client, to);
-  await nativeInput(client, 'ui_test_drag', { from: [start.x, start.y], to: [end.x, end.y], steps, frame, failAfterPress });
+  await nativeInput(client, 'ui_test_drag', {
+    from: [start.x, start.y], to: [end.x, end.y], steps, frame, failAfterPress,
+  });
 };
 
 // Window geometry in logical points: `{ outer: {x, y, width, height}, inset: {left, top}, scale }`.
@@ -53,11 +55,11 @@ exports.inWin = function (id, s) {
   s.replace(/<(.+?)>|(.)/g, (_, x, y) => {
     y ? w.insert(y) : D.commands[x] && D.commands[x](w.me);
   });
-}
+};
 
-exports.sessionLastLines = function(n) {
+exports.sessionLastLines = function (n) {
   return D.ide.wins[0].me.getModel().getLinesContent().slice(-n);
-}
+};
 
 class TFW {
   init(options = {}) {

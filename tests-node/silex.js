@@ -7,8 +7,12 @@ const silex = require('../src/silex');
 const fake = (prompt = 1) => {
   const sent = [];
   const busy = [];
-  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => prompt, tag: () => 'T1-RIDE:',
-    changed: b => busy.push(b) });
+  const s = silex.create({
+    send: (n, a) => sent.push([n, a]),
+    prompt: () => prompt,
+    tag: () => 'T1-RIDE:',
+    changed: (b) => busy.push(b),
+  });
   return { s, sent, busy };
 };
 
@@ -162,8 +166,11 @@ test('claims its own traffic for other observers without changing state', async 
   const sent = [];
   let s;
   const claimedSends = [];
-  s = silex.create({ send: (n, a) => { claimedSends.push(s.claims('send', n, a)); sent.push([n, a]); },
-    prompt: () => 1, tag: () => 'T1-RIDE:' });
+  s = silex.create({
+    send: (n, a) => { claimedSends.push(s.claims('send', n, a)); sent.push([n, a]); },
+    prompt: () => 1,
+    tag: () => 'T1-RIDE:',
+  });
   assert.equal(s.claims('recv', 'AppendSessionOutput', { result: 'x\n' }), false);
   const p = s.run('1');
   assert.deepEqual(claimedSends, [true]);
@@ -193,7 +200,9 @@ test('an unsupported interpreter rejects without sending', async () => {
 });
 
 test('PF key definitions split into text, commands and silent expressions', () => {
-  assert.deepEqual(silex.pfKeySteps("abc<ER><SILEX(⎕SE.UCMD'box on')>x<y"),
-    [{ text: 'abc' }, { cmd: 'ER' }, { silex: "⎕SE.UCMD'box on'" }, { text: 'x' }, { text: 'y' }]);
+  assert.deepEqual(
+    silex.pfKeySteps("abc<ER><SILEX(⎕SE.UCMD'box on')>x<y"),
+    [{ text: 'abc' }, { cmd: 'ER' }, { silex: "⎕SE.UCMD'box on'" }, { text: 'x' }, { text: 'y' }],
+  );
   assert.deepEqual(silex.pfKeySteps('<SILEX(1<2)><TC>'), [{ silex: '1<2' }, { cmd: 'TC' }]);
 });

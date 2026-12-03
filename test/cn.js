@@ -7,19 +7,18 @@ tfw.init({ src: 'cn' });
 
 async function selectValue(c, selector, value) {
   await c.execute((select, choice) => {
-    if (!Array.from(select.options).some(option => option.value === choice)) throw new Error(`Missing connection option: ${choice}`);
+    if (!Array.from(select.options).some((option) => option.value === choice)) throw new Error(`Missing connection option: ${choice}`);
     select.value = choice;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   }, await c.$(selector), value);
 }
-
 
 test(
   'cn-app-starts-ok',
   async (t) => {
     const { app } = t.context;
     const windows = await app.getWindowState();
-    const win = windows.find(w => w.label === 'main');
+    const win = windows.find((w) => w.label === 'main');
     t.truthy(win);
     t.false(win.minimized);
     t.false(win.devtoolsOpen);
@@ -27,7 +26,7 @@ test(
     let native;
     try {
       await app.client.waitUntil(async () => {
-        native = (await app.getWindowState()).find(w => w.label === 'main');
+        native = (await app.getWindowState()).find((w) => w.label === 'main');
         return native && native.visible && native.width > 0 && native.height > 0;
       }, { timeout: 10000, timeoutMsg: 'Main window geometry did not become nonzero' });
     } catch (error) {
@@ -38,7 +37,6 @@ test(
     t.true(native.height > 0);
   },
 );
-
 
 test(
   'cn-fav-new',
@@ -57,7 +55,7 @@ test(
     await setFieldValue(c, fav_name, 'myFav');
     t.is(await favs.getText(), 'myFav');
     t.true(JSON.parse(fs.readFileSync(path.join(app.userData, 'Ride-4.8', 'connections.json'), 'utf8'))
-      .some(connection => connection.name === 'myFav'));
+      .some((connection) => connection.name === 'myFav'));
   },
 );
 
@@ -88,7 +86,7 @@ test(
     await favs.waitForExist();
     t.is(await favs.getText(), 'myCopy (copy)');
     t.true(JSON.parse(fs.readFileSync(path.join(app.userData, 'Ride-4.8', 'connections.json'), 'utf8'))
-      .some(connection => connection.name === 'myCopy (copy)'));
+      .some((connection) => connection.name === 'myCopy (copy)'));
   },
 );
 

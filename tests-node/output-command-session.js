@@ -3,37 +3,69 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
-const source = file => fs.readFileSync(path.join(root, file), 'utf8');
-const plain = x => JSON.parse(JSON.stringify(x));
+const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const plain = (x) => JSON.parse(JSON.stringify(x));
 
 function load() {
   const sent = []; const errors = []; const emitted = [];
   class Range {
     constructor(startLineNumber, startColumn, endLineNumber, endColumn) {
-      Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn });
+      Object.assign(this, {
+        startLineNumber, startColumn, endLineNumber, endColumn,
+      });
     }
   }
   class Selection extends Range {
     constructor(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn) {
       super(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn);
-      Object.assign(this, { selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn });
+      Object.assign(this, {
+        selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn,
+      });
     }
   }
   const pref = () => 0;
-  const D = { prf: new Proxy({}, { get: () => pref }), send: (...x) => sent.push(plain(x)),
-    refreshInlineTracingMenu() {}, refreshOutputCommandMenu() {}, wins: {},
-    outputCommands: { BXO: ']box off', BXMAX: ']box on -style=max', BXQ: ']box ?',
-      BXH: ']box -??', RWW: ']rows on -style=wrap', RWFO: ']rows on -fold=off',
-      RWF0: ']rows on -fold=0', RWQ: ']rows ?', RWH: ']rows -??' } };
-  const context = vm.createContext({ D, I: {}, window: {}, console,
+  const D = {
+    prf: new Proxy({}, { get: () => pref }),
+    send: (...x) => sent.push(plain(x)),
+    refreshInlineTracingMenu() {},
+    refreshOutputCommandMenu() {},
+    wins: {},
+    outputCommands: {
+      BXO: ']box off',
+      BXMAX: ']box on -style=max',
+      BXQ: ']box ?',
+      BXH: ']box -??',
+      RWW: ']rows on -style=wrap',
+      RWFO: ']rows on -fold=off',
+      RWF0: ']rows on -fold=0',
+      RWQ: ']rows ?',
+      RWH: ']rows -??',
+    },
+  };
+  const context = vm.createContext({
+    D,
+    I: {},
+    window: {},
+    console,
     monaco: { Range, Selection, editor: { EditorOption: { lineHeight: 1 } } },
-    toastr: { warning: x => errors.push(x), error: x => errors.push(x) },
-    $: { err: x => errors.push(x) }, setTimeout() {}, clearTimeout() {} });
-  ['src/ide.js', 'src/se.js', 'src/ed.js'].forEach(file => vm.runInContext(source(file), context));
+    toastr: { warning: (x) => errors.push(x), error: (x) => errors.push(x) },
+    $: { err: (x) => errors.push(x) },
+    setTimeout() {},
+    clearTimeout() {},
+  });
+  ['src/ide.js', 'src/se.js', 'src/ed.js'].forEach((file) => vm.runInContext(source(file), context));
   const ide = Object.assign(Object.create(D.IDE.prototype), {
-    connected: true, promptReceived: true, promptType: 1, pending: [], inputOperation: null,
-    wins: {}, hadErr: -1, getStats() {}, quiescent: () => true,
+    connected: true,
+    promptReceived: true,
+    promptType: 1,
+    pending: [],
+    inputOperation: null,
+    wins: {},
+    hadErr: -1,
+    getStats() {},
+    quiescent: () => true,
     ipc: { emit: (...x) => emitted.push(plain(x)) },
   });
   D.ide = ide; D.wins = ide.wins; context.ide = ide;
@@ -42,7 +74,9 @@ function load() {
     const begin = text.indexOf(`    ${name}(`);
     return vm.runInContext(`({${text.slice(begin, text.indexOf(`    ${next}(`, begin))}}).${name}`, context);
   };
-  return { D, ide, sent, errors, emitted, Range, Selection, handler };
+  return {
+    D, ide, sent, errors, emitted, Range, Selection, handler,
+  };
 }
 
 function session(api, dirty = true) {
@@ -53,37 +87,58 @@ function session(api, dirty = true) {
     return lines.slice(0, line - 1).reduce((sum, s) => sum + s.length + 1, 0) + column - 1;
   };
   const model = {
-    getValue: () => value, getLinesContent: () => value.split('\n'),
+    getValue: () => value,
+    getLinesContent: () => value.split('\n'),
     getLineCount: () => value.split('\n').length,
-    getLineContent: line => value.split('\n')[line - 1] || '',
-    getLineMaxColumn: line => (value.split('\n')[line - 1] || '').length + 1,
+    getLineContent: (line) => value.split('\n')[line - 1] || '',
+    getLineMaxColumn: (line) => (value.split('\n')[line - 1] || '').length + 1,
     _commandManager: { clear() {} },
   };
   const me = {
-    getModel: () => model, getValue: () => value,
+    getModel: () => model,
+    getValue: () => value,
     getPosition: () => ({ lineNumber: selections[0].positionLineNumber, column: selections[0].positionColumn }),
-    getSelections: () => selections, setSelections: s => {
-      selections = s.map(x => new api.Selection(x.selectionStartLineNumber,
+    getSelections: () => selections,
+    setSelections: (s) => {
+      selections = s.map((x) => new api.Selection(
+        x.selectionStartLineNumber,
         Math.min(x.selectionStartColumn, model.getLineMaxColumn(x.selectionStartLineNumber)),
-        x.positionLineNumber, Math.min(x.positionColumn, model.getLineMaxColumn(x.positionLineNumber))));
+        x.positionLineNumber,
+        Math.min(x.positionColumn, model.getLineMaxColumn(x.positionLineNumber)),
+      ));
     },
-    setPosition: p => { selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)]; },
+    setPosition: (p) => { selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)]; },
     executeEdits(_, edits, s) {
-      edits.forEach(e => {
+      edits.forEach((e) => {
         const a = offset(e.range.startLineNumber, e.range.startColumn);
         const b = offset(e.range.endLineNumber, e.range.endColumn);
         value = value.slice(0, a) + e.text + value.slice(b);
       });
       if (s) selections = s;
     },
-    getOption: () => 20, onKeyDown: () => ({ dispose() {} }), updateOptions() {}, revealLine() {}, setScrollLeft() {}, getScrollTop: () => 0,
-    setScrollTop() {}, getTopForLineNumber: line => line * 20,
+    getOption: () => 20,
+    onKeyDown: () => ({ dispose() {} }),
+    updateOptions() {},
+    revealLine() {},
+    setScrollLeft() {},
+    getScrollTop: () => 0,
+    setScrollTop() {},
+    getTopForLineNumber: (line) => line * 20,
   };
   const se = Object.assign(Object.create(api.D.Se.prototype), {
-    ide: api.ide, id: 0, me, promptType: 1, dirty: dirty ? { 1: '      1+1', 3: '      ' } : {},
+    ide: api.ide,
+    id: 0,
+    me,
+    promptType: 1,
+    dirty: dirty ? { 1: '      1+1', 3: '      ' } : {},
     lines: [{ text: '      1+1\n', type: 14 }, { text: '2\n', type: 1 }],
-    multiLineBlocks: {}, lineEditor: {}, taBuffer: [], dom: { clientHeight: 100 },
-    setDecorations() {}, setPendent() {}, focus() {},
+    multiLineBlocks: {},
+    lineEditor: {},
+    taBuffer: [],
+    dom: { clientHeight: 100 },
+    setDecorations() {},
+    setPendent() {},
+    focus() {},
   });
   me.dyalogCmds = se;
   api.ide.wins[0] = se; api.ide.focusedWin = se;
@@ -91,8 +146,12 @@ function session(api, dirty = true) {
 }
 
 function setupSend(api) {
-  Object.assign(api.ide, { pasteSources: new Set(), pasteStarts: new Map(),
-    pasteFinishes: new Map(), saveRequests: new Map() });
+  Object.assign(api.ide, {
+    pasteSources: new Set(),
+    pasteStarts: new Map(),
+    pasteFinishes: new Map(),
+    saveRequests: new Map(),
+  });
   const text = source('src/ide.js');
   vm.runInNewContext(text.slice(text.indexOf('  if (!ide.floating)'), text.indexOf('  // The interpreter')), {
     ide: api.ide, D: api.D,
@@ -105,16 +164,22 @@ function promptHandler(api, se) {
   const end = text.indexOf('    HadError(', start);
   api.ide.updateInputState = () => {};
   return vm.runInNewContext(`({${text.slice(start, end)}}).SetPromptType`, {
-    ide: api.ide, D: api.D, eachWin: f => f(se), monaco: { Range: api.Range }, setTimeout() {},
+    ide: api.ide, D: api.D, eachWin: (f) => f(se), monaco: { Range: api.Range }, setTimeout() {},
   });
 }
 
 function server(api) {
   const handlers = {}; const broadcasts = [];
-  api.D.ipc = { config: {}, serve: f => f(), server: { start() {}, emit() {},
-    on: (name, callback) => { handlers[name] = callback; },
-    broadcast: (...args) => broadcasts.push(plain(args)),
-  } };
+  api.D.ipc = {
+    config: {},
+    serve: (f) => f(),
+    server: {
+      start() {},
+      emit() {},
+      on: (name, callback) => { handlers[name] = callback; },
+      broadcast: (...args) => broadcasts.push(plain(args)),
+    },
+  };
   vm.runInNewContext(source('src/ipc.js'), { D: api.D, setTimeout, clearTimeout });
   api.D.IPC_Server();
   return { handlers, broadcasts };
@@ -269,7 +334,10 @@ test('floating output requests reach only the owning server and are rechecked ag
   const api = load(); const se = session(api); setupSend(api); const own = server(api);
   const proxy = new api.D.IPC_WindowProxy(50, {}); proxy.id = 7; api.ide.wins[7] = proxy;
   const floating = Object.assign(Object.create(api.D.IDE.prototype), {
-    floating: true, connected: true, promptType: 1, wins: { 7: { id: 7 } },
+    floating: true,
+    connected: true,
+    promptType: 1,
+    wins: { 7: { id: 7 } },
     ipc: { emit: (...args) => api.emitted.push(plain(args)) },
   });
   const me = { dyalogCmds: floating.wins[7] };
@@ -300,6 +368,8 @@ test('output menu readiness refreshes when inline readiness is unchanged', () =>
   assert.ok(own.broadcasts.some(([name, value]) => name === 'outputCommandState' && value === true));
   api.ide.promptType = 2;
   api.ide.refreshInlineInspectionState();
-  assert.ok(own.broadcasts.some(([name, value]) => name === 'outputCommandState' && value === false),
-    'ordinary Session input-mode changes refresh without an inline tracer');
+  assert.ok(
+    own.broadcasts.some(([name, value]) => name === 'outputCommandState' && value === false),
+    'ordinary Session input-mode changes refresh without an inline tracer',
+  );
 });

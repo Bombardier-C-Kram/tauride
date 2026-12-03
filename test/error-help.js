@@ -1,11 +1,13 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+
 tfw.init({ src: 'se', interpreter: true });
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { connect } = require('../tools/tauride-mcp/tauride-mcp');
+
 const fixtureTest = process.platform === 'win32' ? test.skip : test;
 const wait = (c, predicate, ...args) => c.waitUntil(() => c.execute(predicate, ...args), { timeout: 15000 });
 
@@ -13,7 +15,7 @@ async function fixture(t, { observe = true, account = 'ready' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride error help '));
   const executable = path.join(dir, 'fake codex');
   let script = fs.readFileSync(path.join(__dirname, '../src-tauri/tests/fixtures/fake-codex-app-server.py'), 'utf8');
-  script = script.replace("thread_number = 0", "with open(__file__ + '.pids', 'a') as log:\n    log.write(str(os.getpid()) + '\\n')\nthread_number = 0");
+  script = script.replace('thread_number = 0', "with open(__file__ + '.pids', 'a') as log:\n    log.write(str(os.getpid()) + '\\n')\nthread_number = 0");
   script = script.replace("prompt = params['input'][0]['text']", "prompt = params['input'][0]['text']\n        with open(__file__ + '.contexts', 'a') as log:\n            log.write(json.dumps(prompt) + '\\n')\n        if os.path.exists(__file__ + '.wait'):\n            os.unlink(__file__ + '.wait')\n            time.sleep(60)");
   const firstDelta = '<img src=x onerror=window.errorHelpInjected=true> Check `⍴⍵` with\n``';
   const secondDelta = '`apl\n⍳3\n<img src=x onerror=window.errorHelpInjected=true>\n```\nCheck the operands.';
@@ -26,15 +28,15 @@ async function fixture(t, { observe = true, account = 'ready' } = {}) {
   t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
   const c = t.context.app.client;
   await c.execute((exe, enabled) => { D.prf.sqp(0); D.prf.agentProvider('codex'); D.prf.agentProviderSettings({ codex: { executable: exe, model: '' } }); D.prf.agentControl(0); D.prf.agent(enabled ? 1 : 0); }, executable, observe);
-  await wait(c, enabled => D.agent && (enabled ? D.agent.level() === 'observe' : !D.agent.level()), observe);
-  return { executable, contexts: () => fs.existsSync(`${executable}.contexts`) ? fs.readFileSync(`${executable}.contexts`, 'utf8').trim().split('\n').map(JSON.parse) : [] };
+  await wait(c, (enabled) => D.agent && (enabled ? D.agent.level() === 'observe' : !D.agent.level()), observe);
+  return { executable, contexts: () => (fs.existsSync(`${executable}.contexts`) ? fs.readFileSync(`${executable}.contexts`, 'utf8').trim().split('\n').map(JSON.parse) : []) };
 }
 
 async function failure(c, expression) {
   const before = await c.execute(() => D.agent.errorInfo()?.id);
   await wait(c, () => D.ide.connected && !D.ide.pending.length && D.ide.quiescent());
-  await c.execute(text => D.ide.exec([text], 0), expression);
-  await wait(c, id => !!D.agent.errorInfo() && D.agent.errorInfo().id !== id, before);
+  await c.execute((text) => D.ide.exec([text], 0), expression);
+  await wait(c, (id) => !!D.agent.errorInfo() && D.agent.errorInfo().id !== id, before);
   return c.execute(() => D.agent.errorInfo());
 }
 
@@ -48,29 +50,33 @@ async function menuExplain(c) {
     try {
       await c.waitUntil(async () => {
         try {
-          const id = await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command',
-            { command: 'AGE', expectedEnabled: true, dispatch: false }));
+          const id = await c.execute(() => window.__TAURI_INTERNALS__.invoke(
+            'ui_test_menu_command',
+            { command: 'AGE', expectedEnabled: true, dispatch: false },
+          ));
           return id.startsWith('app:main:');
         } catch (error) { lastError = error.message; return false; }
       }, { timeout: 10000 });
     } catch (error) { throw new Error(`Native AGE menu did not install: ${lastError || error.message}`); }
-    await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command',
-      { command: 'AGE', expectedEnabled: true, dispatch: true }));
+    await c.execute(() => window.__TAURI_INTERNALS__.invoke(
+      'ui_test_menu_command',
+      { command: 'AGE', expectedEnabled: true, dispatch: true },
+    ));
   } else {
     await c.execute(() => {
-      const find = items => items.reduce((found, item) => found || (item.cmd === 'AGE' ? item : item.items && find(item.items)), null);
+      const find = (items) => items.reduce((found, item) => found || (item.cmd === 'AGE' ? item : item.items && find(item.items)), null);
       find(D.parseMenuDSL(D.prf.menu())).action();
     });
   }
 }
-const displayed = c => c.execute(() => {
+const displayed = (c) => c.execute(() => {
   const panel = document.querySelector('#error-help');
   return !!panel && getComputedStyle(panel).display !== 'none';
 });
-const shownButtons = c => c.execute(() => [...document.querySelectorAll('#error-help button')]
-  .filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.dataset.action));
-const complete = c => wait(c, () => /Complete/.test(document.querySelector('#error-help [role=status]')?.textContent || ''));
-const processAlive = pid => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+const shownButtons = (c) => c.execute(() => [...document.querySelectorAll('#error-help button')]
+  .filter((b) => !b.hidden && getComputedStyle(b).display !== 'none').map((b) => b.dataset.action));
+const complete = (c) => wait(c, () => /Complete/.test(document.querySelector('#error-help [role=status]')?.textContent || ''));
+const processAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
 
 fixtureTest('Explain Last Error opens an accessible observation-gated panel without inference', async (t) => {
   const c = t.context.app.client;
@@ -101,9 +107,12 @@ fixtureTest('first-use guidance enables observation without granting control or 
     && !document.querySelector('#error-help button[data-action="observe"]').hidden);
   const setup = await c.execute(() => {
     const panel = document.querySelector('#error-help');
-    return { text: panel.textContent, title: panel.querySelector('h2').textContent,
+    return {
+      text: panel.textContent,
+      title: panel.querySelector('h2').textContent,
       preferences: !!panel.querySelector('button[data-action="preferences"]'),
-      guide: !!panel.querySelector('a[href^="https://"]') };
+      guide: !!panel.querySelector('a[href^="https://"]'),
+    };
   });
   t.regex(setup.title, /Codex/);
   t.regex(setup.text, /context|sent|send|shar/i, 'setup discloses context sharing');
@@ -142,12 +151,12 @@ fixtureTest('missing Codex and signed-out Codex show actionable setup without in
   const c = t.context.app.client;
   const fake = await fixture(t, { account: 'signin' });
   await failure(c, 'missingErrorHelpSetup');
-  await c.execute(executable => D.prf.agentProviderSettings({ codex: { executable, model: '' } }), `${fake.executable}-missing`);
+  await c.execute((executable) => D.prf.agentProviderSettings({ codex: { executable, model: '' } }), `${fake.executable}-missing`);
   await menuExplain(c);
   await wait(c, () => /install|not found|could not find/i.test(document.querySelector('#error-help [role=status]').textContent));
   t.true(await c.execute(() => !!document.querySelector('#error-help a[href^="https://"]')));
   t.is(fake.contexts().length, 0);
-  await c.execute(executable => D.prf.agentProviderSettings({ codex: { executable, model: '' } }), fake.executable);
+  await c.execute((executable) => D.prf.agentProviderSettings({ codex: { executable, model: '' } }), fake.executable);
   await (await c.$('#error-help button[data-action="check"]')).click();
   await wait(c, () => /sign.?in|log.?in/i.test(document.querySelector('#error-help [role=status]').textContent));
   t.regex(await c.execute(() => document.querySelector('#error-help').textContent), /codex login/i);
@@ -184,7 +193,7 @@ fixtureTest('native explanation preserves historical target, streams inert text,
     const original = D.el.Menu.buildFromTemplate;
     D.el.Menu.buildFromTemplate = (items) => {
       D.el.Menu.buildFromTemplate = original;
-      const item = items.find(x => x.label === 'Explain This Error…');
+      const item = items.find((x) => x.label === 'Explain This Error…');
       if (!item) throw new Error('Historical error context menu missing');
       return { popup() { item.click(); } };
     };
@@ -210,13 +219,13 @@ fixtureTest('native explanation preserves historical target, streams inert text,
     return {
       inline: inline && inline.textContent,
       block: block && block.textContent,
-      fonts: [inline, block].map(node => node && getComputedStyle(node).fontFamily),
+      fonts: [inline, block].map((node) => node && getComputedStyle(node).fontFamily),
       loaded: loaded.length > 0 && document.fonts.check('16px apl', '⍴⍵⍳'),
     };
   });
   t.is(codeRendering.inline, '⍴⍵');
   t.is(codeRendering.block, '⍳3\n<img src=x onerror=window.errorHelpInjected=true>\n');
-  codeRendering.fonts.forEach(font => t.regex(font, /\bapl\b/i));
+  codeRendering.fonts.forEach((font) => t.regex(font, /\bapl\b/i));
   t.true(codeRendering.loaded, 'the APL font loads for explanation code');
   if (process.env.TAURIDE_ERROR_HELP_SCREENSHOT === '/tmp/tauride-error-code-render.png') {
     fs.writeFileSync(process.env.TAURIDE_ERROR_HELP_SCREENSHOT, await c.takeScreenshot(), 'base64');
@@ -247,7 +256,7 @@ fixtureTest('cancel then immediate Retry starts successfully and disabling obser
   await wait(c, () => document.querySelector('#error-help').hidden && !D.agent.errorInfo());
   t.false(await displayed(c), 'disabling observation removes the panel from the screen');
   const pids = fs.readFileSync(`${fake.executable}.pids`, 'utf8').trim().split('\n').map(Number);
-  await c.waitUntil(() => pids.every(pid => !processAlive(pid)), { timeout: 10000, timeoutMsg: 'Disabling observation left a companion child running' });
+  await c.waitUntil(() => pids.every((pid) => !processAlive(pid)), { timeout: 10000, timeoutMsg: 'Disabling observation left a companion child running' });
 });
 
 fixtureTest('a real suspended function contributes source, current line and bounded local values', async (t) => {
@@ -259,16 +268,16 @@ fixtureTest('a real suspended function contributes source, current line and boun
   });
   await wait(c, () => D.ide.wins[0].me.getValue().includes('ErrorHelpProbe') && D.ide.quiescent());
   const info = await failure(c, 'ErrorHelpProbe 7');
-  await wait(c, () => Object.values(D.ide.wins).some(w => w.tc && w.HIGHLIGHT));
+  await wait(c, () => Object.values(D.ide.wins).some((w) => w.tc && w.HIGHLIGHT));
   await menuExplain(c); await complete(c);
   const sent = fake.contexts().at(-1);
   const context = JSON.parse(sent.slice(sent.indexOf('\n') + 1));
-  const source = context.windows.find(w => w.name.endsWith('ErrorHelpProbe'));
+  const source = context.windows.find((w) => w.name.endsWith('ErrorHelpProbe'));
   t.truthy(source, 'actual error source is captured from the suspended tracer');
-  t.true(source.text.some(line => line.includes('missingErrorHelpSource')));
-  t.true(source.executableText.some(line => line.includes('local←42')));
+  t.true(source.text.some((line) => line.includes('missingErrorHelpSource')));
+  t.true(source.executableText.some((line) => line.includes('local←42')));
   t.true(Number.isInteger(source.currentLine));
-  t.true(context.values.some(value => value.name === 'local' && JSON.stringify(value.tip).includes('42')), 'local preview comes from the suspended frame');
+  t.true(context.values.some((value) => value.name === 'local' && JSON.stringify(value.tip).includes('42')), 'local preview comes from the suspended frame');
   t.true(context.values.length <= 6);
   t.true(!!context.stack && JSON.stringify(context.stack).includes('ErrorHelpProbe'), 'stack names the suspended error frame');
   t.is(context.id, info.id);
@@ -293,7 +302,7 @@ fixtureTest('floating tracer target resolves in its owner and explains in the se
       if (handle === owner) continue;
       await c.switchToWindow(handle);
       const tracer = await c.execute(() => {
-        const w = D.ide && Object.values(D.ide.wins).find(x => x.tc && x.HIGHLIGHT && x.me);
+        const w = D.ide && Object.values(D.ide.wins).find((x) => x.tc && x.HIGHLIGHT && x.me);
         return w && { token: w.id, line: w.HIGHLIGHT.lineStart };
       });
       if (tracer) { floating = handle; token = tracer.token; line = tracer.line; return true; }
@@ -301,10 +310,16 @@ fixtureTest('floating tracer target resolves in its owner and explains in the se
     await c.switchToWindow(owner); return false;
   }, { timeout: 15000 });
   t.truthy(floating);
-  t.is(await c.execute((id, row) => D.errorHelpTarget(id, row), token, line), info.id,
-    'floating context menu resolves the exact highlighted error in its owner');
-  t.is(await c.execute((id, row) => D.errorHelpTarget(id, row), token, line + 1000), null,
-    'unrelated helper rows never fall back to the latest error');
+  t.is(
+    await c.execute((id, row) => D.errorHelpTarget(id, row), token, line),
+    info.id,
+    'floating context menu resolves the exact highlighted error in its owner',
+  );
+  t.is(
+    await c.execute((id, row) => D.errorHelpTarget(id, row), token, line + 1000),
+    null,
+    'unrelated helper rows never fall back to the latest error',
+  );
   const explainFromHelper = async () => {
     await c.switchToWindow(floating);
     await wait(c, async () => {
@@ -312,7 +327,7 @@ fixtureTest('floating tracer target resolves in its owner and explains in the se
       await current.setFocus();
       return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label: current.label })).focused;
     });
-    await c.execute((id, row) => D.errorHelpTarget(id, row).then(error => {
+    await c.execute((id, row) => D.errorHelpTarget(id, row).then((error) => {
       D.ide.ipc.emit('explainError', { id: error });
     }), token, line);
     await wait(c, async (label) => (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused, owner);
@@ -326,10 +341,18 @@ fixtureTest('floating tracer target resolves in its owner and explains in the se
   t.true(fake.contexts().at(-1).includes(info.id));
   t.true(fake.contexts().at(-1).includes('missingErrorHelpFloating'), 'owner request includes floating source');
   await c.switchToWindow(floating);
-  t.false(await c.execute(() => !!document.querySelector('#error-help:not([hidden])')),
-    'helper does not launch a separate companion');
+  t.false(
+    await c.execute(() => !!document.querySelector('#error-help:not([hidden])')),
+    'helper does not launch a separate companion',
+  );
   await c.switchToWindow(owner);
 });
 
-require('./_error-help-request-capture')({ fixtureTest, fixture, failure, menuExplain, complete,
-  setModel: (c, model) => c.execute(value => D.prf.agentProviderSettings({ ...D.prf.agentProviderSettings(), codex: { ...D.prf.agentProviderSettings().codex, model: value } }), model) });
+require('./_error-help-request-capture')({
+  fixtureTest,
+  fixture,
+  failure,
+  menuExplain,
+  complete,
+  setModel: (c, model) => c.execute((value) => D.prf.agentProviderSettings({ ...D.prf.agentProviderSettings(), codex: { ...D.prf.agentProviderSettings().codex, model: value } }), model),
+});

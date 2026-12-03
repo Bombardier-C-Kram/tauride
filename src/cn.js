@@ -219,7 +219,7 @@
     };
     if (fs.existsSync(cnFile) && ((+fs.statSync(cnFile).mtime) !== D.conns_modified)) {
       savePending = Promise.resolve($.confirm('Connections file has been modified, do you want to overwrite with your changes?'))
-        .then(answer => { if (answer) write(); })
+        .then((answer) => { if (answer) write(); })
         .finally(() => { savePending = null; });
       return savePending;
     }

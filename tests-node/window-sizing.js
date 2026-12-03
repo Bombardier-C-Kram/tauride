@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/wm.js'), 'utf8');
 const coreSource = fs.readFileSync(path.join(__dirname, '../src/wm_core.js'), 'utf8');
-const drain = () => new Promise(resolve => setImmediate(resolve));
+const drain = () => new Promise((resolve) => setImmediate(resolve));
 
 function load({ visible = true, fullscreen = false, maximized = false } = {}) {
   const calls = [];
@@ -14,16 +14,24 @@ function load({ visible = true, fullscreen = false, maximized = false } = {}) {
   class Size {
     constructor(width, height) { this.width = width; this.height = height; }
   }
-  const dimensions = size => size && [size.width, size.height];
+  const dimensions = (size) => size && [size.width, size.height];
   class Window {
     async isVisible() { return state.visible; }
+
     async isFullscreen() { return state.fullscreen; }
+
     async isMaximized() { return state.maximized; }
+
     async setMinSize(size) { calls.push(['min', dimensions(size)]); }
+
     async setMaxSize(size) { calls.push(['max', dimensions(size)]); }
+
     async setSize(size) { calls.push(['size', dimensions(size)]); }
+
     async show() { state.visible = true; calls.push(['show']); }
+
     async hide() { state.visible = false; calls.push(['hide']); }
+
     async setFocus() { calls.push(['focus']); }
   }
   const D = {};
@@ -117,9 +125,12 @@ test('connection cog uses content minima without legacy frame offsets', async ()
   win.contentBounds = async () => ({ height: 700 });
   const winstate = { launchWin: { width: 400, expandedWidth: 900, expanded: false } };
   const toggle = vm.runInNewContext(`(() => {${text.slice(start, end)}; return toggleConfig;})()`, {
-    winstate, q: { rhs: {} }, $: () => ({ is: () => false }),
+    winstate,
+    q: { rhs: {} },
+    $: () => ({ is: () => false }),
     D: { wm: { main: () => win, saveLaunchState() {} } },
-    I: { cn: { toggleMaximize() {} } }, setTimeout(callback) { callback(); },
+    I: { cn: { toggleMaximize() {} } },
+    setTimeout(callback) { callback(); },
   });
   for (const expanded of [false, true, false]) {
     calls.length = 0;
@@ -135,11 +146,18 @@ test('launch/session geometry reports use the native window adapter with the exa
   const D = {};
   const context = vm.createContext({
     D,
-    window: { __RIDE__: { platform: 'macos' }, __TAURI__: {
-      webviewWindow: { WebviewWindow: class {} }, dpi: { LogicalSize: class {}, LogicalPosition: class {} },
-      event: { listen() {} },
-    }, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } },
-      invoke(command, args) { calls.push([command, args]); return Promise.resolve(); } } },
+    window: {
+      __RIDE__: { platform: 'macos' },
+      __TAURI__: {
+        webviewWindow: { WebviewWindow: class {} },
+        dpi: { LogicalSize: class {}, LogicalPosition: class {} },
+        event: { listen() {} },
+      },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        invoke(command, args) { calls.push([command, args]); return Promise.resolve(); },
+      },
+    },
   });
   context.window.D = D;
   vm.runInContext(coreSource, context);

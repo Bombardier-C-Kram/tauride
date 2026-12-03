@@ -19,28 +19,35 @@ async function display(c) {
 }
 
 async function waitPrompt(c, type) {
-  await c.waitUntil(async () => c.execute(expected => D.ide.wins[0].promptType === expected, type),
-    { timeout: 10000, timeoutMsg: `Interpreter did not enter prompt mode ${type}` });
+  await c.waitUntil(
+    async () => c.execute((expected) => D.ide.wins[0].promptType === expected, type),
+    { timeout: 10000, timeoutMsg: `Interpreter did not enter prompt mode ${type}` },
+  );
 }
 
-async function execute(c, text) { await c.execute(expression => D.ide.exec([expression], 0), text); }
+async function execute(c, text) { await c.execute((expression) => D.ide.exec([expression], 0), text); }
 
 test('input-state-real-interpreter-busy-ready-text-expression-and-multiline', async (t) => {
   const c = t.context.app.client;
-  await c.waitUntil(async () => c.execute(() =>
-    !!document.querySelector('#sb_busy_icon svg, svg#sb_busy_icon')),
-  { timeout: 10000, timeoutMsg: 'FontAwesome did not convert the Busy clock to SVG' });
+  await c.waitUntil(
+    async () => c.execute(() => !!document.querySelector('#sb_busy_icon svg, svg#sb_busy_icon')),
+    { timeout: 10000, timeoutMsg: 'FontAwesome did not convert the Busy clock to SVG' },
+  );
   t.is((await display(c)).text, 'Ready');
   t.false((await display(c)).readOnly);
   await execute(c, '⎕DL 1');
   await waitPrompt(c, 0);
-  t.deepEqual(await display(c), { text: 'Busy', prompt: 0, readOnly: true, iconVisible: true });
+  t.deepEqual(await display(c), {
+    text: 'Busy', prompt: 0, readOnly: true, iconVisible: true,
+  });
   await waitPrompt(c, 1);
   t.is((await display(c)).text, 'Ready');
   t.false((await display(c)).iconVisible);
   await execute(c, 'auditInputText←⍞');
   await waitPrompt(c, 4);
-  t.deepEqual(await display(c), { text: 'Enter text (⍞)', prompt: 4, readOnly: false, iconVisible: false });
+  t.deepEqual(await display(c), {
+    text: 'Enter text (⍞)', prompt: 4, readOnly: false, iconVisible: false,
+  });
   await execute(c, 'hello from input state test');
   await waitPrompt(c, 1);
   await execute(c, 'auditInputValue←⎕');
@@ -64,9 +71,15 @@ test('input-state-accessible-current-while-hidden-narrow-layout-and-disconnectio
   t.deepEqual(await c.execute(() => {
     const state = document.getElementById('sb_busy');
     const icon = document.getElementById('sb_busy_icon');
-    return { role: state.getAttribute('role'), live: state.getAttribute('aria-live'),
-      atomic: state.getAttribute('aria-atomic'), decorative: icon.getAttribute('aria-hidden') };
-  }), { role: 'status', live: 'polite', atomic: 'true', decorative: 'true' });
+    return {
+      role: state.getAttribute('role'),
+      live: state.getAttribute('aria-live'),
+      atomic: state.getAttribute('aria-atomic'),
+      decorative: icon.getAttribute('aria-hidden'),
+    };
+  }), {
+    role: 'status', live: 'polite', atomic: 'true', decorative: 'true',
+  });
   await c.execute(() => D.prf.sbar(0));
   await execute(c, 'auditHiddenInput←⎕');
   await waitPrompt(c, 2);

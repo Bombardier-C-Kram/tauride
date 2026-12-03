@@ -675,8 +675,12 @@
     let cache = stateCache.get(model);
     if (!cache || cache.version !== model.getVersionId() || cache.generation !== stateGeneration
       || cache.provider !== provider) {
-      cache = { version: model.getVersionId(), generation: stateGeneration,
-        provider, states: [provider.getInitialState()] };
+      cache = {
+        version: model.getVersionId(),
+        generation: stateGeneration,
+        provider,
+        states: [provider.getInitialState()],
+      };
       stateCache.set(model, cache);
     }
     const target = Math.min(Math.max(line, 0), model.getLineCount());

@@ -20,7 +20,7 @@
   const { fmt } = core;
   const rlog = (level, ...a) => {
     try {
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
       window.__TAURI_INTERNALS__.invoke('log', { level, msg: `${label} ${location.pathname}${location.search} ${a.map(fmt).join(' ')}` });
     } catch (e) { /* the IPC is not up yet */ }
   };
@@ -85,7 +85,7 @@
   const { SESSION_SPAN } = core;
   const { labelId, sessionLabelOf } = core;
   try {
-    const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     if (label !== 'main' && labelId(label) % SESSION_SPAN === 1) {
       Object.assign(R.env, sync('session/env', { label }) || {});
     }
@@ -221,7 +221,9 @@
   // sending window's label. The server listens before it creates any client
   // window, so a client is connected as soon as its own listener is.
   const ipc = {
-    config: { appspace: '', id: '', retry: 1500, silent: true, logInColor: false },
+    config: {
+      appspace: '', id: '', retry: 1500, silent: true, logInColor: false,
+    },
     of: {},
     server: null,
     log() {},
@@ -241,8 +243,11 @@
       });
       return this._un;
     }
+
     emit(socket, event, data) { ipcSend(socket.label, { event, data }); }
+
     broadcast(event, data) { this.clients.forEach((label) => ipcSend(label, { event, data })); }
+
     stop() { if (this._un) this._un.then((f) => f()); }
   }
   class IpcClient extends EventEmitter {
@@ -250,7 +255,9 @@
       this._un = ipcListen(({ event, data }) => EventEmitter.prototype.emit.call(this, event, data));
       this._un.then(() => EventEmitter.prototype.emit.call(this, 'connect'));
     }
+
     emit(event, data) { ipcSend(sessionLabel(), { from: myLabel(), event, data }); }
+
     _stop() { if (this._un) this._un.then((f) => f()); }
   }
   ipc.serve = (cb) => { ipc.server = new IpcServer(); if (cb) cb(); };
@@ -293,11 +300,13 @@
       this.connecting = false;
       sockets.set(this._id, this);
     }
+
     on(n, f) {
       super.on(n, f);
       if (n === 'data') this._flush();
       return this;
     }
+
     // Held data goes out once the socket is connected and has a listener.
     _flush() {
       if (!this._held.length || this.connecting || !this.listenerCount('data')) return;
@@ -305,6 +314,7 @@
       this._held = [];
       queueMicrotask(() => held.forEach((p) => this._event(p)));
     }
+
     _event(p) {
       if ((p.event === 'data' || p.event === 'end')
         && (this.connecting || !this.listenerCount('data') || this._held.length)) {
@@ -348,14 +358,23 @@
       );
       return true;
     }
+
     end(d) { if (d) this.write(d); invoke('net_end', { id: this._id, destroy: false }); return this; }
+
     destroy() { this.destroyed = true; invoke('net_end', { id: this._id, destroy: true }); return this; }
+
     address() { return { address: this.localAddress, port: this.localPort }; }
+
     setNoDelay() { return this; }
+
     setKeepAlive() { return this; }
+
     setTimeout() { return this; }
+
     setEncoding() { return this; }
+
     ref() { return this; }
+
     unref() { return this; }
   }
   const connect = (...a) => {
@@ -390,6 +409,7 @@
       if (cb) this.on('connection', cb);
       servers.set(this._id, this);
     }
+
     _event(p) {
       if (p.event === 'connection') {
         const c = new Socket(p.conn);
@@ -399,6 +419,7 @@
       } else if (p.event === 'error') this.emit('error', nodeErr(p.error));
       else if (p.event === 'close') { servers.delete(this._id); this.emit('close'); }
     }
+
     listen(...a) {
       let port = a[0];
       let host = typeof a[1] === 'string' ? a[1] : '';
@@ -410,14 +431,18 @@
         .then((addr) => { this._addr = addr; this.listening = true; this.emit('listening'); }, (e) => this.emit('error', nodeErr(e)));
       return this;
     }
+
     address() { return this._addr || null; }
+
     close(cb) {
       if (cb) this.once('close', cb);
       this.listening = false;
       invoke('net_close_server', { id: this._id });
       return this;
     }
+
     ref() { return this; }
+
     unref() { return this; }
   }
   builtins.net = {
@@ -446,6 +471,7 @@
   };
   class SshClient extends EventEmitter {
     constructor() { super(); this._id = newId('ssh'); sshClients.set(this._id, this); }
+
     _event(p) {
       if (p.event === 'tcp connection') {
         const s = new Socket(p.conn);
@@ -455,6 +481,7 @@
         this.emit('close');
       }
     }
+
     connect(o) {
       sshReady()
         .then(() => invoke('ssh_connect', {
@@ -470,6 +497,7 @@
         .then(() => this.emit('ready'), (e) => this.emit('error', nodeErr(e)));
       return this;
     }
+
     _stream(cmd, args, cb) {
       const s = new Socket();
       s.connecting = true;
@@ -478,22 +506,26 @@
         .then(() => { s.connecting = false; cb(null, s); s._flush(); }, (e) => { sockets.delete(s._id); cb(nodeErr(e)); });
       return true;
     }
+
     exec(command, opts, cb) {
       if (typeof opts === 'function') { cb = opts; opts = {}; }
       const pty = !!(opts && opts.pty);
       return this._stream('ssh_exec', { cmd: command, pty, term: (pty && opts.pty.term) || 'xterm' }, cb);
     }
+
     forwardOut(srcIP, srcPort, dstIP, dstPort, cb) {
       return this._stream('ssh_forward_out', {
         dstHost: dstIP, dstPort: +dstPort, srcHost: srcIP || '127.0.0.1', srcPort: +srcPort || 0,
       }, cb);
     }
+
     forwardIn(bindAddr, bindPort, cb) {
       sshReady()
         .then(() => invoke('ssh_forward_in', { id: this._id, bindAddr: bindAddr || '', bindPort: +bindPort || 0 }))
         .then((port) => cb(null, port), (e) => cb(nodeErr(e)));
       return true;
     }
+
     end() { invoke('ssh_end', { id: this._id }).catch(() => {}); return this; }
   }
   builtins.ssh2 = { Client: SshClient };
@@ -527,8 +559,11 @@
       this.stderr = null;
       procs.set(this._id, this);
     }
+
     kill(signal) { invoke('proc_kill', { id: this._id, signal: signal || null }).catch(() => {}); return true; }
+
     unref() {}
+
     ref() {}
   }
   const spawn = (exe, args, opts) => {
@@ -542,7 +577,9 @@
         id: c._id,
         exe,
         args: (args || []).map(String),
-        opts: { cwd: o.cwd || null, env, stdio, detached: !!o.detached },
+        opts: {
+          cwd: o.cwd || null, env, stdio, detached: !!o.detached,
+        },
       }))
       .then((pid) => { c.pid = pid; c.emit('spawn'); }, (e) => { procs.delete(c._id); c.emit('error', nodeErr(e)); });
     return c;
@@ -576,7 +613,9 @@
       if (cb) s.once('secureConnect', cb);
       const tls = { cert: pemText(o.cert), key: pemText(o.key), ca: o.ca ? [].concat(o.ca).map(pemText) : [] };
       netReady()
-        .then(() => invoke('net_connect_tls', { id: s._id, host: o.host || 'localhost', port: +o.port, tls }))
+        .then(() => invoke('net_connect_tls', {
+          id: s._id, host: o.host || 'localhost', port: +o.port, tls,
+        }))
         .then((info) => {
           Object.assign(s, info);
           s.getPeerCertificate = () => info.peerCertificate;
@@ -614,7 +653,9 @@
     ownKeys: () => Object.keys(sync('winstate/get')),
     getOwnPropertyDescriptor: (t, k) => {
       const s = sync('winstate/get');
-      return k in s ? { value: s[k], enumerable: true, configurable: true, writable: true } : undefined;
+      return k in s ? {
+        value: s[k], enumerable: true, configurable: true, writable: true,
+      } : undefined;
     },
   });
   const messageText = (o) => [o.title, o.message, o.detail].filter(Boolean).join('\n\n');
@@ -706,9 +747,11 @@
   } else if (!pageType || pageType === 'editor') {
     window.addEventListener('DOMContentLoaded', () => {
       const sessionWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
-      if (!pageType) sessionWindow.listen('ride-menu-refresh', () => {
-        if (window.D && D.ide && D.ide.updMenu) D.ide.updMenu();
-      });
+      if (!pageType) {
+        sessionWindow.listen('ride-menu-refresh', () => {
+          if (window.D && D.ide && D.ide.updMenu) D.ide.updMenu();
+        });
+      }
       sessionWindow.listen('ride-clear-visible-history', () => {
         if (window.D && D.ide) D.ide.CVH();
       });
@@ -780,35 +823,44 @@
   class MenuItem { constructor(o) { Object.assign(this, o); } }
   class Menu {
     constructor() { this.items = []; }
+
     append(i) { this.items.push(i); }
+
     insert(n, i) { this.items.splice(n, 0, i); }
+
     popup() {
       menuClicks.clear();
       menuSeq += 1;
       const items = menuItems(this.items, `ctx:${menuSeq}`);
       menuReady().then(() => invoke('popup_menu', { items })).catch((e) => rlog('error', 'popup menu failed:', e));
     }
+
     closePopup() {}
+
     static buildFromTemplate(t) { const m = new Menu(); t.forEach((o) => m.append(new MenuItem(o))); return m; }
+
     // Only macOS has a menu bar; elsewhere RIDE draws its menu in HTML.
     static setApplicationMenu(m) {
       if (nodePlatform !== 'darwin' || !m) return;
       appClicks.clear();
       menuSeq += 1;
-      const label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+      const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
       const items = menuItems(m.items, `app:${label}:${menuSeq}`, appClicks, true);
       menuReady().then(() => invoke('set_app_menu', { items }))
         .then(() => tev().emit('ride-inline-menu-refresh'))
         .catch((e) => rlog('error', 'application menu failed:', e));
     }
+
     static updateInlineTracingState(enabled) {
       if (nodePlatform !== 'darwin') return;
       invoke('update_inline_tracing_menu', { enabled }).catch((e) => rlog('error', 'inline menu update failed:', e));
     }
+
     static updateOutputCommandState(enabled) {
       if (nodePlatform !== 'darwin') return;
       invoke('update_output_command_menu', { enabled }).catch((e) => rlog('error', 'output menu update failed:', e));
     }
+
     static getApplicationMenu() { return null; }
   }
   const shell = {
@@ -829,13 +881,15 @@
     dialog: {
       showMessageBoxSync,
       showMessageBox: nativeMessageBoxAsync,
-      showErrorBox: (title, content) => nativeMessageBoxAsync({ type: 'error', title, message: title, detail: content }),
+      showErrorBox: (title, content) => nativeMessageBoxAsync({
+        type: 'error', title, message: title, detail: content,
+      }),
       showOpenDialogSync: (w, o) => nativeFileDialog(w, o, false),
       showOpenDialog: (w, o) => nativeFileDialogAsync(w, o, false)
-        .then(filePaths => ({ canceled: !filePaths, filePaths: filePaths || [] })),
+        .then((filePaths) => ({ canceled: !filePaths, filePaths: filePaths || [] })),
       showSaveDialogSync: (w, o) => (nativeFileDialog(w, o, true) || [])[0],
       showSaveDialog: (w, o) => nativeFileDialogAsync(w, o, true)
-        .then(paths => ({ canceled: !paths, filePath: paths ? paths[0] : undefined })),
+        .then((paths) => ({ canceled: !paths, filePath: paths ? paths[0] : undefined })),
     },
     app: {
       getPath: (n) => ({

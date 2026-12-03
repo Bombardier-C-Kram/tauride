@@ -2,7 +2,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const realRun = promisify(execFile);
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Replaceable so unit tests can stub the OS.
 const defaults = { run: realRun, platform: () => process.platform, kill: (pid, signal) => process.kill(pid, signal) };
@@ -53,4 +53,6 @@ async function cleanup(owned) {
   await waitForExit(owned, 3000);
 }
 
-module.exports = { deps, identity, track, alive, waitForExit, cleanup };
+module.exports = {
+  deps, identity, track, alive, waitForExit, cleanup,
+};

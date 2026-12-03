@@ -474,9 +474,7 @@
       const onAbort = () => finish(false);
       const timer = setTimeout(() => controller.abort(), CONFIRM_MS);
       signal.addEventListener('abort', onAbort, { once: true });
-      Promise.resolve().then(() => (signal.aborted ? false : io.confirm(m, signal))).then(
-        (r) => finish(!!r), () => finish(false),
-      );
+      Promise.resolve().then(() => (signal.aborted ? false : io.confirm(m, signal))).then((r) => finish(!!r), () => finish(false));
     });
     // ide.js handles the interpreter's messages from a queue that it runs
     // down on a timer and holds while a window is being built, so D.ide

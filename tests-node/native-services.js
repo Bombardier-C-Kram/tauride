@@ -3,15 +3,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const source = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const plain = value => JSON.parse(JSON.stringify(value));
+
+const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function dialogShim() {
   const text = source('tauri/shim.js');
   const calls = [];
   let settle; let fail;
   const promise = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
-  const context = vm.createContext({ currentId: () => 7,
+  const context = vm.createContext({
+    currentId: () => 7,
     invoke: (command, args) => { calls.push([command, plain(args)]); return promise; },
     messageText: () => '',
     sync: () => { throw new Error('asynchronous service used blocking XHR'); },
@@ -20,17 +22,25 @@ function dialogShim() {
   vm.runInContext(text.slice(text.indexOf('  const dialogArgs ='), text.indexOf('  // Popup menus')), context);
   const start = text.indexOf('    dialog: {');
   const dialog = vm.runInContext(`({${text.slice(start, text.indexOf('    app: {', start))}}).dialog`, context);
-  return { dialog, calls, settle, fail };
+  return {
+    dialog, calls, settle, fail,
+  };
 }
 
 test('asynchronous messages preserve their owner and await the native response', async () => {
   const api = dialogShim();
   let completed = false;
-  const result = api.dialog.showMessageBox({ id: 12, rideWindow: true },
-    { buttons: ['Keep', 'Discard', 'Cancel'], cancelId: 2, checkboxLabel: 'Remember' });
+  const result = api.dialog.showMessageBox(
+    { id: 12, rideWindow: true },
+    { buttons: ['Keep', 'Discard', 'Cancel'], cancelId: 2, checkboxLabel: 'Remember' },
+  );
   result.then(() => { completed = true; });
   assert.equal(completed, false);
-  assert.deepEqual(api.calls, [['native_message', { options: { window: 12, buttons: ['Keep', 'Discard', 'Cancel'], cancelId: 2, checkboxLabel: 'Remember' } }]]);
+  assert.deepEqual(api.calls, [['native_message', {
+    options: {
+      window: 12, buttons: ['Keep', 'Discard', 'Cancel'], cancelId: 2, checkboxLabel: 'Remember',
+    },
+  }]]);
   api.settle({ response: 1, checkboxChecked: true });
   assert.deepEqual(plain(await result), { response: 1, checkboxChecked: true });
 });
@@ -63,7 +73,9 @@ test('native service errors reject without opening a synchronous fallback', asyn
 function utility(dialog) {
   const $ = {};
   const text = source('src/util.js');
-  const context = vm.createContext({ $, window: { __RIDE__: true },
+  const context = vm.createContext({
+    $,
+    window: { __RIDE__: true },
     D: { el: { dialog }, wm: { main: () => ({ native: { id: 1 } }), current: () => ({ native: { id: 12 } }) } },
   });
   vm.runInContext(text.slice(text.indexOf('  $.alert ='), text.lastIndexOf('\n}')), context);
@@ -71,9 +83,11 @@ function utility(dialog) {
 }
 
 test('alert focus callbacks and confirmation choices wait for asynchronous dismissal', async () => {
-  let settle; const pending = new Promise(resolve => { settle = resolve; });
-  const $ = utility({ showMessageBox: () => pending,
-    showMessageBoxSync() { throw new Error('blocking message'); } });
+  let settle; const pending = new Promise((resolve) => { settle = resolve; });
+  const $ = utility({
+    showMessageBox: () => pending,
+    showMessageBoxSync() { throw new Error('blocking message'); },
+  });
   let focused = false;
   const alert = $.err('Bad field', () => { focused = true; });
   assert.equal(focused, false);
@@ -88,15 +102,24 @@ test('alert focus callbacks and confirmation choices wait for asynchronous dismi
 function closing(spawned) {
   const sent = []; const questions = [];
   const ide = { connected: true };
-  const D = { ide, spawned, prf: { sqp: () => true, connectOnQuit: () => false }, el: {}, ipc: { server: { stop() {} } },
-    wins: { 0: { histWrite() {} } }, send: (...args) => sent.push(args) };
+  const D = {
+    ide,
+    spawned,
+    prf: { sqp: () => true, connectOnQuit: () => false },
+    el: {},
+    ipc: { server: { stop() {} } },
+    wins: { 0: { histWrite() {} } },
+    send: (...args) => sent.push(args),
+  };
   const window = { __RIDE__: true, close() {} };
   const $ = { confirm: (_, __, answer) => { questions.push(answer); } };
   const text = source('src/init.js');
   vm.runInNewContext(text.slice(text.indexOf('    window.onbeforeunload ='), text.indexOf('    let platform =')), {
-    D, $, window, document: { title: 'Session' }, process: { env: {} }, setTimeout: fn => fn(), console,
+    D, $, window, document: { title: 'Session' }, process: { env: {} }, setTimeout: (fn) => fn(), console,
   });
-  return { D, ide, window, questions, sent };
+  return {
+    D, ide, window, questions, sent,
+  };
 }
 
 test('Session close waits for consent and coalesces repeated requests', () => {
@@ -113,9 +136,8 @@ test('Session close waits for consent and coalesces repeated requests', () => {
   }
 });
 
-
 test('Session consent cannot act on a replaced, disconnected or dead interpreter', () => {
-  for (const invalidate of [api => { api.D.ide = {}; }, api => { api.ide.connected = false; }, api => { api.ide.dead = true; }]) {
+  for (const invalidate of [(api) => { api.D.ide = {}; }, (api) => { api.ide.connected = false; }, (api) => { api.ide.dead = true; }]) {
     const api = closing(true);
     api.window.onbeforeunload({}); invalidate(api); api.questions[0](1);
     assert.deepEqual(api.sent, []);
@@ -126,18 +148,30 @@ test('Session consent cannot act on a replaced, disconnected or dead interpreter
 function editorClose() {
   const answers = []; const actions = []; let reject;
   const promise = new Promise((_, fail) => { reject = fail; });
-  const ed = { id: 4, name: 'changed', oText: 'old', oStop: [],
-    me: { getValue: () => 'new', getModel: () => ({}) }, getStops: () => [],
-    EP: () => actions.push('save'), QT: () => actions.push('discard'), focus: () => actions.push('focus'),
-    ide: { connected: true, wins: {} } };
+  const ed = {
+    id: 4,
+    name: 'changed',
+    oText: 'old',
+    oStop: [],
+    me: { getValue: () => 'new', getModel: () => ({}) },
+    getStops: () => [],
+    EP: () => actions.push('save'),
+    QT: () => actions.push('discard'),
+    focus: () => actions.push('focus'),
+    ide: { connected: true, wins: {} },
+  };
   ed.ide.wins[4] = ed;
   const text = source('src/ed.js');
   const method = text.slice(text.indexOf('  onClose() {'), text.indexOf('  ReplyFormatCode('));
   const close = vm.runInNewContext(`({${method}}).onClose`, {
-    window: { focus() {} }, setTimeout: fn => fn(), console: { error() {} },
+    window: { focus() {} },
+    setTimeout: (fn) => fn(),
+    console: { error() {} },
     D: { util: { optionsDialog: (_, answer) => { answers.push(answer); return promise; } } },
   });
-  return { ed, answers, actions, reject, close: () => close.call(ed) };
+  return {
+    ed, answers, actions, reject, close: () => close.call(ed),
+  };
 }
 
 test('dirty editor close coalesces consent and preserves Save, Discard and Cancel', () => {
@@ -150,8 +184,8 @@ test('dirty editor close coalesces consent and preserves Save, Discard and Cance
 });
 
 test('late editor responses cannot save a removed or disconnected editor', () => {
-  for (const invalidate of [ed => { delete ed.ide.wins[4]; }, ed => { ed.ide.connected = false; },
-    ed => { ed.ide.dead = true; }, ed => { ed.me.getModel = () => null; }]) {
+  for (const invalidate of [(ed) => { delete ed.ide.wins[4]; }, (ed) => { ed.ide.connected = false; },
+    (ed) => { ed.ide.dead = true; }, (ed) => { ed.me.getModel = () => null; }]) {
     const api = editorClose(); api.close(); invalidate(api.ed); api.answers[0](0);
     assert.deepEqual(api.actions, []);
   }
@@ -165,10 +199,14 @@ test('editor dialog failure releases the pending close without saving', async ()
 });
 
 test('file selection cannot target a replaced or disconnected Session', async () => {
-  for (const invalidate of [D => { D.ide = {}; }, D => { D.ide.connected = false; }]) {
-    let settle; const pending = new Promise(resolve => { settle = resolve; }); const actions = [];
-    const D = { ide: { connected: true, exec: (...args) => actions.push(args) }, isLocalInterpreter: true,
-      el: { dialog: { showOpenDialog: () => pending } }, wm: { main: () => ({ native: {} }) } };
+  for (const invalidate of [(D) => { D.ide = {}; }, (D) => { D.ide.connected = false; }]) {
+    let settle; const pending = new Promise((resolve) => { settle = resolve; }); const actions = [];
+    const D = {
+      ide: { connected: true, exec: (...args) => actions.push(args) },
+      isLocalInterpreter: true,
+      el: { dialog: { showOpenDialog: () => pending } },
+      wm: { main: () => ({ native: {} }) },
+    };
     const text = source('src/km.js');
     const method = text.slice(text.indexOf('    async OWS() {'), text.indexOf('    NEW() {'));
     const open = vm.runInNewContext(`({${method}}).OWS`, { D, window: { __RIDE__: true } });
@@ -177,13 +215,17 @@ test('file selection cannot target a replaced or disconnected Session', async ()
   }
 });
 
-
 test('global quit coalesces consent, cancellation and service failure allow retry', async () => {
   const answers = []; const rejected = []; let quits = 0;
-  const D = { mac: true, ide: { connected: true }, prf: { sqp: () => true }, el: { app: { quit: () => { quits += 1; } } } };
+  const D = {
+    mac: true, ide: { connected: true }, prf: { sqp: () => true }, el: { app: { quit: () => { quits += 1; } } },
+  };
   const text = source('src/init.js');
   vm.runInNewContext(text.slice(text.indexOf('    if (!D.quit && window.__RIDE__'), text.indexOf('    if (!D.quit) D.quit')), {
-    D, window: { __RIDE__: true }, document: { title: 'Session' }, console: { error() {} },
+    D,
+    window: { __RIDE__: true },
+    document: { title: 'Session' },
+    console: { error() {} },
     $: { confirm: (_, __, answer) => { answers.push(answer); return new Promise((resolve, reject) => rejected.push(reject)); } },
   });
   D.quit(); D.quit(); assert.equal(answers.length, 1); assert.equal(quits, 0);
@@ -194,13 +236,16 @@ test('global quit coalesces consent, cancellation and service failure allow retr
 });
 
 test('connection picker ignores a selection belonging to a previous connection', async () => {
-  let settle; const promise = new Promise(resolve => { settle = resolve; });
+  let settle; const promise = new Promise((resolve) => { settle = resolve; });
   const state = { sel: {}, changes: 0 };
   const text = source('src/cn.js');
   const method = text.slice(text.indexOf('    const browse = async'), text.indexOf('    q.log_dots.onclick'));
-  const context = vm.createContext({ sel: state.sel, window: { __RIDE__: true },
+  const context = vm.createContext({
+    sel: state.sel,
+    window: { __RIDE__: true },
     D: { el: { dialog: { showOpenDialog: () => promise } }, util: { elastic() {} } },
-    $: () => ({ change() { state.changes += 1; } }) });
+    $: () => ({ change() { state.changes += 1; } }),
+  });
   const browse = vm.runInContext(`${method}; browse`, context);
   const field = { value: 'original', isConnected: true }; const pending = browse(field, 'File');
   context.sel = {}; settle({ filePaths: ['/tmp/new'] }); await pending;
@@ -211,12 +256,17 @@ test('options dialog maps native Escape to explicit Cancel, never Save', async (
   const text = source('src/util.js');
   const method = text.slice(text.indexOf('    optionsDialog(x, f) {'), text.indexOf('    stringDialog(x, f) {'));
   let options; let settle;
-  const pending = new Promise(resolve => { settle = resolve; });
-  const show = vm.runInNewContext(`({${method}}).optionsDialog`, { window: { __RIDE__: true },
-    D: { ide: { focusedWin: { bwId: 0 } }, wm: { main: () => ({ native: {} }) },
-      el: { dialog: { showMessageBox: (_, value) => { options = value; return pending; } } } } });
+  const pending = new Promise((resolve) => { settle = resolve; });
+  const show = vm.runInNewContext(`({${method}}).optionsDialog`, {
+    window: { __RIDE__: true },
+    D: {
+      ide: { focusedWin: { bwId: 0 } },
+      wm: { main: () => ({ native: {} }) },
+      el: { dialog: { showMessageBox: (_, value) => { options = value; return pending; } } },
+    },
+  });
   let choice;
-  const result = show({ options: ['Yes', 'No', 'Cancel'], text: 'Changed object' }, response => { choice = response; });
+  const result = show({ options: ['Yes', 'No', 'Cancel'], text: 'Changed object' }, (response) => { choice = response; });
   assert.equal(options.cancelId, 2); assert.equal(choice, undefined);
   settle({ response: options.cancelId }); await result;
   assert.equal(choice, 2);
@@ -244,13 +294,19 @@ test('interpreter dialog responses cannot cross Session or input-operation bound
       if (method === 'TaskDialog' && stale === 'input') continue;
       const ide = { connected: true, saveRequests: new Map(), inputOperation: {} }; const input = ide.inputOperation;
       let answer; const sent = [];
-      const D = { ide, send: (...args) => sent.push(args), util: {
-        optionsDialog: (_, callback) => { answer = callback; }, taskDialog: (_, callback) => { answer = callback; },
-      } };
+      const D = {
+        ide,
+        send: (...args) => sent.push(args),
+        util: {
+          optionsDialog: (_, callback) => { answer = callback; }, taskDialog: (_, callback) => { answer = callback; },
+        },
+      };
       const text = source('src/ide.js');
       const end = method === 'OptionsDialog' ? '    StringDialog(x) {' : '    ReplyClearTraceStopMonitor(x) {';
       const handler = vm.runInNewContext(`({${text.slice(text.indexOf(`    ${method}(x) {`), text.indexOf(end))}}).${method}`, { ide, D });
-      handler({ text: 'INPUT LIMIT', type: 4, options: ['OK'], token: 19 });
+      handler({
+        text: 'INPUT LIMIT', type: 4, options: ['OK'], token: 19,
+      });
       if (stale === 'replaced') D.ide = {};
       if (stale === 'disconnected') ide.connected = false;
       if (stale === 'dead') ide.dead = true;

@@ -185,10 +185,14 @@ D.IDE = function IDE(opts = {}) {
   // silex so they wait while a silent execute is in flight.
   const ideSend = D.send;
   const silex = D.silexCore ? D.silexCore.create({
-    send: ide.rawSend || ideSend, forward: ideSend, prompt: () => ide.promptType || 0,
+    send: ide.rawSend || ideSend,
+    forward: ideSend,
+    prompt: () => ide.promptType || 0,
     changed: () => { ide.updateInputState(); ide.refreshOutputCommandState(); },
     supported: () => D.silexCore.supports(D.remoteIdentification),
-  }) : { run: null, filter: () => false, busy: () => false, cancel() {} };
+  }) : {
+    run: null, filter: () => false, busy: () => false, cancel() {},
+  };
   ide.silex = silex;
   if (!ide.floating && silex.run) D.silexClaims = silex.claims;
   if (!ide.floating && silex.run) {
@@ -565,7 +569,7 @@ D.IDE = function IDE(opts = {}) {
     if (x && D.ensureHelper) {
       D.ensureHelper('status').then((helper) => {
         if (D.ide === ide && !ide.dead && D.prf.statusWindow()) helper.win.show();
-      }).catch(error => $.err(error.message, 'Status Output'));
+      }).catch((error) => $.err(error.message, 'Status Output'));
     } else if (D.stw_bw) {
       x ? D.stw_bw.win.show() : D.stw_bw.win.hide();
     }
@@ -831,8 +835,12 @@ D.IDE = function IDE(opts = {}) {
     },
     SetHighlightLine(x) {
       const w = D.wins[x.win];
-      w.HIGHLIGHT = { lineStart: x.line + 1, lineEnd: x.end_line + 1,
-        colStart: x.start_col + 1, colEnd: x.end_col + 1 };
+      w.HIGHLIGHT = {
+        lineStart: x.line + 1,
+        lineEnd: x.end_line + 1,
+        colStart: x.start_col + 1,
+        colEnd: x.end_col + 1,
+      };
       w.SetHighlightLine(ide.hadErr, x.line + 1, x.end_line + 1, x.start_col + 1, x.end_col + 1);
       ide.hadErr > 0 && (ide.hadErr -= 1);
       D.prf.wse() && ide.wse.refresh();
@@ -909,8 +917,13 @@ D.IDE = function IDE(opts = {}) {
       }
       const w = ee.token;
       let done;
-      const editorOpts = { id: w, name: ee.name, tc: ee.debugger,
-        entityType: ee.entityType, specialWindow: ee.special_window };
+      const editorOpts = {
+        id: w,
+        name: ee.name,
+        tc: ee.debugger,
+        entityType: ee.entityType,
+        specialWindow: ee.special_window,
+      };
       !editorOpts.tc && (ide.hadErr = -1);
       ide.block(); // unblock the message queue once monaco ready
       if (D.el && D.prf.floating() && !ide.dead) {
@@ -1088,7 +1101,7 @@ D.IDE = function IDE(opts = {}) {
       const ready = D.ensureHelper ? D.ensureHelper('status') : Promise.resolve(D.stw_bw);
       ready.then((helper) => {
         if (D.ide === ide && !ide.dead) D.ipc.server.emit(helper.socket, 'add', x);
-      }).catch(error => $.err(error.message, 'Status Output'));
+      }).catch((error) => $.err(error.message, 'Status Output'));
       !D.prf.statusWindow() && D.prf.autoStatus() && D.prf.statusWindow(1);
     },
     ReplyGetLog(x) {
@@ -1184,8 +1197,17 @@ D.IDE.prototype = {
     D.refreshInlineTracingMenu && D.refreshInlineTracingMenu();
   },
   inlineInspectionKind(aspect) {
-    const aspects = { left: 16, right: 17, axis: 18, function: 19, pleft: 20,
-      pright: 21, result: 22, paxis: 23, pfunction: 24 };
+    const aspects = {
+      left: 16,
+      right: 17,
+      axis: 18,
+      function: 19,
+      pleft: 20,
+      pright: 21,
+      result: 22,
+      paxis: 23,
+      pfunction: 24,
+    };
     const key = typeof aspect === 'string' ? aspect.toLowerCase() : '';
     return Object.prototype.hasOwnProperty.call(aspects, key) ? aspects[key] : undefined;
   },

@@ -8,8 +8,7 @@
   // g[i][j]:the DOM element for key i and group j
   // (group 0 is bottom-left, 1 top-left, etc, for instance: eE∊⍷)
   const g = [];
-  const tip = x =>
-    (x === ' ' ? 'Click to\nconfigure' : `U+${`000${x.charCodeAt(0).toString(16).toUpperCase()}`.slice(-4)}`);
+  const tip = (x) => (x === ' ' ? 'Click to\nconfigure' : `U+${`000${x.charCodeAt(0).toString(16).toUpperCase()}`.slice(-4)}`);
   function updPfx() {
     const c = q.pfx.value[0] || D.prf.prefixKey.getDefault();
     q.spc_g1.textContent = c + q.spc_g1.textContent.slice(1);
@@ -33,7 +32,7 @@
       if (g[i][3]) { g[i][3].value = g3; g[i][3].title = tip(g3); }
     }
   }
-  
+
   D.prf_tabs.lyt = {
     name: 'Keyboard',
     init() {
