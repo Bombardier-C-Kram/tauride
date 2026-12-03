@@ -31,6 +31,17 @@ function binaryPath(env = process.env) {
   return path.join(target, 'debug', process.platform === 'win32' ? 'tauride.exe' : 'tauride');
 }
 
+// RIDE_TEST_BINARY_ARGS (a JSON array of strings) lets a test substitute an interpreter
+// and script for the app binary, which works where a shebang script cannot be executed.
+function binaryArgs(env = process.env) {
+  if (!env.RIDE_TEST_BINARY_ARGS) return [];
+  const args = JSON.parse(env.RIDE_TEST_BINARY_ARGS);
+  if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string')) {
+    throw new Error('RIDE_TEST_BINARY_ARGS must be a JSON array of strings');
+  }
+  return args;
+}
+
 function isolatedEnv(userData, port, options = {}, inherited = process.env) {
   const env = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('RIDE_')));
   Object.assign(env, {
@@ -274,7 +285,7 @@ class TauriApplication {
       this.markStartupPhase('spawn app');
       const port = await freePort();
       this.driverPort = port;
-      this.child = spawn(binaryPath(), [], {
+      this.child = spawn(binaryPath(), binaryArgs(), {
         cwd: root,
         env: isolatedEnv(this.userData, port, this.options),
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -429,4 +440,15 @@ async function readClipboard() {
 }
 TauriApplication.prototype.readClipboard = readClipboard;
 
-module.exports = { TauriApplication, resolveDyalog, binaryPath, isolatedEnv, waitForStatus, readClipboard, sampleNativeProcess, frontendSnapshot, readStartupProbe };
+module.exports = {
+  TauriApplication,
+  resolveDyalog,
+  binaryPath,
+  binaryArgs,
+  isolatedEnv,
+  waitForStatus,
+  readClipboard,
+  sampleNativeProcess,
+  frontendSnapshot,
+  readStartupProbe,
+};

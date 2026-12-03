@@ -33,6 +33,91 @@ fn buttons(a: &Value) -> Vec<String> {
         .unwrap_or_else(|| vec!["OK".into()])
 }
 
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+/// The parts of a showOpenDialog/showSaveDialog request that do not depend on
+/// the platform's file chooser.
+struct FileRequest<'a> {
+    save: bool,
+    multi: bool,
+    directory: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    hidden: bool,
+    title: Option<&'a str>,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    button_label: Option<&'a str>,
+    default_path: Option<&'a str>,
+    filters: Vec<FileFilter<'a>>,
+}
+
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+struct FileFilter<'a> {
+    name: Option<&'a str>,
+    extensions: Vec<&'a str>,
+}
+
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+impl<'a> FileRequest<'a> {
+    fn parse(a: &'a Value) -> Self {
+        let props: Vec<&str> = a
+            .get("properties")
+            .and_then(Value::as_array)
+            .map(|p| p.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let filters = a
+            .get("filters")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|f| FileFilter {
+                name: f.get("name").and_then(Value::as_str),
+                extensions: f
+                    .get("extensions")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect(),
+            })
+            .collect();
+        FileRequest {
+            save: a.get("save").and_then(Value::as_bool).unwrap_or(false),
+            multi: props.contains(&"multiSelections"),
+            directory: props.contains(&"openDirectory"),
+            hidden: props.contains(&"showHiddenFiles"),
+            title: s(a, "title"),
+            button_label: s(a, "buttonLabel"),
+            default_path: s(a, "defaultPath"),
+            filters,
+        }
+    }
+}
+
+/// How a defaultPath is applied: an existing directory is opened as is; any
+/// other path opens its parent directory when that exists and preselects the
+/// file name.
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+#[derive(Debug, PartialEq)]
+enum DefaultTarget<'a> {
+    Directory(&'a std::path::Path),
+    File { dir: Option<&'a std::path::Path>, name: Option<&'a std::ffi::OsStr> },
+}
+
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+fn default_target(path: &std::path::Path) -> DefaultTarget<'_> {
+    if path.is_dir() {
+        DefaultTarget::Directory(path)
+    } else {
+        DefaultTarget::File { dir: path.parent().filter(|d| d.is_dir()), name: path.file_name() }
+    }
+}
+
+/// GTK filters match glob patterns; Electron extensions omit the dot, and
+/// "*" matches everything.
+#[cfg(target_os = "linux")]
+fn gtk_pattern(ext: &str) -> String {
+    if ext == "*" { "*".to_string() } else { format!("*.{ext}") }
+}
+
 #[cfg(feature = "ui-tests")]
 fn message_trace(a: &Value) -> Value {
     fn bounded(text: &str, limit: usize) -> String {
@@ -140,51 +225,49 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
 #[cfg(target_os = "linux")]
 pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     use gtk::prelude::*;
-    let save = a.get("save").and_then(Value::as_bool).unwrap_or(false);
-    let props: Vec<&str> = a
-        .get("properties")
-        .and_then(Value::as_array)
-        .map(|p| p.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let action = if save {
+    let req = FileRequest::parse(a);
+    let action = if req.save {
         gtk::FileChooserAction::Save
-    } else if props.contains(&"openDirectory") {
+    } else if req.directory {
         gtk::FileChooserAction::SelectFolder
     } else {
         gtk::FileChooserAction::Open
     };
     let parent = parent(app, a);
-    let d = gtk::FileChooserDialog::new(s(a, "title"), parent.as_ref(), action);
+    let d = gtk::FileChooserDialog::new(req.title, parent.as_ref(), action);
     d.add_button("_Cancel", gtk::ResponseType::Cancel);
-    let ok = s(a, "buttonLabel").unwrap_or(if save { "_Save" } else { "_Open" });
+    let ok = req.button_label.unwrap_or(if req.save { "_Save" } else { "_Open" });
     d.add_button(ok, gtk::ResponseType::Accept);
     d.set_default_response(gtk::ResponseType::Accept);
     d.set_modal(true);
-    d.set_select_multiple(props.contains(&"multiSelections"));
-    d.set_show_hidden(props.contains(&"showHiddenFiles"));
+    d.set_select_multiple(req.multi);
+    d.set_show_hidden(req.hidden);
     d.set_do_overwrite_confirmation(true);
-    if let Some(p) = s(a, "defaultPath") {
+    if let Some(p) = req.default_path {
         let path = std::path::Path::new(p);
-        if path.is_dir() {
-            d.set_current_folder(path);
-        } else {
-            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
+        match default_target(path) {
+            DefaultTarget::Directory(dir) => {
                 d.set_current_folder(dir);
             }
-            if save {
-                if let Some(name) = path.file_name() {
-                    d.set_current_name(&name.to_string_lossy());
+            DefaultTarget::File { dir, name } => {
+                if let Some(dir) = dir {
+                    d.set_current_folder(dir);
                 }
-            } else {
-                d.set_filename(path);
+                if req.save {
+                    if let Some(name) = name {
+                        d.set_current_name(&name.to_string_lossy());
+                    }
+                } else {
+                    d.set_filename(path);
+                }
             }
         }
     }
-    for f in a.get("filters").and_then(Value::as_array).into_iter().flatten() {
+    for f in &req.filters {
         let filter = gtk::FileFilter::new();
-        filter.set_name(f.get("name").and_then(Value::as_str));
-        for ext in f.get("extensions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            filter.add_pattern(&if ext == "*" { "*".to_string() } else { format!("*.{ext}") });
+        filter.set_name(f.name);
+        for ext in &f.extensions {
+            filter.add_pattern(&gtk_pattern(ext));
         }
         d.add_filter(filter);
     }
@@ -261,43 +344,35 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
 /// buttonLabel or showHiddenFiles.
 #[cfg(any(windows, target_os = "macos"))]
 pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
-    let save = a.get("save").and_then(Value::as_bool).unwrap_or(false);
-    let props: Vec<&str> = a
-        .get("properties")
-        .and_then(Value::as_array)
-        .map(|p| p.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+    let req = FileRequest::parse(a);
     let mut d = rfd::FileDialog::new();
     if let Some(w) = parent_window(app, a) {
         d = d.set_parent(&w);
     }
-    if let Some(t) = s(a, "title") {
+    if let Some(t) = req.title {
         d = d.set_title(t);
     }
-    if let Some(p) = s(a, "defaultPath") {
-        let path = std::path::Path::new(p);
-        if path.is_dir() {
-            d = d.set_directory(path);
-        } else {
-            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
-                d = d.set_directory(dir);
-            }
-            if let Some(name) = path.file_name() {
-                d = d.set_file_name(name.to_string_lossy());
+    if let Some(p) = req.default_path {
+        match default_target(std::path::Path::new(p)) {
+            DefaultTarget::Directory(dir) => d = d.set_directory(dir),
+            DefaultTarget::File { dir, name } => {
+                if let Some(dir) = dir {
+                    d = d.set_directory(dir);
+                }
+                if let Some(name) = name {
+                    d = d.set_file_name(name.to_string_lossy());
+                }
             }
         }
     }
-    for f in a.get("filters").and_then(Value::as_array).into_iter().flatten() {
-        let exts: Vec<&str> =
-            f.get("extensions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-        d = d.add_filter(f.get("name").and_then(Value::as_str).unwrap_or(""), &exts);
+    for f in &req.filters {
+        d = d.add_filter(f.name.unwrap_or(""), &f.extensions);
     }
-    let multi = props.contains(&"multiSelections");
-    let paths = if save {
+    let paths = if req.save {
         d.save_file().map(|p| vec![p])
-    } else if props.contains(&"openDirectory") {
-        if multi { d.pick_folders() } else { d.pick_folder().map(|p| vec![p]) }
-    } else if multi {
+    } else if req.directory {
+        if req.multi { d.pick_folders() } else { d.pick_folder().map(|p| vec![p]) }
+    } else if req.multi {
         d.pick_files()
     } else {
         d.pick_file().map(|p| vec![p])
@@ -452,5 +527,74 @@ mod cancellation_tests {
         assert_eq!(cancellation_index(&serde_json::json!({ "cancelId": -1 })), -1);
         assert_eq!(cancellation_index(&serde_json::json!({ "cancelId": 2 })), 2);
         assert_eq!(cancellation_index(&serde_json::json!({})), 0);
+    }
+}
+
+#[cfg(all(test, any(target_os = "linux", windows, target_os = "macos")))]
+mod request_tests {
+    use super::*;
+    use serde_json::json;
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    #[test]
+    fn open_request_maps_electron_properties() {
+        let a = json!({
+            "title": "Open", "buttonLabel": "Choose", "defaultPath": "/x",
+            "properties": ["openFile", "multiSelections", "showHiddenFiles"],
+            "filters": [{ "name": "APL", "extensions": ["apl", "dyalog"] }, { "extensions": ["*"] }],
+        });
+        let r = FileRequest::parse(&a);
+        assert!(!r.save && r.multi && r.hidden && !r.directory);
+        assert_eq!((r.title, r.button_label, r.default_path), (Some("Open"), Some("Choose"), Some("/x")));
+        assert_eq!(r.filters.len(), 2);
+        assert_eq!((r.filters[0].name, r.filters[0].extensions.clone()), (Some("APL"), vec!["apl", "dyalog"]));
+        assert_eq!((r.filters[1].name, r.filters[1].extensions.clone()), (None, vec!["*"]));
+    }
+
+    #[test]
+    fn missing_or_empty_options_are_defaults() {
+        let a = json!({ "title": "", "defaultPath": "", "properties": "bad", "filters": 3 });
+        let r = FileRequest::parse(&a);
+        assert!(!r.save && !r.multi && !r.hidden && !r.directory);
+        assert_eq!((r.title, r.button_label, r.default_path), (None, None, None));
+        assert!(r.filters.is_empty());
+        assert!(FileRequest::parse(&json!({ "save": true })).save);
+        assert!(FileRequest::parse(&json!({ "properties": ["openDirectory"] })).directory);
+    }
+
+    #[test]
+    fn non_string_filter_entries_are_ignored() {
+        let a = json!({ "filters": [{ "name": 4, "extensions": ["a", 1, null, "b"] }] });
+        let r = FileRequest::parse(&a);
+        assert_eq!((r.filters[0].name, r.filters[0].extensions.clone()), (None, vec!["a", "b"]));
+    }
+
+    #[test]
+    fn default_path_directory_file_and_missing_parent() {
+        let dir = std::env::temp_dir();
+        assert_eq!(default_target(&dir), DefaultTarget::Directory(&dir));
+        let file = dir.join("tauride-no-such-file.txt");
+        assert_eq!(
+            default_target(&file),
+            DefaultTarget::File { dir: Some(dir.as_path()), name: Some(OsStr::new("tauride-no-such-file.txt")) }
+        );
+        let orphan = dir.join("tauride-no-such-dir").join("f.txt");
+        assert_eq!(default_target(&orphan), DefaultTarget::File { dir: None, name: Some(OsStr::new("f.txt")) });
+        assert!(matches!(default_target(Path::new("")), DefaultTarget::File { dir: None, name: None }));
+    }
+
+    #[test]
+    fn buttons_default_to_ok_and_skip_non_strings() {
+        assert_eq!(buttons(&json!({})), vec!["OK"]);
+        assert_eq!(buttons(&json!({ "buttons": [] })), vec!["OK"]);
+        assert_eq!(buttons(&json!({ "buttons": ["Yes", 1, "No"] })), vec!["Yes", "No"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn gtk_patterns_add_the_wildcard_prefix() {
+        assert_eq!(gtk_pattern("apl"), "*.apl");
+        assert_eq!(gtk_pattern("*"), "*");
     }
 }
