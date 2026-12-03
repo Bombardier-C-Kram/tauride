@@ -217,7 +217,21 @@ headless Chrome (`CHROME=<binary>` overrides the browser), printing the
 console and failing on an uncaught exception, on a request for a file the
 tree lacks, or when the DOM lacks the session tab and the html menu. In
 browser mode the page builds its IDE before its WebSocket connects, so no
-interpreter is involved. The interpreter-served check needs a real copy of
+interpreter is involved.
+
+`node tools/zf-ws-smoke.js _/zf` drives the same tree in headless Chrome
+(through the DevTools protocol, so Node 22 or later) against
+`tools/fake-ride.js`, a fake interpreter that serves the tree and accepts
+the page's WebSocket on one port. Its replies come from the data in
+`tools/fake-ride-script.js`: the handshake lines and, for each protocol
+message a rule matches by command and payload subset, the messages to send
+back. The run connects, types a line into the session and sees the canned
+result, opens an editor with Shift+Enter, saves an edit with Escape (the
+`SaveChanges` the server receives must carry the edited text), and sets a
+preference, checking it in `localStorage` and after a reload. Every wait
+polls a DOM or protocol condition with a timeout. CI runs both smokes in the
+`zf` job. To cover another exchange, add a rule to the script and a step to
+the driver. The interpreter-served check needs a real copy of
 a Dyalog installation (`rsync -a --exclude RIDEapp`), since `[DYALOG]` is
 resolved from the real path of the binary and a symlinked installation does
 not work: symlink `RIDEapp` in the copy to `_/zf`, start `<copy>/mapl +s -q`
