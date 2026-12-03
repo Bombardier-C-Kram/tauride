@@ -170,3 +170,9 @@ test('parseOrDefault lets a failing default propagate', () => {
   const boom = () => { throw new Error('default is broken'); };
   assert.throws(() => dsl.parseOrDefault(boom, 'a', 'b'), /default is broken/);
 });
+
+test('the literal true holds without a vars entry, alone and combined', () => {
+  assert.equal(dsl.evalCondition('true', {}), true);
+  assert.equal(dsl.evalCondition('true&&mac', { mac: false }), false);
+  assert.equal(dsl.evalCondition('!true', {}), false);
+});

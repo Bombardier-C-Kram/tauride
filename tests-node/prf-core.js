@@ -182,3 +182,12 @@ test('preferences persist through the file store across a restart', () => {
   assert.equal(run().n(), 5);
   assert.equal(JSON.parse(fs.files['/p.json']).n, undefined);
 });
+
+test('a store without an ipc accessor still sets and notifies', () => {
+  const db = memoryDb();
+  const prf = core.definePrefs({}, [['n', 0]], { db: () => db });
+  const seen = [];
+  prf.n((x) => seen.push(x));
+  assert.equal(prf.n(4), 4);
+  assert.deepEqual(seen, [4]);
+});

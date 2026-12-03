@@ -15,7 +15,7 @@
       if (!y) return false;
       const exp = y[0] === '(' ? y.slice(1, y.length - 1).replace(RE, test) : y;
       const b = exp.split('||').reduce((op, oc) => {
-        const g = oc.split('&&').reduce((ap, ac) => vars[ac] && ap, true);
+        const g = oc.split('&&').reduce((ap, ac) => (ac === 'true' || vars[ac]) && ap, true);
         return g || op;
       }, false);
       return x ? !b : b;

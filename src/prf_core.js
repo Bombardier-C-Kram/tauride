@@ -39,7 +39,7 @@
       if (sx) db.setItem(k, sx); else db.removeItem(k); // store
       // a listener added by a listener is notified in the same round
       for (let i = 0; i < l.length; i += 1) l[i](nx, y);
-      const ipc = env.ipc();
+      const ipc = env.ipc && env.ipc();
       if (ipc) {
         ipc.server && ipc.server.broadcast('prf', [k, nx]);
         !s && ipc.of.ride_master && ipc.of.ride_master.emit('prf', [k, nx]);
