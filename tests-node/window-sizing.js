@@ -151,6 +151,17 @@ for (const mode of ['fullscreen', 'maximized']) {
     assert.deepEqual(calls, [['hide']]);
     assert.equal(state.resized.length, 1);
   });
+
+  test(`on Windows a deferred limit applies when the next minimum finds the window no longer ${mode}`, async () => {
+    const { win, calls, state } = load({ platform: 'windows', [mode]: true });
+    win.setMinSize(885, 400);
+    await drain();
+    state[mode] = false;
+    win.setMinSize(900, 400);
+    await drain();
+    assert.deepEqual(calls, [['max', null], ['min', [900, 400]]]);
+    assert.equal(state.resized.length, 0, 'the pending listener is removed');
+  });
 }
 
 test('on Windows a minimum for a normal window applies at once', async () => {

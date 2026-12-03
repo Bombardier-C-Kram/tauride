@@ -91,22 +91,27 @@
 
       // Applies the recorded minimum size and, with `unpin`, removes the maximum.
       // On Windows, while the window is maximised or fullscreen, both wait until
-      // it is restored.
+      // it is restored. `sz.restore` is the unlisten function of the resize
+      // listener that applies them; a deferral always includes removing the maximum.
       async limit(sz, unpin) {
         if (limitsRestore && await this.spread()) {
           if (!sz.restore) {
-            sz.restore = this.ww.onResized(() => this.queued('restore size limits', async (s) => {
+            sz.restore = await this.ww.onResized(() => this.queued('restore size limits', async (s) => {
               if (!s.restore || await this.spread()) return;
-              const unlisten = await s.restore;
+              s.restore();
               s.restore = null;
-              unlisten();
               await this.ww.setMaxSize(null);
               await this.ww.setMinSize(s.min);
             }));
           }
           return;
         }
-        if (unpin) await this.ww.setMaxSize(null);
+        const deferred = sz.restore;
+        if (deferred) {
+          sz.restore = null;
+          deferred();
+        }
+        if (unpin || deferred) await this.ww.setMaxSize(null);
         await this.ww.setMinSize(sz.min);
       }
 
