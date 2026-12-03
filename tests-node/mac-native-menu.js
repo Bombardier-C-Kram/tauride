@@ -140,7 +140,12 @@ test('native focus requests the owning main menu for session, floating, and help
         updateOutputCommandState: (value) => availability.push(['output', value]),
       },
       sessionLabel: () => 'w1000001',
-      tev: () => ({ emitTo: (target, event) => { refreshes.push([target, event]); return Promise.resolve(); } }),
+      tev: () => ({
+        emitTo: (target, event) => {
+          refreshes.push([target, event]);
+          return Promise.resolve();
+        },
+      }),
       rlog() {},
     });
     assert.equal(typeof events.focus, 'function'); events.focus();

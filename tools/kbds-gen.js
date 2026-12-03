@@ -73,7 +73,9 @@ const processData = (data) => {
         }
       }
       for (let i = 0; i < 4; i++)l[i] = l[i].join('');
-      console.assert(l[0].length == l[1].length && l[0].length == l[2].length && l[0].length == l[3].length);
+      console.assert(
+        l[0].length == l[1].length && l[0].length == l[2].length && l[0].length == l[3].length,
+      );
     });
 };
 const paths = ['/n_keyboards.htm', '/n_kbmac.htm'];

@@ -65,7 +65,9 @@ if (window.__RIDE__) {
         kind: w.tc ? 'tracer' : 'editor',
         text: model.getLinesContent(),
         // 0-based, as the protocol's currentRow and SetHighlightLine.line are.
-        currentLine: w.tc && w.HIGHLIGHT ? w.HIGHLIGHT.lineStart - 1 : w.me.getPosition().lineNumber - 1,
+        currentLine: w.tc && w.HIGHLIGHT
+          ? w.HIGHLIGHT.lineStart - 1
+          : w.me.getPosition().lineNumber - 1,
         stops,
         trace: [...w.trace].sort(byLine),
         monitor: [...w.monitor].sort(byLine),
@@ -179,7 +181,9 @@ if (window.__RIDE__) {
         if (!want) return;
         ev.changes.forEach((change) => {
           const end = change.range.startLineNumber + change.text.split('\n').length - 1;
-          for (let line = change.range.startLineNumber; line <= end; line++) renderedLines.add(line);
+          for (let line = change.range.startLineNumber; line <= end; line++) {
+            renderedLines.add(line);
+          }
         });
       });
     };
@@ -206,11 +210,18 @@ if (window.__RIDE__) {
         for (let line = model.getLineCount(); line > 0; line--) {
           if (!renderedLines.has(line)) continue;
           if (model.getLineContent(line).trim() !== text.trim()) continue;
-          const occupied = [...errorMarks.values()].some((m) => m.model === model && model.getDecorationRange(m.decoration)?.startLineNumber === line);
+          const occupied = [
+            ...errorMarks.values(),
+          ].some(
+            (m) => m.model === model
+              && model.getDecorationRange(m.decoration)?.startLineNumber === line,
+          );
           if (occupied) continue;
           const [decoration] = model.deltaDecorations([], [{
             range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
-            options: { stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
+            options: {
+              stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            },
           }]);
           errorMarks.set(id, { model, decoration, text: model.getLineContent(line).trim() });
           while (errorMarks.size > 8) {
@@ -232,7 +243,9 @@ if (window.__RIDE__) {
         errorCapture.settle().then(async () => {
           const summary = errorCapture.info();
           const bundle = summary && await errorCapture.context(summary.id);
-          if (bundle) errorTracers.set(bundle.id, bundle.frameToken === undefined ? [] : [bundle.frameToken]);
+          if (bundle) {
+            errorTracers.set(bundle.id, bundle.frameToken === undefined ? [] : [bundle.frameToken]);
+          }
           markErrors();
         });
       };
@@ -272,7 +285,9 @@ if (window.__RIDE__) {
               }
               return cached && { ...cached, bufferUnavailable: 'Floating editor buffer unavailable; source is last received executable definition' };
             }).filter(Boolean);
-            const summary = pendingMarks.length ? pendingMarks[pendingMarks.length - 1] : errorCapture.info();
+            const summary = pendingMarks.length
+              ? pendingMarks[pendingMarks.length - 1]
+              : errorCapture.info();
             if (summary) {
               errorTracers.set(summary.id, windows.filter((w) => w.kind === 'tracer').map((w) => w.token));
               while (errorTracers.size > 8) errorTracers.delete(errorTracers.keys().next().value);
@@ -283,8 +298,14 @@ if (window.__RIDE__) {
           requestStack: () => D.send('GetSIStack', {}),
           preview: (names, token) => Promise.all(names.map((name) => new Promise((resolve) => {
             const tipToken = D.ide.valueTipToken++;
-            const timer = setTimeout(() => { previewReplies.delete(tipToken); resolve(null); }, 180);
-            previewReplies.set(tipToken, (y) => { clearTimeout(timer); resolve({ name, tip: y.tip, class: y.class }); });
+            const timer = setTimeout(() => {
+              previewReplies.delete(tipToken);
+              resolve(null);
+            }, 180);
+            previewReplies.set(tipToken, (y) => {
+              clearTimeout(timer);
+              resolve({ name, tip: y.tip, class: y.class });
+            });
             D.send('GetValueTip', {
               win: token, line: name, pos: 0, maxWidth: 80, maxHeight: 6, token: tipToken,
             });
@@ -376,7 +397,9 @@ if (window.__RIDE__) {
     const same = (a, b) => a === b || a.trim() === b.trim();
     const markEchoes = (me, ev) => {
       const now = Date.now();
-      for (let i = echoes.length - 1; i >= 0; i--) if (now - echoes[i].at > 5000) echoes.splice(i, 1);
+      for (let i = echoes.length - 1; i >= 0; i--) {
+        if (now - echoes[i].at > 5000) echoes.splice(i, 1);
+      }
       if (!echoes.length) return;
       const model = me.getModel();
       ev.changes.forEach((c) => {
@@ -441,13 +464,26 @@ if (window.__RIDE__) {
         const model = w.me.getModel();
         for (const [id, mark] of errorMarks) {
           const range = mark.model === model && model.getDecorationRange(mark.decoration);
-          if (range && range.endColumn > range.startColumn && model.getLineContent(range.startLineNumber).trim() === mark.text && lineNumber >= range.startLineNumber && lineNumber <= range.endLineNumber) return id;
+          if (range
+            && range.endColumn > range.startColumn
+            && model.getLineContent(range.startLineNumber).trim() === mark.text
+            && lineNumber >= range.startLineNumber
+            && lineNumber <= range.endLineNumber) {
+            return id;
+          }
         }
         const summary = errorCapture.info();
-        if (w.tc && summary && !summary.stale && (errorTracers.get(summary.id) || []).includes(w.id) && w.HIGHLIGHT && lineNumber === w.HIGHLIGHT.lineStart) return summary.id;
+        if (w.tc && summary && !summary.stale
+          && (errorTracers.get(summary.id) || []).includes(w.id)
+          && w.HIGHLIGHT && lineNumber === w.HIGHLIGHT.lineStart) {
+          return summary.id;
+        }
         return null;
       },
-      onErrorChange(listener) { errorListeners.add(listener); return () => errorListeners.delete(listener); },
+      onErrorChange(listener) {
+        errorListeners.add(listener);
+        return () => errorListeners.delete(listener);
+      },
       level: () => want,
       connected: () => !!(core && core.connected()),
       // Asked before every control request except interrupt while agentConfirm
@@ -496,13 +532,16 @@ if (window.__RIDE__) {
           } : old.sourceSnippet,
           executableText: y.text ? y.text.join('\n').slice(0, 24000).split('\n').slice(0, 120) : old.executableText,
         });
-        while (protocolWindows.size > 32) protocolWindows.delete(protocolWindows.keys().next().value);
+        while (protocolWindows.size > 32) {
+          protocolWindows.delete(protocolWindows.keys().next().value);
+        }
       }
       if (x === 'SetHighlightLine' && protocolWindows.has(y.win)) {
         const cached = protocolWindows.get(y.win);
         cached.currentLine = y.line;
         const snippet = cached.sourceSnippet;
-        if (!snippet || y.line < snippet.startLine || y.line >= snippet.startLine + snippet.lines.length) {
+        if (!snippet || y.line < snippet.startLine
+          || y.line >= snippet.startLine + snippet.lines.length) {
           const start = Math.max(0, y.line - 2);
           cached.sourceSnippet = cached.executableText && y.line < cached.executableText.length
             ? { origin: 'executable', startLine: start, lines: cached.executableText.slice(start, y.line + 3) }

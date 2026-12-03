@@ -180,7 +180,9 @@ D.canonicalShortcut = (stroke) => {
 D.effectiveKeys = (preferences = D.prf.keys()) => {
   const keys = {};
   if (!D.mac) {
-    D.cmds.forEach(([command, , defaults]) => { keys[command] = preferences[command] || defaults; });
+    D.cmds.forEach(([command, , defaults]) => {
+      keys[command] = preferences[command] || defaults;
+    });
     return keys;
   }
   const owners = {};

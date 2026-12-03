@@ -123,7 +123,11 @@ function htmlMenuDOM() {
 
     toggleClass() { return this; }
 
-    attr(name, value) { if (value === undefined) return this.attributes[name]; this.attributes[name] = value; return this; }
+    attr(name, value) {
+      if (value === undefined) return this.attributes[name];
+      this.attributes[name] = value;
+      return this;
+    }
 
     css() { return this; }
 
@@ -164,7 +168,10 @@ function focusHooks(type, D) {
     sessionLabel: () => 'main',
     tev: () => ({ emitTo: () => Promise.resolve() }),
     rlog() {},
-    Menu: { updateInlineTracingState() {}, updateOutputCommandState: (enabled) => state.push(enabled) },
+    Menu: {
+      updateInlineTracingState() {},
+      updateOutputCommandState: (enabled) => state.push(enabled),
+    },
   });
   return { listeners, state };
 }

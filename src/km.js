@@ -187,7 +187,8 @@
           properties: ['openFile'],
         };
         const owner = D.ide;
-        const x = window.__RIDE__ ? (await D.el.dialog.showOpenDialog(D.wm.main().native, options)).filePaths
+        const x = window.__RIDE__
+          ? (await D.el.dialog.showOpenDialog(D.wm.main().native, options)).filePaths
           : D.el.dialog.showOpenDialogSync(D.wm.main().native, options);
         if (!x || !x.length || D.ide !== owner || !owner.connected) return;
         const [v] = x;
@@ -434,7 +435,8 @@
     'Rc', 'LW', 'RW', 'Lw', 'Rw', 'Uc', 'Dc', 'Ll', 'Rl', 'Ul', 'Dl', 'Us', 'Ds', 'DD', 'DH', 'BH', // 40
     'BP', 'AB', 'HT', 'TH', 'RM', 'CB', 'PR', 'SR', 'IS', 'TL', 'UA', 'AO', 'DO', 'GL', 'CH', 'PU', // 50
     'PA', 'SA', 'RZ', 'AC', 'MA', 'OF', 'FS', 'FA', 'TT', 'FT', 'PL', null, null, null, null, null, // 60
-    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, // 70
+    // 70
+    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
     null, null, null, null, null, null, 'TO', 'MO', null, null, null, null, null, 'S1', 'S2', 'OS', // 80
     'IG', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, // 90
   ];

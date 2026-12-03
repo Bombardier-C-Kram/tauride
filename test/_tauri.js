@@ -17,7 +17,10 @@ function resolveDyalog(env = process.env) {
     ? [path.resolve(root, name)]
     : (env.PATH || '').split(path.delimiter).flatMap((dir) => (process.platform === 'win32' ? [path.join(dir, name), path.join(dir, `${name}.exe`)] : [path.join(dir, name)]));
   const executable = candidates.find((candidate) => {
-    try { fs.accessSync(candidate, fs.constants.X_OK); return fs.statSync(candidate).isFile(); } catch (_) { return false; }
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return fs.statSync(candidate).isFile();
+    } catch (_) { return false; }
   });
   if (!executable) throw new Error(`Dyalog executable not found: ${name}; set RIDE_TEST_DYALOG`);
   return executable;
@@ -65,7 +68,9 @@ async function freePort() {
     server.listen(0, '127.0.0.1', resolve);
   });
   const { port } = server.address();
-  await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  await new Promise(
+    (resolve, reject) => server.close((error) => (error ? reject(error) : resolve())),
+  );
   return port;
 }
 
@@ -91,7 +96,11 @@ async function waitForStatus(port, child, timeout = 30000, checkFailure = () => 
   throw new Error(`Tauride WebDriver did not become ready on port ${port}; build with --features ui-tests; last status: ${lastStatus}`);
 }
 
-async function sampleNativeProcess(child, directory, { platform = process.platform, run = promisify(execFile) } = {}) {
+async function sampleNativeProcess(
+  child,
+  directory,
+  { platform = process.platform, run = promisify(execFile) } = {},
+) {
   if (platform !== 'darwin') return { status: 'skipped', reason: 'native sampling requires macOS' };
   if (!child || !Number.isSafeInteger(child.pid) || child.pid <= 1 || child.pid === process.pid
     || child.exitCode !== null || child.signalCode !== null) {
@@ -202,7 +211,12 @@ class TauriApplication {
     this.markStartupPhase('not started');
   }
 
-  isRunning() { return !!this.child && !!this.child.pid && this.child.exitCode === null && this.child.signalCode === null; }
+  isRunning() {
+    return !!this.child
+      && !!this.child.pid
+      && this.child.exitCode === null
+      && this.child.signalCode === null;
+  }
 
   markStartupPhase(phase) {
     this.startupPhase = phase;
@@ -280,11 +294,15 @@ class TauriApplication {
 
   async startupRead(read) {
     this.checkStartupDialog();
-    return Promise.race([Promise.resolve().then(read), this.nativeDialogSignal.then((error) => { throw error; })]);
+    return Promise.race([Promise.resolve().then(read), this.nativeDialogSignal.then((error) => {
+      throw error;
+    })]);
   }
 
   async readFrontendSnapshot() {
-    const snapshot = validateStartupSnapshot(await this.startupRead(() => this.client.execute(frontendSnapshot)));
+    const snapshot = validateStartupSnapshot(
+      await this.startupRead(() => this.client.execute(frontendSnapshot)),
+    );
     this.lastFrontend = snapshot;
     this.lastFrontendAtMs = Date.now() - this.startupStartedAt;
     return snapshot;
@@ -308,7 +326,9 @@ class TauriApplication {
     this.diagnosticDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-startup-diagnostics-'));
     state.directProbe = this.isRunning() ? await readStartupProbe(this.driverPort)
       : { status: 'skipped', reason: 'owned app process is not running' };
-    try { state.sample = await this.sampleNativeProcess(this.diagnosticDirectory); } catch (failure) {
+    try {
+      state.sample = await this.sampleNativeProcess(this.diagnosticDirectory);
+    } catch (failure) {
       state.sample = { status: 'failed', error: String(failure.message).slice(0, 2000) };
     }
     fs.writeFileSync(path.join(this.diagnosticDirectory, 'startup.json'), JSON.stringify(state, null, 2));
@@ -447,7 +467,9 @@ class TauriApplication {
     if (this.isRunning() && this.client && !this.nativeDialog) {
       let timer;
       try {
-        await Promise.race([this.refreshOwned(), new Promise((resolve) => { timer = setTimeout(resolve, 3000); })]);
+        await Promise.race([this.refreshOwned(), new Promise((resolve) => {
+          timer = setTimeout(resolve, 3000);
+        })]);
       } catch (_) { /* Teardown still checks what was recorded earlier. */ }
       clearTimeout(timer);
     }

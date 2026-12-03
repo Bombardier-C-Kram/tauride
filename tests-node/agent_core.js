@@ -745,7 +745,9 @@ test('disconnect cancels an unstarted confirmation and cannot hand it to a repla
   const pending = [];
   t.after(() => pending.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
-    confirm: (m, signal) => new Promise((resolve) => { pending.push({ id: m.id, signal, resolve }); }),
+    confirm: (m, signal) => new Promise((resolve) => {
+      pending.push({ id: m.id, signal, resolve });
+    }),
   });
   io.confirmNeeded = () => true;
   const old = req(c, { id: 1, req: 'execute', text: 'old' });
@@ -776,7 +778,9 @@ test('revoking and restoring control cannot authorize an old Run', async (t) => 
   t.after(() => pending.forEach((p) => p.resolve(false)));
   const { io, c } = setup(t, 'control', {
     confirmNeeded: () => true,
-    confirm: (m, signal) => new Promise((resolve) => { pending.push({ id: m.id, signal, resolve }); }),
+    confirm: (m, signal) => new Promise((resolve) => {
+      pending.push({ id: m.id, signal, resolve });
+    }),
   });
   const old = req(c, { id: 1, req: 'execute', text: 'old' });
   await sleep(0);

@@ -362,7 +362,10 @@ nativeTest('native output commands follow session focus and reject helper window
     await window.__TAURI__.event.listen('ui-test-output-menu-barrier', () => { window.outputMenuBarrier = true; });
     D.commands.ABT();
   });
-  await c.waitUntil(async () => (await c.getWindowHandles()).length > handles.length, { timeout: 10000 });
+  await c.waitUntil(
+    async () => (await c.getWindowHandles()).length > handles.length,
+    { timeout: 10000 },
+  );
   const helper = (await c.getWindowHandles()).find((handle) => !handles.includes(handle));
   await c.switchToWindow(helper); await focus(c);
   await nativeItem(c, 'SILEX', false, true, 'Maximum');

@@ -18,7 +18,12 @@ function load() {
     }
   }
   class Selection extends Range {
-    constructor(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn) {
+    constructor(
+      selectionStartLineNumber,
+      selectionStartColumn,
+      positionLineNumber,
+      positionColumn,
+    ) {
       super(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn);
       Object.assign(this, {
         selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn,
@@ -97,7 +102,10 @@ function session(api, dirty = true) {
   const me = {
     getModel: () => model,
     getValue: () => value,
-    getPosition: () => ({ lineNumber: selections[0].positionLineNumber, column: selections[0].positionColumn }),
+    getPosition: () => ({
+      lineNumber: selections[0].positionLineNumber,
+      column: selections[0].positionColumn,
+    }),
     getSelections: () => selections,
     setSelections: (s) => {
       selections = s.map((x) => new api.Selection(
@@ -107,7 +115,9 @@ function session(api, dirty = true) {
         Math.min(x.positionColumn, model.getLineMaxColumn(x.positionLineNumber)),
       ));
     },
-    setPosition: (p) => { selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)]; },
+    setPosition: (p) => {
+      selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)];
+    },
     executeEdits(_, edits, s) {
       edits.forEach((e) => {
         const a = offset(e.range.startLineNumber, e.range.startColumn);
@@ -202,7 +212,10 @@ test('output commands use authoritative ready state without requiring an inline 
   }
   api.ide.promptType = 1;
   for (const property of ['inputOperation', 'inlineInspection']) {
-    api.ide[property] = {}; assert.equal(api.ide.canRunOutputCommand(), false); reject(); api.ide[property] = null;
+    api.ide[property] = {};
+    assert.equal(api.ide.canRunOutputCommand(), false);
+    reject();
+    api.ide[property] = null;
   }
   api.ide.pending = ['later']; reject(); api.ide.pending = [];
   api.ide.promptReceived = false; reject(); api.ide.promptReceived = true;

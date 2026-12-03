@@ -25,7 +25,9 @@ async function waitPrompt(c, type) {
   );
 }
 
-async function execute(c, text) { await c.execute((expression) => D.ide.exec([expression], 0), text); }
+async function execute(c, text) {
+  await c.execute((expression) => D.ide.exec([expression], 0), text);
+}
 
 test('input-state-real-interpreter-busy-ready-text-expression-and-multiline', async (t) => {
   const c = t.context.app.client;

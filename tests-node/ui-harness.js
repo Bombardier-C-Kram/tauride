@@ -99,7 +99,9 @@ test('startup failure stops its child and removes its temporary profile', async 
     assert.equal(fs.existsSync(app.userData), false);
     await app.stop();
   } finally {
-    if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    if (app.diagnosticDirectory) {
+      fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    }
     restore();
     fs.rmSync(fixture, { recursive: true, force: true });
   }
@@ -120,7 +122,9 @@ test('missing app binary also removes the profile', async () => {
     assert.equal(app.isRunning(), false);
     assert.equal(fs.existsSync(app.userData), false);
   } finally {
-    if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    if (app.diagnosticDirectory) {
+      fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    }
     if (previous === undefined) delete process.env.RIDE_TEST_BINARY;
     else process.env.RIDE_TEST_BINARY = previous;
   }
@@ -149,7 +153,9 @@ test('readiness timeout terminates the owned startup process', async () => {
     assert.equal(app.isRunning(), false);
     assert.equal(fs.existsSync(app.userData), false);
   } finally {
-    if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    if (app.diagnosticDirectory) {
+      fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+    }
     restore();
     fs.rmSync(fixture, { recursive: true, force: true });
   }
@@ -209,7 +215,9 @@ test('abrupt worker termination closes its app ownership pipe', async () => {
   `], { env: { ...process.env, ...fixtureEnv(binary) }, stdio: 'ignore' });
   const waitUntil = async (condition) => {
     const deadline = Date.now() + 5000;
-    while (!condition() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+    while (!condition() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     assert.ok(condition(), 'ownership fixture did not settle');
   };
   let pid;
@@ -316,7 +324,11 @@ test('native sampling validates ownership and bounds its macOS command and retai
   };
   try {
     for (const child of [null, { pid: process.pid, exitCode: null, signalCode: null },
-      { pid: 1, exitCode: null, signalCode: null }, { pid: 12345, exitCode: 0, signalCode: null }]) {
+      {
+        pid: 1,
+        exitCode: null,
+        signalCode: null,
+      }, { pid: 12345, exitCode: 0, signalCode: null }]) {
       const result = await sampleNativeProcess(child, directory, { platform: 'darwin', run });
       assert.equal(result.status, 'skipped');
     }
@@ -502,7 +514,9 @@ async function withStartupFixture(scenario, action) {
   const readEvents = () => (fs.existsSync(events) ? fs.readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse) : []);
   try { await action(app, readEvents); } finally {
     try { await app.stop(); } finally {
-      if (app.diagnosticDirectory) fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+      if (app.diagnosticDirectory) {
+        fs.rmSync(app.diagnosticDirectory, { recursive: true, force: true });
+      }
       restore();
       fs.rmSync(fixture, { recursive: true, force: true });
     }
@@ -586,7 +600,10 @@ test('connection startup waits for the connection screen without a Session', asy
     promptType: 0,
     model: false,
   };
-  await withStartupFixture({ connection: true, states: [ready, { ...ready, connectionVisible: false }, ready] }, async (app, events) => {
+  await withStartupFixture({
+    connection: true,
+    states: [ready, { ...ready, connectionVisible: false }, ready],
+  }, async (app, events) => {
     await app.start();
     assert.equal(app.startupPhase, 'ready');
     assert.equal(app.lastFrontend.session, null);

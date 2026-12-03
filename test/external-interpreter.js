@@ -43,7 +43,10 @@ macTest('quitting Tauride leaves running an interpreter it connected to but did 
   t.teardown(() => app.stop());
   await app.start();
   const c = app.client;
-  await c.waitUntil(() => c.execute(() => D.ide && D.ide.connected && D.ide.promptType === 1), { timeout: 15000 });
+  await c.waitUntil(
+    () => c.execute(() => D.ide && D.ide.connected && D.ide.promptType === 1),
+    { timeout: 15000 },
+  );
   t.false(await c.execute(() => !!D.spawned), 'Tauride connected to the interpreter rather than starting it');
   t.is(await c.execute(() => Number(D.remoteIdentification.pid)), interpreter, 'Tauride is connected to the external interpreter');
   await c.execute(() => D.prf.sqp(0));

@@ -22,10 +22,18 @@
             .removeClass(F);
         })
         .keydown(function (e) {
-          const $l = $(this); const ck = e.ctrlKey; const sk = e.shiftKey; const ak = e.altKey; if (e.metaKey) return;
+          const $l = $(this);
+          const ck = e.ctrlKey;
+          const sk = e.shiftKey;
+          const ak = e.altKey;
+          if (e.metaKey) return;
           if (!ak) {
             switch (e.which) {
-              /* C-a */case 65: if (ck) { $l.children().addClass(S).eq(0).focus(); $l.trigger(ES); return !1; } break;
+              /* C-a */case 65: if (ck) {
+                $l.children().addClass(S).eq(0).focus();
+                $l.trigger(ES);
+                return !1;
+              } break;
               /* up  */case 38: case 63232: $l.list('select', idx($l) - 1, ck, sk); return !1;
               /* down */case 40: case 63233: $l.list('select', idx($l) + 1, ck, sk); return !1;
               /* home */case 36: case 63273: $l.list('select', 0, ck, sk); return !1;
@@ -45,7 +53,13 @@
     select(i, ctrl, shift) {
       return this.each(function () {
         const $l = $(this); const $a = $l.children(); const n = $a.length;
-        i = i < 0 ? 0 : i >= n ? n - 1 : i; // todo: this is modifying "i" in the outer scope, may cause trouble for $('#l1,#l2').list('select',...)
+        i = i < 0
+          ? 0
+          : i >= n
+            ? n - 1
+            // todo: this is modifying "i" in the outer scope, may cause trouble for
+            // $('#l1,#l2').list('select',...)
+            : i;
         if (!ctrl) { $a.removeClass(S).eq(i).addClass(S); }
         if (shift) { const an = $l.data('list-anchor') || 0; const m = i < an ? i : an; const M = i + an - m; $a.slice(m, M + 1).addClass(S); } else { $l.data('list-anchor', i); }
         const $f = $a.eq(i); const q = 'a,:input'; ($f.is(q) ? $f : $f.find(q).eq(0)).focus(); // q:query for focusable elements

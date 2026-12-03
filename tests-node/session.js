@@ -4,11 +4,18 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync('src/ide.js', 'utf8');
-const extract = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const extract = (start, end) => source.slice(
+  source.indexOf(start),
+  source.indexOf(end, source.indexOf(start)),
+);
 function execution(lines, tauri = true, trace = false) {
   const sent = [];
   const ide = {
-    getStats() {}, pending: [], pasteSources: new Set(), pasteFinishes: new Map(), pasteStarts: new Map(),
+    getStats() {},
+    pending: [],
+    pasteSources: new Set(),
+    pasteFinishes: new Map(),
+    pasteStarts: new Map(),
   };
   vm.runInNewContext(extract('  const fxDefns =', '  ide.host ='), {
     ide, window: { __RIDE__: tauri, crypto: require('node:crypto').webcrypto, TextEncoder }, D: { send: (name, payload) => sent.push(payload) },
@@ -35,7 +42,16 @@ test('Electron and trace preserve original listing', () => {
 function dialogs(ide = { saveRequests: new Map() }) {
   ide.connected = true;
   const shown = []; const sent = [];
-  const D = { ide, send: (name, x) => sent.push(x), util: { optionsDialog: (x, answer) => { shown.push(x); answer(0); } } };
+  const D = {
+    ide,
+    send: (name, x) => sent.push(x),
+    util: {
+      optionsDialog: (x, answer) => {
+        shown.push(x);
+        answer(0);
+      },
+    },
+  };
   const handler = vm.runInNewContext(`({${extract('    OptionsDialog(x) {', '    StringDialog(x) {')}}).OptionsDialog`, { ide, D });
   return {
     ide, shown, sent, handler,

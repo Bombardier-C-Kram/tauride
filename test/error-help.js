@@ -9,7 +9,10 @@ const path = require('node:path');
 const { connect } = require('../tools/tauride-mcp/tauride-mcp');
 
 const fixtureTest = process.platform === 'win32' ? test.skip : test;
-const wait = (c, predicate, ...args) => c.waitUntil(() => c.execute(predicate, ...args), { timeout: 15000 });
+const wait = (c, predicate, ...args) => c.waitUntil(
+  () => c.execute(predicate, ...args),
+  { timeout: 15000 },
+);
 
 async function fixture(t, { observe = true, account = 'ready' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride error help '));
@@ -76,7 +79,9 @@ const displayed = (c) => c.execute(() => {
 const shownButtons = (c) => c.execute(() => [...document.querySelectorAll('#error-help button')]
   .filter((b) => !b.hidden && getComputedStyle(b).display !== 'none').map((b) => b.dataset.action));
 const complete = (c) => wait(c, () => /Complete/.test(document.querySelector('#error-help [role=status]')?.textContent || ''));
-const processAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+const processAlive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (_) { return false; }
+};
 
 fixtureTest('Explain Last Error opens an accessible observation-gated panel without inference', async (t) => {
   const c = t.context.app.client;
@@ -199,7 +204,10 @@ fixtureTest('native explanation preserves historical target, streams inert text,
     };
     const model = win.me.getModel();
     win.me.revealLineInCenter(line);
-    const position = win.me.getScrolledVisiblePosition({ lineNumber: line, column: model.getLineFirstNonWhitespaceColumn(line) || 1 });
+    const position = win.me.getScrolledVisiblePosition({
+      lineNumber: line,
+      column: model.getLineFirstNonWhitespaceColumn(line) || 1,
+    });
     const bounds = win.me.getDomNode().getBoundingClientRect();
     win.me.getDomNode().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: bounds.left + position.left + 3, clientY: bounds.top + position.top + 3 }));
   }, target.line);
@@ -354,5 +362,11 @@ require('./_error-help-request-capture')({
   failure,
   menuExplain,
   complete,
-  setModel: (c, model) => c.execute((value) => D.prf.agentProviderSettings({ ...D.prf.agentProviderSettings(), codex: { ...D.prf.agentProviderSettings().codex, model: value } }), model),
+  setModel: (c, model) => c.execute(
+    (value) => D.prf.agentProviderSettings({
+      ...D.prf.agentProviderSettings(),
+      codex: { ...D.prf.agentProviderSettings().codex, model: value },
+    }),
+    model,
+  ),
 });

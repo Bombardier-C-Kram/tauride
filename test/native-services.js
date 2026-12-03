@@ -16,7 +16,9 @@ test.beforeEach(async (t) => {
   t.context.owned.push(await processes.track(pid));
 });
 test.afterEach.always(async (t) => {
-  try { if (t.context.app) await t.context.app.stop(); } finally { await Promise.all((t.context.owned || []).map(processes.cleanup)); }
+  try {
+    if (t.context.app) await t.context.app.stop();
+  } finally { await Promise.all((t.context.owned || []).map(processes.cleanup)); }
 });
 
 async function shown(t, marker, offset, owner) {
@@ -52,7 +54,10 @@ nativeTest('simple native confirmation leaves JavaScript responsive until Escape
     }).then((answer) => { window.nativeServiceAnswer = answer; });
   });
   await shown(t, '[ui-test-dialog]', offset);
-  t.is(await c.execute(() => { window.nativeServiceHeartbeat = 136; return window.nativeServiceAnswer; }), null);
+  t.is(await c.execute(() => {
+    window.nativeServiceHeartbeat = 136;
+    return window.nativeServiceAnswer;
+  }), null);
   await keys(c, Key.Escape);
   await c.waitUntil(() => c.execute(() => window.nativeServiceAnswer !== null), { timeout: 10000 });
   t.is(await c.execute(() => window.nativeServiceAnswer.response), 1);
@@ -75,7 +80,10 @@ nativeTest('native file picker stays responsive and native Cancel returns no pat
 for (const [key, expected] of [[Key.Enter, 'save'], [Key.Escape, 'cancel']]) {
   nativeTest(`dirty editor native close stays responsive and chooses ${expected}`, async (t) => {
     const { app } = t.context; const c = app.client;
-    await c.waitUntil(() => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()), { timeout: 10000 });
+    await c.waitUntil(
+      () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000 },
+    );
     await c.execute(() => {
       D.prf.floating(0); D.prf.indentOnOpen(0);
       D.ide.exec(["⎕FX 'r←nativeClose136' 'r←1' ⋄ ⎕←'#native136ready'"], 0);
@@ -97,11 +105,17 @@ for (const [key, expected] of [[Key.Enter, 'save'], [Key.Escape, 'cancel']]) {
     await shown(t, '[ui-test-dialog]', offset);
     t.is(await c.execute((id) => D.ide.wins[id].me.getValue(), token), 'r←nativeClose136\nr←2');
     await keys(c, key);
-    await c.waitUntil(() => c.execute((id) => !D.ide.wins[id]?.closePromptPending, token), { timeout: 10000 });
+    await c.waitUntil(
+      () => c.execute((id) => !D.ide.wins[id]?.closePromptPending, token),
+      { timeout: 10000 },
+    );
     t.is(app.output.slice(offset).split('[ui-test-dialog]').length - 1, 1);
     if (expected === 'cancel') t.is(await c.execute((id) => D.ide.wins[id].me.getValue(), token), 'r←nativeClose136\nr←2');
     else await c.waitUntil(() => c.execute((id) => !D.ide.wins[id], token), { timeout: 10000 });
-    await c.waitUntil(() => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()), { timeout: 10000 });
+    await c.waitUntil(
+      () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000 },
+    );
     await c.execute(() => D.ide.exec(["⎕←'#native136result=',⍕nativeClose136"], 0));
     await c.waitUntil(() => c.execute(
       (value) => D.ide.wins[0].me.getModel().getLinesContent().includes(`#native136result=${value}`),
@@ -128,7 +142,10 @@ nativeTest('rich native dialog preserves custom indices, default button and chec
   t.is(await c.execute(() => window.nativeServiceAnswer), null);
   await keys(c, Key.Enter);
   await c.waitUntil(() => c.execute(() => window.nativeServiceAnswer !== null), { timeout: 10000 });
-  t.deepEqual(await c.execute(() => window.nativeServiceAnswer), { response: 2, checkboxChecked: true });
+  t.deepEqual(await c.execute(() => window.nativeServiceAnswer), {
+    response: 2,
+    checkboxChecked: true,
+  });
 });
 
 nativeTest('Session consent cancels safely then closes only its owning interpreter', async (t) => {
@@ -137,9 +154,11 @@ nativeTest('Session consent cancels safely then closes only its owning interpret
   const siblingId = await c.execute(() => D.wm.newSession({ RIDE_SPAWN: D.lastSpawnedExe }));
   const observer = `w${siblingId}`;
   await c.switchToWindow(observer);
-  await c.waitUntil(() => c.execute(() => D.ide?.connected && D.ide.promptReceived && D.ide.promptType === 1
-    && !D.ide.inputOperation && D.ide.quiescent()), { timeout: 10000 });
-  const observerProcess = await processes.track(await c.execute(() => Number(D.remoteIdentification.pid)));
+  await c.waitUntil(() => c.execute(() => D.ide?.connected && D.ide.promptReceived
+    && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent()), { timeout: 10000 });
+  const observerProcess = await processes.track(
+    await c.execute(() => Number(D.remoteIdentification.pid)),
+  );
   t.context.owned.push(observerProcess);
   t.not(ownerProcess.pid, observerProcess.pid);
   await c.switchToWindow(owner);

@@ -116,7 +116,9 @@
           cancelId: window.__RIDE__ ? (x.options || []).findIndex((label) => /^cancel$/i.test(label)) : -1,
           type: ['warning', 'info', 'question', 'error'][x.type - 1],
         };
-        if (window.__RIDE__) return D.el.dialog.showMessageBox(bw, options).then((result) => f(result.response));
+        if (window.__RIDE__) {
+          return D.el.dialog.showMessageBox(bw, options).then((result) => f(result.response));
+        }
         f(D.el.dialog.showMessageBoxSync(bw, options));
       } else {
         text = text.replace(/\r?\n/g, '<br>');
@@ -347,7 +349,9 @@
   };
   $.alert = (m, t, f) => {
     const options = { message: m, title: t, buttons: ['OK'] };
-    if (D.el && window.__RIDE__) return D.el.dialog.showMessageBox(D.wm.main().native, options).then(() => { f && f(); });
+    if (D.el && window.__RIDE__) {
+      return D.el.dialog.showMessageBox(D.wm.main().native, options).then(() => { f && f(); });
+    }
     D.el ? D.el.dialog.showMessageBoxSync(D.wm.main().native, options) : alert(m);
     f && f();
   };
@@ -356,7 +360,9 @@
     const options = {
       type: 'error', message: m, title: t || 'Error', buttons: ['OK'],
     };
-    if (D.el && window.__RIDE__) return D.el.dialog.showMessageBox(D.wm.current().native, options).then(() => { f && f(); });
+    if (D.el && window.__RIDE__) {
+      return D.el.dialog.showMessageBox(D.wm.current().native, options).then(() => { f && f(); });
+    }
     D.el ? D.el.dialog.showMessageBoxSync(D.wm.current().native, options) : alert(m);
     f && f();
   };
@@ -371,7 +377,9 @@
         return answer;
       });
     }
-    const answer = D.el ? +(D.el.dialog.showMessageBoxSync(D.wm.main().native, options) === 0) : +confirm(m);
+    const answer = D.el
+      ? +(D.el.dialog.showMessageBoxSync(D.wm.main().native, options) === 0)
+      : +confirm(m);
     f && f(answer);
     return answer;
   };

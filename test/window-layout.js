@@ -24,7 +24,12 @@ async function state(c, ids) {
         return {
           id,
           text: w.me.getModel().getValue(),
-          selection: [selection.startLineNumber, selection.startColumn, selection.endLineNumber, selection.endColumn],
+          selection: [
+            selection.startLineNumber,
+            selection.startColumn,
+            selection.endLineNumber,
+            selection.endColumn,
+          ],
           parent: rect(node.parentElement),
           node: rect(node),
           width: info.width,
@@ -79,7 +84,9 @@ function fits(t, current) {
 async function resizeEditors(t, c, ids) {
   const original = await c.getWindowRect();
   const before = await settled(c, () => state(c, ids));
-  const preserved = (s) => s.editors.map((e) => ({ id: e.id, text: e.text, selection: e.selection }));
+  const preserved = (s) => s.editors.map(
+    (e) => ({ id: e.id, text: e.text, selection: e.selection }),
+  );
   const sizes = [[640, 480], [1000, 720], [original.width, original.height]];
   const layouts = [];
   for (const [width, height] of sizes) {
@@ -109,7 +116,8 @@ async function openEditor(c, name, floating) {
     for (const handle of handles) {
       await c.switchToWindow(handle);
       id = await c.execute((entity) => {
-        const w = D.ide && Object.values(D.ide.wins).find((e) => e.name === entity && e.me && !e.firstOpen);
+        const w = D.ide
+          && Object.values(D.ide.wins).find((e) => e.name === entity && e.me && !e.firstOpen);
         return w && w.me.getModel() && w.me.hasTextFocus() ? w.id : null;
       }, name);
       if (id != null) return true;
@@ -117,7 +125,10 @@ async function openEditor(c, name, floating) {
     return false;
   }, { timeout: 10000, timeoutMsg: `${name} editor did not open` });
   await keys(c, Key.Enter, 'resize marker');
-  await c.execute((token) => D.ide.wins[token].me.setSelection(new monaco.Selection(2, 1, 2, 5)), id);
+  await c.execute(
+    (token) => D.ide.wins[token].me.setSelection(new monaco.Selection(2, 1, 2, 5)),
+    id,
+  );
   return { main, id };
 }
 
@@ -135,7 +146,9 @@ for (const floating of [false, true]) {
     await keys(c, Key.Escape);
     await c.switchToWindow(main);
     await c.waitUntil(
-      async () => c.execute(() => D.ide.wins[0].promptType === 1 && D.ide.wins[0].me.hasTextFocus()),
+      async () => c.execute(
+        () => D.ide.wins[0].promptType === 1 && D.ide.wins[0].me.hasTextFocus(),
+      ),
       { timeout: 10000, timeoutMsg: 'Session did not regain focus after resized editor closed' },
     );
     await keys(c, '6×7', Key.Enter);
@@ -162,7 +175,8 @@ test('floating editor window reports native focus', async (t) => {
       const editors = windows.filter((w) => w.visible && w.label !== 'main');
       const mainWindow = windows.find((w) => w.label === 'main');
       return editors.length > 0 && mainWindow
-        && editors.some((w) => w.focused) === editorFocused && mainWindow.focused === !editorFocused;
+&& editors.some((w) => w.focused) === editorFocused
+          && mainWindow.focused === !editorFocused;
     }, { timeout: 10000, timeoutMsg: message });
     return windows;
   };
@@ -202,12 +216,18 @@ for (const helper of ['Preferences', 'About']) {
     let label;
     if (helper === 'Preferences') {
       await c.execute(() => D.commands.PRF());
-      await c.waitUntil(async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)), { timeout: 10000 });
+      await c.waitUntil(
+        async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+        { timeout: 10000 },
+      );
       label = await c.execute(() => D.prf_bw.win.label);
     } else {
       const before = await c.getWindowHandles();
       await c.execute(() => D.commands.ABT());
-      await c.waitUntil(async () => (await c.getWindowHandles()).length > before.length, { timeout: 10000 });
+      await c.waitUntil(
+        async () => (await c.getWindowHandles()).length > before.length,
+        { timeout: 10000 },
+      );
       label = (await c.getWindowHandles()).find((h) => !before.includes(h));
     }
     await c.switchToWindow(label);
@@ -220,7 +240,11 @@ for (const helper of ['Preferences', 'About']) {
         .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
       await (await c.$(field)).waitForDisplayed();
     }
-    await c.execute((s) => { const f = document.querySelector(s); f.focus(); f.setSelectionRange(1, 4); }, field);
+    await c.execute((s) => {
+      const f = document.querySelector(s);
+      f.focus();
+      f.setSelectionRange(1, 4);
+    }, field);
     const read = () => helperState(c, root, field, buttons);
     const original = await c.getWindowRect();
     const before = await settled(c, read);
@@ -235,7 +259,8 @@ for (const helper of ['Preferences', 'About']) {
         'Helper retains text and selection',
       );
       t.true(
-        Math.abs(current.root.width - current.width) <= 2 && Math.abs(current.root.height - current.height) <= 2,
+        Math.abs(current.root.width - current.width) <= 2
+          && Math.abs(current.root.height - current.height) <= 2,
         'Helper fills the native viewport',
       );
       for (const r of [current.field, ...current.buttons]) {

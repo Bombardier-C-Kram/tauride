@@ -30,7 +30,10 @@ const start = async (t, prefs) => {
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
   await app.start();
-  await app.client.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, { floatSingle: 0, ...prefs });
+  await app.client.execute((p) => {
+    D.prf.indentOnOpen(0);
+    for (const k of Object.keys(p)) D.prf[k](p[k]);
+  }, { floatSingle: 0, ...prefs });
   return { app, c: app.client, model: initialModel(prefs) };
 };
 

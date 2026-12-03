@@ -35,7 +35,10 @@ const baseSession = () => pane('session', 'session', rect(0, 0, 1000, 700));
 const tb = {
   lbar: true, sbar: true, menuBar: false, wse: false, dbg: false,
 };
-const baseModel = (over) => ({ ...L.initialModel({ floating: false, floatSingle: false }), ...over });
+const baseModel = (over) => ({
+  ...L.initialModel({ floating: false, floatSingle: false }),
+  ...over,
+});
 const messages = (s, m, p) => L.check(s, m || baseModel(), p);
 
 test('rng is deterministic', () => {

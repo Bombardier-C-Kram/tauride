@@ -92,8 +92,8 @@ const startApp = async (t) => {
   return app;
 };
 
-const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived && D.ide.promptType === 1
-  && !D.ide.inputOperation && D.ide.quiescent());
+const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived
+  && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent());
 const until = (app, fn, message, ...args) => app.client.waitUntil(
   () => app.client.execute(fn, ...args),
   { timeout: 10000, interval: 100, timeoutMsg: message },
@@ -140,7 +140,13 @@ test('covering array rows', async (t) => {
   const c = app.client;
   for (const row of ROWS) {
     const prefs = {
-      ...DEFAULT_PREFS, ...modePrefs(row.mode), wse: row.wse, dbg: row.dbg, lbar: row.lbar, sbar: row.sbar, showEditorToolbar: row.showEditorToolbar,
+      ...DEFAULT_PREFS,
+      ...modePrefs(row.mode),
+      wse: row.wse,
+      dbg: row.dbg,
+      lbar: row.lbar,
+      sbar: row.sbar,
+      showEditorToolbar: row.showEditorToolbar,
     };
     await setPrefs(app, prefs);
     let m = initialModel(prefs);
@@ -205,7 +211,8 @@ test('remembered position', async (t) => {
   const app = await startApp(t);
   const c = app.client;
   await setPrefs(app, { floating: 1, floatSingle: 1 });
-  // Copied before any save: saving with the preference on rewrites the object that getDefault returns
+  // Copied before any save: saving with the preference on rewrites the object that getDefault
+  // returns
   // (see test/layout-regressions.js).
   const defaults = await c.execute(() => JSON.parse(JSON.stringify(D.prf.editWins.getDefault())));
   const rect = async () => {
@@ -244,7 +251,10 @@ test('remembered position', async (t) => {
     if (on) {
       await until(
         app,
-        (w) => { const e = D.prf.editWins(); return e.x === w.x && e.y === w.y && e.width === w.width && e.height === w.height; },
+        (w) => {
+          const e = D.prf.editWins();
+          return e.x === w.x && e.y === w.y && e.width === w.width && e.height === w.height;
+        },
         'editWins did not take the moved position and size',
         want,
       );

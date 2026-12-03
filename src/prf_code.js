@@ -30,7 +30,11 @@
       if (previous === undefined || (previous && typeof previous === 'object' && !Array.isArray(previous)
         && Object.keys(previous).every((k) => typeof previous[k] === 'string'))) {
         const provider = providers && providers.find((p) => p.id === selected);
-        drafts[selected] = { ...previous, executable: q.provider_executable.value.trim(), model: q.provider_model.value.trim() };
+        drafts[selected] = {
+          ...previous,
+          executable: q.provider_executable.value.trim(),
+          model: q.provider_model.value.trim(),
+        };
         if (provider && provider.supports_args) drafts[selected].args = q.provider_args.value;
       }
     }

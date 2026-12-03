@@ -25,7 +25,11 @@ function queue() {
     ide,
     D,
     Date: Clock,
-    setTimeout: (callback, delay) => { nextId += 1; timers.set(nextId, { callback, delay }); return nextId; },
+    setTimeout: (callback, delay) => {
+      nextId += 1;
+      timers.set(nextId, { callback, delay });
+      return nextId;
+    },
     clearTimeout: (id) => timers.delete(id),
   });
   const run = () => {
@@ -226,14 +230,22 @@ function explorer() {
   const $ = () => ({ find: () => ({ length: 0 }) });
   $.debounce = (delay, callback) => callback;
   const ide = { valueTipRequests: {}, valueTipToken: 0 };
-  const D = { ide, util: { esc: (x) => x }, send: (name, payload) => sent.push([name, { ...payload }]) };
+  const D = {
+    ide,
+    util: { esc: (x) => x },
+    send: (name, payload) => sent.push([name, { ...payload }]),
+  };
   const context = vm.createContext({
     D,
     ide,
     $,
     I: { wse: dom },
     console,
-    setTimeout: (callback, delay, ...args) => { nextId += 1; timers.set(nextId, () => callback(...args)); return nextId; },
+    setTimeout: (callback, delay, ...args) => {
+      nextId += 1;
+      timers.set(nextId, () => callback(...args));
+      return nextId;
+    },
     clearTimeout: (id) => timers.delete(id),
   });
   ['src/bonsai.js', 'src/wse.js'].forEach((file) => vm.runInContext(source(file), context));
@@ -244,18 +256,29 @@ function explorer() {
   const mountWSE = vm.runInContext(`${text.slice(text.indexOf('  function WSE(c)'), text.indexOf('  function DBG(c)'))}; WSE`, context);
   let mounted;
   const mount = () => {
-    const container = { on() {}, getElement: () => ({ append() {} }), close: () => { mounted = null; } };
+    const container = {
+      on() {},
+      getElement: () => ({ append() {} }),
+      close: () => {
+        mounted = null;
+      },
+    };
     mounted = { container };
     return mountWSE(container);
   };
   const row = { type: 'row', contentItems: [], addChild: () => mount() };
-  context.gl = { root: { contentItems: [row], getComponentsByName: () => (mounted ? [mounted] : []) } };
+  context.gl = {
+    root: { contentItems: [row], getComponentsByName: () => (mounted ? [mounted] : []) },
+  };
   context.updMenu = () => {};
   ide.focusMRUWin = () => {};
   const toggle = vm.runInContext(`${text.slice(text.indexOf('  const togglePanel ='), text.indexOf('  const toggleDBG ='))}; toggleWSE`, context);
   mount();
   const reply = (id, nodes) => ide.wse.replyTreeList({
-    nodeId: id, nodeIds: nodes.map((x) => x.id), names: nodes.map((x) => x.text), classes: nodes.map(() => 2),
+    nodeId: id,
+    nodeIds: nodes.map((x) => x.id),
+    names: nodes.map((x) => x.text),
+    classes: nodes.map(() => 2),
   });
   const expire = (id) => { const callback = timers.get(id); timers.delete(id); callback(); };
   return {

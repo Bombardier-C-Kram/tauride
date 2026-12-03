@@ -66,8 +66,14 @@ async function changedMatchPixels(c, beforePng, afterPng, wanted) {
     const scaleY = scaleX;
     const left = Math.max(0, Math.floor((x - 2) * scaleX));
     const top = Math.max(0, Math.floor((y - 2) * scaleY));
-    const width = Math.min(before.width - left, Math.ceil((measure.measureText(text).width + 4) * scaleX));
-    const height = Math.min(before.height - top, Math.ceil((parseFloat(style.lineHeight) + 4) * scaleY));
+    const width = Math.min(
+      before.width - left,
+      Math.ceil((measure.measureText(text).width + 4) * scaleX),
+    );
+    const height = Math.min(
+      before.height - top,
+      Math.ceil((parseFloat(style.lineHeight) + 4) * scaleY),
+    );
     const pixels = (image) => {
       const canvas = document.createElement('canvas');
       canvas.width = image.width;
@@ -80,7 +86,9 @@ async function changedMatchPixels(c, beforePng, afterPng, wanted) {
     const newPixels = pixels(after);
     let changed = 0;
     for (let i = 0; i < oldPixels.length; i += 4) {
-      if (Math.max(...[0, 1, 2].map((channel) => Math.abs(oldPixels[i + channel] - newPixels[i + channel]))) >= 20) {
+      if (Math.max(
+        ...[0, 1, 2].map((channel) => Math.abs(oldPixels[i + channel] - newPixels[i + channel])),
+      ) >= 20) {
         changed++;
       }
     }
@@ -495,13 +503,17 @@ if (process.platform === 'darwin') {
     t.true(await c.execute(() => document.querySelector('[data-diagnostic=find-bar]').hidden));
     await c.switchToWindow(main);
     await openWindow(c, 'LOG');
-    const activeLabel = await c.execute(() => window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+    const activeLabel = await c.execute(
+      () => window.__TAURI_INTERNALS__.metadata.currentWindow.label,
+    );
     await focusNativeWindow(c);
     await c.execute(() => document.querySelector('textarea[readonly]').focus());
     await appMenu(c, 'SA');
     await c.waitUntil(async () => c.execute(() => {
       const field = document.querySelector('textarea[readonly]');
-      return field.value.length > 0 && field.selectionStart === 0 && field.selectionEnd === field.value.length;
+      return field.value.length > 0
+        && field.selectionStart === 0
+        && field.selectionEnd === field.value.length;
     }), { timeout: 10000, timeoutMsg: 'Select All did not reach the active Log' });
     await appMenu(c, 'SC');
     await (await c.$('input[type=search]')).waitForDisplayed();
@@ -511,7 +523,9 @@ if (process.platform === 'darwin') {
       await c.execute(() => document.querySelector('[data-diagnostic=find-bar]').hidden),
       'Edit Find leaves the background Log closed',
     );
-    const backgroundLabel = await c.execute(() => window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+    const backgroundLabel = await c.execute(
+      () => window.__TAURI_INTERNALS__.metadata.currentWindow.label,
+    );
     await c.switchToWindow(main);
     await c.execute(async (label) => {
       const target = new window.__TAURI__.webviewWindow.WebviewWindow(label, { skip: true });

@@ -114,7 +114,13 @@ test('browser socket closure calls die on its captured IDE', () => {
   const start = init.indexOf('      const ws = new WebSocket');
   const end = init.indexOf('\n    }\n    // Tauri', start);
   const sockets = [];
-  const D = { IDE: function IDE() { this.deaths = 0; this.die = () => { this.deaths += 1; }; D.ide = this; } };
+  const D = {
+    IDE: function IDE() {
+      this.deaths = 0;
+      this.die = () => { this.deaths += 1; };
+      D.ide = this;
+    },
+  };
   class WebSocket {
     constructor() { sockets.push(this); this.readyState = 0; }
 

@@ -194,7 +194,11 @@ test('supported interpreters: 18.0 or later, Unicode edition', () => {
 
 test('an unsupported interpreter rejects without sending', async () => {
   const sent = [];
-  const s = silex.create({ send: (n, a) => sent.push([n, a]), prompt: () => 1, supported: () => false });
+  const s = silex.create({
+    send: (n, a) => sent.push([n, a]),
+    prompt: () => 1,
+    supported: () => false,
+  });
   await assert.rejects(s.run('1'), /18\.0 or later/);
   assert.equal(sent.length, 0);
 });

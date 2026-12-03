@@ -227,7 +227,11 @@ test('disconnect during stop collection prevents a delayed clear request', async
 test('save failures preserve generic fallback and carry explained state into floating editors', () => {
   const api = load(); const { D, errors } = api;
   const floating = setupIPC(api);
-  const ed = editor(D); ed.ide = floating; ed.dialogCount = 0; ed.isClosing = 1; floating.wins[1] = ed;
+  const ed = editor(D);
+  ed.ide = floating;
+  ed.dialogCount = 0;
+  ed.isClosing = 1;
+  floating.wins[1] = ed;
   const proxy = new D.IPC_WindowProxy(7, {}); proxy.id = 1;
   proxy.saved(1, true);
   assert.equal(errors.length, 0);
@@ -245,7 +249,11 @@ test('save failures preserve generic fallback and carry explained state into flo
 });
 
 function model(lines, version = 1) {
-  return { getVersionId: () => version, getLineCount: () => lines.length, getLineContent: (i) => lines[i - 1] };
+  return {
+    getVersionId: () => version,
+    getLineCount: () => lines.length,
+    getLineContent: (i) => lines[i - 1],
+  };
 }
 
 test('script numbering uses lexical tradfn boundaries, including recursive dfns', () => {

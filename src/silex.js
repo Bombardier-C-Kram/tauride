@@ -3,7 +3,8 @@
 // runs inside an anonymous dfn that writes one line with ⍞← (so ]box and
 // ]rows leave it alone), `<tag>[0,value]`,
 // `<tag>[1,EM,Message]` or `<tag>[2]` (no result). The session folds the
-// line at its width; the JSON has no raw newlines, so dropping them rejoins it. Between the Execute and the next non-zero prompt the
+// line at its width; the JSON has no raw newlines, so dropping them rejoins it. Between the Execute
+// and the next non-zero prompt the
 // echo, output, errors and busy prompt are swallowed; other messages (e.g.
 // OpenWindow from ⎕ED) pass through. Loads as a plain script (D.silexCore)
 // and as a node module.
@@ -32,7 +33,10 @@
     const changed = io.changed || (() => {});
     let was = false;
     let sending = false; // inside our own io.send
-    const report = () => { const b = !!cur || queue.length > 0; if (b !== was) { was = b; changed(b); } };
+    const report = () => {
+      const b = !!cur || queue.length > 0;
+      if (b !== was) { was = b; changed(b); }
+    };
 
     const own = (f) => { sending = true; try { f(); } finally { sending = false; } };
 

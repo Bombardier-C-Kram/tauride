@@ -184,7 +184,10 @@
     rmSync(p, o) { try { sync('fs/unlink', { path: p }); } catch (e) { if (!(o && o.force && e.code === 'ENOENT')) throw e; } },
     renameSync(p, to) { sync('fs/rename', { path: p, to }); },
   };
-  const later = (cb, f) => setTimeout(() => { let r; try { r = f(); } catch (e) { cb(e); return; } cb(null, r); });
+  const later = (cb, f) => setTimeout(() => {
+    let r;
+    try { r = f(); } catch (e) { cb(e); return; } cb(null, r);
+  });
   fs.readFile = (p, o, cb) => { if (typeof o === 'function') { cb = o; o = undefined; } later(cb, () => fs.readFileSync(p, o)); };
   fs.writeFile = (p, d, o, cb) => { if (typeof o === 'function') cb = o; later(cb || (() => {}), () => fs.writeFileSync(p, d)); };
   fs.appendFile = (p, d, o, cb) => { if (typeof o === 'function') cb = o; later(cb || (() => {}), () => fs.appendFileSync(p, d)); };
@@ -213,7 +216,10 @@
   const currentId = () => labelId(currentLabel());
   // This window's session window: itself, or the one its helper serves.
   const sessionLabel = () => sessionLabelOf(currentLabel());
-  const sessionWindow = () => new window.__TAURI__.webviewWindow.WebviewWindow(sessionLabel(), { skip: true });
+  const sessionWindow = () => new window.__TAURI__.webviewWindow.WebviewWindow(
+    sessionLabel(),
+    { skip: true },
+  );
 
   // --------------------------------------------------------------- node-ipc
   // node-ipc's API over Tauri events addressed to window labels: a session
@@ -252,7 +258,9 @@
   }
   class IpcClient extends EventEmitter {
     _start() {
-      this._un = ipcListen(({ event, data }) => EventEmitter.prototype.emit.call(this, event, data));
+      this._un = ipcListen(
+        ({ event, data }) => EventEmitter.prototype.emit.call(this, event, data),
+      );
       this._un.then(() => EventEmitter.prototype.emit.call(this, 'connect'));
     }
 
@@ -503,7 +511,11 @@
       s.connecting = true;
       sshReady()
         .then(() => invoke(cmd, { id: this._id, chan: s._id, ...args }))
-        .then(() => { s.connecting = false; cb(null, s); s._flush(); }, (e) => { sockets.delete(s._id); cb(nodeErr(e)); });
+        .then(() => {
+          s.connecting = false;
+          cb(null, s);
+          s._flush();
+        }, (e) => { sockets.delete(s._id); cb(nodeErr(e)); });
       return true;
     }
 
@@ -570,7 +582,11 @@
     const o = opts || {};
     let stdio = o.stdio || 'pipe';
     if (typeof stdio === 'string') stdio = [stdio, stdio, stdio];
-    const env = o.env ? Object.fromEntries(Object.entries(o.env).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : null;
+    const env = o.env
+      ? Object.fromEntries(
+        Object.entries(o.env).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]),
+      )
+      : null;
     const c = new ChildProcess();
     procReady()
       .then(() => invoke('proc_spawn', {
@@ -611,7 +627,11 @@
       s.connecting = true;
       s.authorized = false;
       if (cb) s.once('secureConnect', cb);
-      const tls = { cert: pemText(o.cert), key: pemText(o.key), ca: o.ca ? [].concat(o.ca).map(pemText) : [] };
+      const tls = {
+        cert: pemText(o.cert),
+        key: pemText(o.key),
+        ca: o.ca ? [].concat(o.ca).map(pemText) : [],
+      };
       netReady()
         .then(() => invoke('net_connect_tls', {
           id: s._id, host: o.host || 'localhost', port: +o.port, tls,
@@ -697,7 +717,9 @@
     if (buttons.length === 2) return window.confirm(`${text}\n\n[OK: ${buttons[0]}, Cancel: ${buttons[1]}]`) ? 0 : 1;
     const answer = window.prompt(`${text}\n\n${buttons.map((b, i) => `${i + 1}: ${b}`).join('\n')}`, String((o.defaultId || 0) + 1));
     const n = parseInt(answer, 10) - 1;
-    if (Number.isNaN(n) || n < 0 || n >= buttons.length) return o.cancelId != null ? o.cancelId : buttons.length - 1;
+    if (Number.isNaN(n) || n < 0 || n >= buttons.length) {
+      return o.cancelId != null ? o.cancelId : buttons.length - 1;
+    }
     return n;
   };
   const pickPath = (o, what) => {
@@ -837,7 +859,11 @@
 
     closePopup() {}
 
-    static buildFromTemplate(t) { const m = new Menu(); t.forEach((o) => m.append(new MenuItem(o))); return m; }
+    static buildFromTemplate(t) {
+      const m = new Menu();
+      t.forEach((o) => m.append(new MenuItem(o)));
+      return m;
+    }
 
     // Only macOS has a menu bar; elsewhere RIDE draws its menu in HTML.
     static setApplicationMenu(m) {
@@ -966,7 +992,11 @@
       if (t && t !== last) { last = t; thisWindow().setTitle(t).catch(() => {}); }
     };
     sync();
-    new MutationObserver(sync).observe(document.head || document.documentElement, { subtree: true, childList: true, characterData: true });
+    new MutationObserver(sync).observe(document.head || document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
   });
 
   // ----------------------------------------------------------- drag & drop
@@ -1000,7 +1030,11 @@
     });
   };
   Object.keys(builtins).forEach((k) => { if (typeof builtins[k] !== 'function') traced(builtins[k], k); });
-  [IpcClient.prototype, IpcServer.prototype, EventEmitter.prototype].forEach((p) => traced(p, p.constructor.name));
+  [
+    IpcClient.prototype,
+    IpcServer.prototype,
+    EventEmitter.prototype,
+  ].forEach((p) => traced(p, p.constructor.name));
 
   window.__rideBuiltins = builtins;
   if (R.env.RIDE_TAURI_DEBUG) rlog('debug', 'shim ready');

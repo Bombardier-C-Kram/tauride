@@ -278,7 +278,9 @@ const handle = (f, send, level) => {
     }
     case 'last_error': {
       if (f.error_id !== undefined && (typeof f.error_id !== 'string' || f.error_id === '')) return err('bad_request', 'error_id must be an error id');
-      const e = f.error_id === undefined ? state.errors.at(-1) : state.errors.find((x) => x.id === f.error_id);
+      const e = f.error_id === undefined
+        ? state.errors.at(-1)
+        : state.errors.find((x) => x.id === f.error_id);
       return e ? ok(e) : err('not_found', f.error_id === undefined ? 'no error has been captured' : `error ${f.error_id} is not available`);
     }
     case 'stack': return ok({ stack: state.tracer ? [{ description: `${state.tracer.name}[${state.wins[state.tracer.token].currentLine}]` }] : [] });
@@ -289,7 +291,12 @@ const handle = (f, send, level) => {
     }
     case 'wait': {
       const w = {
-        since: f.since === undefined ? state.seq : +f.since, kinds: f.kinds, origin: f.origin, prefix: f.prefix,
+        since: f.since === undefined
+          ? state.seq
+          : +f.since,
+        kinds: f.kinds,
+        origin: f.origin,
+        prefix: f.prefix,
       };
       const timeout = f.timeout > 0 ? f.timeout : 300000;
       const hit = state.events.find((e) => matches(w, e));

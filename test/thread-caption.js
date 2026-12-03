@@ -73,13 +73,15 @@ test('title status subscription reaches the interpreter while a command is busy'
         return name === 'Subscribe' ? [payload.status] : [];
       } catch (_) { return []; }
     });
-    window.threadCaptionEmptyBefore = window.threadCaptionWire().filter((x) => x.length === 0).length;
+    window.threadCaptionEmptyBefore = window.threadCaptionWire()
+      .filter((x) => x.length === 0).length;
     D.prf.title('plain title');
     D.prf.sbar(0);
   });
   await c.waitUntil(
     async () => c.execute(() => D.ide.threadId === undefined
-    && window.threadCaptionWire().filter((x) => x.length === 0).length > window.threadCaptionEmptyBefore),
+    && window.threadCaptionWire().filter((x) => x.length === 0).length
+      > window.threadCaptionEmptyBefore),
     { timeout: 10000, timeoutMsg: 'Hiding the bar did not unsubscribe statusfields' },
   );
 
@@ -99,12 +101,14 @@ test('title status subscription reaches the interpreter while a command is busy'
   );
 
   await c.execute(() => {
-    window.threadCaptionEmptyBefore = window.threadCaptionWire().filter((x) => x.length === 0).length;
+    window.threadCaptionEmptyBefore = window.threadCaptionWire()
+      .filter((x) => x.length === 0).length;
     D.prf.title('plain title');
   });
   await c.waitUntil(
     async () => c.execute(() => D.ide.promptType === 0
-    && window.threadCaptionWire().filter((x) => x.length === 0).length > window.threadCaptionEmptyBefore),
+    && window.threadCaptionWire().filter((x) => x.length === 0).length
+      > window.threadCaptionEmptyBefore),
     { timeout: 5000, timeoutMsg: 'Busy interpreter did not receive title status unsubscribe' },
   );
   await c.execute(() => D.prf.title('TID={TID}'));
@@ -160,7 +164,9 @@ test('floating editor title tracks the session thread and retains its own identi
     }
     return false;
   }, { timeout: 10000, timeoutMsg: 'Floating editor did not initialize' });
-  const label = await c.execute(() => window.__TAURI__.webviewWindow.getCurrentWebviewWindow().label);
+  const label = await c.execute(
+    () => window.__TAURI__.webviewWindow.getCurrentWebviewWindow().label,
+  );
   await c.waitUntil(
     async () => c.execute(() => document.title.includes('threadSource') && document.title.includes('threadSource.apl')
       && document.title.endsWith('TID=0')),

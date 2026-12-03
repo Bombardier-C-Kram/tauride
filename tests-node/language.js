@@ -277,8 +277,13 @@ test('formatting updates after editing an earlier block opener', () => {
 });
 
 async function foldRanges(api, model) {
-  const ranges = await api.folding.apl.provideFoldingRanges(model, {}, { isCancellationRequested: false });
-  return Array.from(ranges, ({ start, end }) => [start, end]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const ranges = await api.folding.apl.provideFoldingRanges(model, {}, {
+    isCancellationRequested: false,
+  });
+  return Array.from(
+    ranges,
+    ({ start, end }) => [start, end],
+  ).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 test('Select folds its whole block and keeps Case, CaseList, and Else branches', async () => {

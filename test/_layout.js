@@ -4,7 +4,8 @@
 
 /**
  * What the collector reads from the running app.
- * @typedef {{left:number, top:number, width:number, height:number}} Rect  CSS px in the window's viewport.
+ * @typedef {{left:number, top:number, width:number, height:number}} Rect
+ *   CSS px in the window's viewport.
  * @typedef {{
  *   id: string,
  *   kind: 'session'|'editor'|'tracer'|'wse'|'dbg',
@@ -133,7 +134,11 @@ const COLUMN_WIDTH = 220;
 const minSize = (model) => {
   const docked = model.panes.some((p) => p.kind === 'editor' && !p.floating);
   return {
-    width: WSE_WIDTH * +!!model.prefs.wse + DBG_WIDTH * +!!model.prefs.dbg + COLUMN_WIDTH * (1 + +docked),
+    width: WSE_WIDTH
+      * +!!model.prefs.wse
+      + DBG_WIDTH
+      * +!!model.prefs.dbg
+      + COLUMN_WIDTH * (1 + +docked),
     height: MIN_HEIGHT,
   };
 };
@@ -142,7 +147,17 @@ const initialModel = (prefs) => {
   const p = { ...DEFAULT_PREFS };
   for (const k of Object.keys(prefs || {})) p[k] = !!prefs[k];
   return {
-    prefs: p, panes: [], maximised: null, size: { width: 1000, height: 700 }, si: 0, step: 0, focus: null, bugLatch: {},
+    prefs: p,
+    panes: [],
+    maximised: null,
+    size: {
+      width: 1000,
+      height: 700,
+    },
+    si: 0,
+    step: 0,
+    focus: null,
+    bugLatch: {},
   };
 };
 
@@ -151,7 +166,10 @@ const clamp = (model) => {
   const min = minSize(model);
   return {
     ...model,
-    size: { width: Math.max(model.size.width, min.width), height: Math.max(model.size.height, min.height) },
+    size: {
+      width: Math.max(model.size.width, min.width),
+      height: Math.max(model.size.height, min.height),
+    },
   };
 };
 
@@ -175,7 +193,11 @@ const reveal = (m, id) => {
 
 const apply = (model, action) => {
   const m = {
-    ...model, prefs: { ...model.prefs }, panes: model.panes.map((p) => ({ ...p })), size: { ...model.size }, bugLatch: { ...model.bugLatch },
+    ...model,
+    prefs: { ...model.prefs },
+    panes: model.panes.map((p) => ({ ...p })),
+    size: { ...model.size },
+    bugLatch: { ...model.bugLatch },
   };
   const id = `${action.type === 'openTracer' ? 'tr' : 'ed'}${model.step}`;
   m.step = model.step + 1;
@@ -356,7 +378,8 @@ const checkWindow = (w, model, platform, isMain, out) => {
     } else if (SIZED.has(p.kind) && (width < MIN_PANE - SIZE_TOL || height < MIN_PANE - SIZE_TOL)) {
       out.push(`${at}: pane ${p.id} too small (${width}x${height})`);
     }
-    if (p.monaco && (Math.abs(p.monaco.width - width) > SIZE_TOL || Math.abs(p.monaco.height - height) > SIZE_TOL)) {
+    if (p.monaco && (Math.abs(p.monaco.width - width) > SIZE_TOL
+      || Math.abs(p.monaco.height - height) > SIZE_TOL)) {
       out.push(`${at}: monaco layout ${p.monaco.width}x${p.monaco.height} differs from pane ${p.id} ${width}x${height}`);
     }
   }
@@ -375,7 +398,8 @@ const checkWindow = (w, model, platform, isMain, out) => {
     if (largestGap(visible.map((p) => [p.rect.top - (p.above || 0), bottom(p.rect)])) > GAP_TOL) out.push(`${at}: empty row between panes`);
     const bottomSlack = ide.chrome.sbar ? SBAR_ALLOWANCE : EDGE_TOL;
     if (minLeft > EDGE_TOL || Math.abs(maxRight - w.width) > EDGE_TOL
-      || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL || maxBottom < w.height - bottomSlack) {
+      || minTop < -EDGE_TOL || maxBottom > w.height + EDGE_TOL
+      || maxBottom < w.height - bottomSlack) {
       out.push(`${at}: IDE does not fill the viewport ${w.width}x${w.height}`
         + ` (panes span ${minLeft},${minTop} to ${maxRight},${maxBottom})`);
     }
@@ -438,7 +462,8 @@ const check = (snapshot, model, previous) => {
         out.push(`focus: activeElement is in ${owner.ide.activeElementPane} not ${model.focus}`);
       }
       if (owner.focused === false) {
-        // No Tauride window has the OS focus: another application took it, which is not a Ride fault.
+        // No Tauride window has the OS focus: another application took it, which is not a Ride
+        // fault.
         out.push(visibleWins.every((w) => w.focused === false)
           ? `os focus lost to another application (expected ${owner.label} for ${model.focus})`
           : `focus: window ${owner.label} is not focused for ${model.focus}`);
@@ -470,9 +495,11 @@ const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.te
   || /does not fill the viewport/.test(message)
   || /panes (session and \S+|\S+ and session) overlap/.test(message);
 const KNOWN_BUGS = [
-  // Reproducer: '#204 a docked tracer opening while the session is maximised resizes the session pane'.
+  // Reproducer: '#204 a docked tracer opening while the session is maximised resizes the session
+  // pane'.
   { issue: 204, matches: (message, model) => !!model.bugLatch[204] && sessionSizeSymptom(message) },
-  // Reproducer: '#205 closing the docked tracer while the session is maximised leaves the session at its old size'.
+  // Reproducer: '#205 closing the docked tracer while the session is maximised leaves the session
+  // at its old size'.
   { issue: 205, matches: (message, model) => !!model.bugLatch[205] && sessionSizeSymptom(message) },
   // Reproducer: '#207 a floating tracer window keeps the OS focus after a stop'.
   {
@@ -486,7 +513,9 @@ const KNOWN_BUGS = [
     matches: (message, model) => !!model.bugLatch.focusGesture && /^focus: activeElement is in null not /.test(message),
   },
 ];
-const withoutKnownBugs = (messages, model) => messages.filter((x) => !KNOWN_BUGS.some((b) => b.matches(x, model)));
+const withoutKnownBugs = (messages, model) => messages.filter(
+  (x) => !KNOWN_BUGS.some((b) => b.matches(x, model)),
+);
 
 module.exports = {
   KNOWN_BUGS,

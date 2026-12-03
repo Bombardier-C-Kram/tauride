@@ -36,7 +36,9 @@ nativeTest('interpreter startup exit reports the actual native alert and cleans 
     try { await app.stop(); } finally {
       if (previous === undefined) delete process.env.RIDE_TEST_DYALOG;
       else process.env.RIDE_TEST_DYALOG = previous;
-      if (error && error.startupDiagnosticsDirectory) fs.rmSync(error.startupDiagnosticsDirectory, { recursive: true, force: true });
+      if (error && error.startupDiagnosticsDirectory) {
+        fs.rmSync(error.startupDiagnosticsDirectory, { recursive: true, force: true });
+      }
       fs.rmSync(directory, { recursive: true, force: true });
     }
   }

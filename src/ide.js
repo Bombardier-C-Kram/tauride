@@ -328,7 +328,8 @@ D.IDE = function IDE(opts = {}) {
       const ae = document.activeElement;
       const fi = fw._findInput;
       const fr = fw._replaceInput.inputBox;
-      if (ae === fi.inputBox.inputElement || ae === fr.inputElement) { // find or replace fields focused?
+      // find or replace fields focused?
+      if (ae === fi.inputBox.inputElement || ae === fr.inputElement) {
         D.util.insert(ae, s);
         ae.dispatchEvent(new Event('input', { bubbles: true }));
       } else { // something else has focus, insert into window
@@ -1018,7 +1019,10 @@ D.IDE = function IDE(opts = {}) {
         return;
       }
       D.util.optionsDialog(x, (r) => {
-        if (D.ide !== ide || !ide.connected || ide.dead || (input && ide.inputOperation !== input)) return;
+        if (D.ide !== ide || !ide.connected || ide.dead
+          || (input && ide.inputOperation !== input)) {
+          return;
+        }
         if (input) input.reply = r;
         D.send('ReplyOptionsDialog', { index: r, token: x.token });
       });

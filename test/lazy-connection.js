@@ -11,8 +11,11 @@ test('connection screen opens Preferences on first use without startup helper we
     return !!node && !node.hidden && !!node.getClientRects().length;
   }));
   t.false(await c.execute(() => !!document.getElementById('splash')));
-  t.deepEqual(await c.execute(async () => (await window.__TAURI__.webviewWindow.getAllWebviewWindows())
-    .map((win) => win.label)), ['main']);
+  t.deepEqual(
+    await c.execute(async () => (await window.__TAURI__.webviewWindow.getAllWebviewWindows())
+      .map((win) => win.label)),
+    ['main'],
+  );
   await c.execute(() => D.commands.PRF());
   await c.waitUntil(
     () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),

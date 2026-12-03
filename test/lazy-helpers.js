@@ -174,7 +174,10 @@ test('first interpreter string dialog is delivered and reused without a duplicat
   );
   await c.execute(() => document.querySelector('#gd_btns button').click());
   await c.switchToWindow(main);
-  await c.waitUntil(() => c.execute(() => window.lazyDialogReplies.length === 1), { timeout: 10000 });
+  await c.waitUntil(
+    () => c.execute(() => window.lazyDialogReplies.length === 1),
+    { timeout: 10000 },
+  );
   t.deepEqual(await c.execute(() => window.lazyDialogReplies[0]), { token: 14101, value: 'first' });
   await c.execute(() => D.ide.handlers.StringDialog({
     title: 'Second request',
@@ -190,7 +193,10 @@ test('first interpreter string dialog is delivered and reused without a duplicat
   );
   await c.execute(() => document.querySelector('#gd_btns button').click());
   await c.switchToWindow(main);
-  await c.waitUntil(() => c.execute(() => window.lazyDialogReplies.length === 2), { timeout: 10000 });
+  await c.waitUntil(
+    () => c.execute(() => window.lazyDialogReplies.length === 2),
+    { timeout: 10000 },
+  );
   t.deepEqual(await labels(c), [main, dialog].sort());
 });
 
@@ -242,7 +248,10 @@ test('dialog replies stay with their session when two owners request one concurr
   );
   await c.execute(() => document.querySelector('#gd_btns button').click());
   await c.switchToWindow(second);
-  await c.waitUntil(() => c.execute(() => window.secondDialogReplies.length === 1), { timeout: 10000 });
+  await c.waitUntil(
+    () => c.execute(() => window.secondDialogReplies.length === 1),
+    { timeout: 10000 },
+  );
   t.deepEqual(await c.execute(() => window.secondDialogReplies[0]), { token: 14112, value: 'owner two' });
   await c.switchToWindow(first);
   t.deepEqual(await c.execute(() => window.firstDialogReplies), []);
@@ -253,7 +262,10 @@ test('dialog replies stay with their session when two owners request one concurr
   );
   await c.execute(() => document.querySelector('#gd_btns button').click());
   await c.switchToWindow(first);
-  await c.waitUntil(() => c.execute(() => window.firstDialogReplies.length === 1), { timeout: 10000 });
+  await c.waitUntil(
+    () => c.execute(() => window.firstDialogReplies.length === 1),
+    { timeout: 10000 },
+  );
   t.deepEqual(await c.execute(() => window.firstDialogReplies[0]), { token: 14111, value: 'owner one' });
 });
 

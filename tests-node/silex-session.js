@@ -45,7 +45,11 @@ function session() {
     Date: Clock,
     window: {},
     toastr: { error() {} },
-    setTimeout: (callback, delay) => { nextId += 1; timers.set(nextId, { callback, delay }); return nextId; },
+    setTimeout: (callback, delay) => {
+      nextId += 1;
+      timers.set(nextId, { callback, delay });
+      return nextId;
+    },
     clearTimeout: (id) => timers.delete(id),
   });
   // rd() throttles to one run per 20ms: advance the clock and fire what it scheduled.

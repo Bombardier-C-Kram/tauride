@@ -57,7 +57,9 @@ async function captureSends(c) {
 }
 
 async function settle(c) {
-  await c.execute(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await c.execute(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
 }
 
 nativeTest('Mac defaults fix the object and expose editing actions through real keystrokes', async (t) => {

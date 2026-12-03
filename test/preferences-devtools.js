@@ -16,7 +16,10 @@ test('physical F12 opens Preferences DevTools without opening Session DevTools',
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => D.commands.PRF());
-  await c.waitUntil(async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)), { timeout: 10000 });
+  await c.waitUntil(
+    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+    { timeout: 10000 },
+  );
   const preferences = await c.execute(() => D.prf_bw.win.label);
   await c.switchToWindow(preferences);
   await (await c.$('#prf_dlg')).waitForDisplayed();
@@ -42,7 +45,9 @@ test('physical F12 opens Preferences DevTools without opening Session DevTools',
   );
   await keys(c, Key.Escape);
   await c.waitUntil(
-    async () => c.execute(async () => !(await window.__TAURI__.window.getCurrentWindow().isVisible())),
+    async () => c.execute(
+      async () => !(await window.__TAURI__.window.getCurrentWindow().isVisible()),
+    ),
     { timeout: 10000, timeoutMsg: 'Escape could not close Preferences after F12' },
   );
 });

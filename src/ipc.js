@@ -184,7 +184,9 @@
     };
     const connected = (kind, socket) => {
       const state = pending[kind];
-      if (!state || state.connected || !socket || socket.label !== state.helper.win.label) return false;
+      if (!state || state.connected || !socket || socket.label !== state.helper.win.label) {
+        return false;
+      }
       state.helper.socket = socket;
       state.connected = true;
       clearTimeout(state.timer);

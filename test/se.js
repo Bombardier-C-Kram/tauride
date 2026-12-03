@@ -7,13 +7,18 @@ const {
 tfw.init({ src: 'se', interpreter: true });
 
 async function waitForLines(c, expected) {
-  await c.waitUntil(async () => JSON.stringify(await c.execute(sessionLastLines, expected.length)) === JSON.stringify(expected), {
+  await c.waitUntil(async () => JSON.stringify(
+    await c.execute(sessionLastLines, expected.length),
+  ) === JSON.stringify(expected), {
     timeout: 10000, timeoutMsg: `Session did not produce ${JSON.stringify(expected)}`,
   });
 }
 
 async function waitForPrompt(c) {
-  await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1), { timeout: 10000 });
+  await c.waitUntil(
+    async () => c.execute(() => D.ide.wins[0].promptType === 1),
+    { timeout: 10000 },
+  );
 }
 
 test(

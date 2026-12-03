@@ -50,7 +50,10 @@ function load(mac = true, overrides = {}, tauri = false) {
       CtrlCmd: 2048, WinCtrl: 256, Shift: 1024, Alt: 512,
     },
     editor: {
-      registerCommand(id, run) { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; },
+      registerCommand(id, run) {
+        handlers.set(id, run);
+        return { dispose: () => handlers.delete(id) };
+      },
       addKeybindingRules(rules) {
         const entries = rules.map((rule) => {
           if (rule.command.startsWith('-')) { removed.push(rule.command.slice(1)); return {}; }
@@ -155,7 +158,11 @@ function load(mac = true, overrides = {}, tauri = false) {
         add() { this.owner.duplicate = true; },
       },
     });
-    const spans = (keys) => keys.map((key) => { const node = span(key); node.classList.owner = node; return node; });
+    const spans = (keys) => keys.map((key) => {
+      const node = span(key);
+      node.classList.owner = node;
+      return node;
+    });
     const table = {
       set innerHTML(html) {
         cells.length = 0;
@@ -168,7 +175,8 @@ function load(mac = true, overrides = {}, tauri = false) {
         }
       },
       querySelectorAll: () => cells.flatMap((cell) => cell.keys),
-      getElementsByClassName: () => cells.flatMap((cell) => cell.keys).filter((key) => key.duplicate),
+      getElementsByClassName: () => cells.flatMap((cell) => cell.keys)
+        .filter((key) => key.duplicate),
     };
     const q = {
       tbl_wr: table, prnt: {}, rst_all: {}, sc: { value: '' }, sc_clr: {}, defined: {},
@@ -252,7 +260,13 @@ test('Session Close follows removal, rebinding and reset while editor and tracer
   session.focus(false);
   for (const tc of [false, true]) {
     let closed = 0;
-    const editor = api.pane(tc ? 5 : 4, { tc, CLS: api.D.Ed.prototype.CLS, onClose() { closed += 1; } });
+    const editor = api.pane(tc ? 5 : 4, {
+      tc,
+      CLS: api.D.Ed.prototype.CLS,
+      onClose() {
+        closed += 1;
+      },
+    });
     api.D.mapKeys(editor.w); editor.press(cmdW);
     assert.equal(closed, 1, 'editor/tracer Close still calls its existing onClose');
     assert.equal(api.closes.length, 3, 'editor/tracer Close cannot close the Session window');
@@ -270,7 +284,10 @@ test('Session Close retains cancellation, spawned Exit, external Disconnect and 
     api.D.wm = { current: () => ({ native: {} }) };
     api.D.el = {};
     api.D.prf.sqp(1);
-    api.context.$.confirm = (message, title, callback) => { prompts.push(message); callback(answer); };
+    api.context.$.confirm = (message, title, callback) => {
+      prompts.push(message);
+      callback(answer);
+    };
     api.context.process = { env: {} };
     api.context.document = { title: 'Session Close' };
     api.context.setTimeout = (callback) => callback();
@@ -357,7 +374,9 @@ test('Mac defaults change only the agreed commands; Windows/Linux defaults and P
   const old = {
     FX: [], SI: [], SC: ['Ctrl+F'], RP: [], QCP: [], TGC: [], RD: ['NumPad_Divide'], WI: ['Ctrl+PauseBreak'],
   };
-  for (const [command, keys] of Object.entries(old)) assert.deepEqual(plain(other.cmds.find((entry) => entry[0] === command)[2]), keys);
+  for (const [command, keys] of Object.entries(old)) {
+    assert.deepEqual(plain(other.cmds.find((entry) => entry[0] === command)[2]), keys);
+  }
   assert.deepEqual(plain(mac.cmds.filter((entry) => /^PF/.test(entry[0]))), plain(other.cmds.filter((entry) => /^PF/.test(entry[0]))));
 });
 
@@ -414,9 +433,14 @@ test('Fix dispatch applies only to writable editors, including variables, and fi
   const stale = api.pane(5, { FX() { throw new Error('stale pane received Fix'); } }); stale.focus(false);
   assert.equal(typeof api.D.runFocusedCommand, 'function');
   api.D.runFocusedCommand('FX'); assert.equal(fixes, 1);
-  for (const change of [{ tc: true }, { isReadOnly: true }, { isReadOnlyEntity: true }, { id: 0 }]) {
+  for (const change of [{ tc: true }, { isReadOnly: true }, {
+    isReadOnlyEntity: true,
+  }, { id: 0 }]) {
     const original = {
-      id: editor.w.id, tc: editor.w.tc, isReadOnly: editor.w.isReadOnly, isReadOnlyEntity: editor.w.isReadOnlyEntity,
+      id: editor.w.id,
+      tc: editor.w.tc,
+      isReadOnly: editor.w.isReadOnly,
+      isReadOnlyEntity: editor.w.isReadOnlyEntity,
     };
     Object.assign(editor.w, change); api.D.runFocusedCommand('FX'); Object.assign(editor.w, original);
     assert.equal(fixes, 1);
@@ -475,7 +499,11 @@ test('Electron helper focus rejects stale editor focus while diagnostic Find kee
     getCurrentWindow: () => ({ id: current }),
     BrowserWindow: {
       getFocusedWindow: () => ({
-        id: focused, webContents: { getURL: () => url, executeJavaScript: (code) => scripts.push(code) },
+        id: focused,
+        webContents: {
+          getURL: () => url,
+          executeJavaScript: (code) => scripts.push(code),
+        },
       }),
     },
   };

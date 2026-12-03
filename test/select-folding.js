@@ -70,7 +70,8 @@ for (const tracer of [false, true]) {
     }, token);
     await c.waitUntil(async () => {
       const ranges = await foldingState(c);
-      return ranges.find((r) => r[0] === 1)?.[2] === false && ranges.find((r) => r[0] === 3)?.[2] === true;
+      return ranges.find((r) => r[0] === 1)?.[2] === false
+        && ranges.find((r) => r[0] === 3)?.[2] === true;
     }, { timeout: 10000, timeoutMsg: 'Unfolding outer Select lost the inner collapsed state' });
 
     await c.execute(async (id) => D.ide.wins[id].me.getAction('editor.foldAll').run(), token);
@@ -97,7 +98,10 @@ for (const tracer of [false, true]) {
         const ranges = await foldingState(c);
         return [1, 2, 3, 4].every((line) => ranges.find((r) => r[0] === line)?.[2] === false);
       }, { timeout: 10000, timeoutMsg: 'Trace highlight did not reveal its folded Select ancestors' });
-      t.is(await c.execute((id) => D.ide.wins[id].hlDecorations[0].range.startLineNumber, token), 5);
+      t.is(
+        await c.execute((id) => D.ide.wins[id].hlDecorations[0].range.startLineNumber, token),
+        5,
+      );
     }
   });
 }

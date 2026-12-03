@@ -51,7 +51,7 @@ async function runLine(c, expression, output) {
   await c.waitUntil(async () => c.execute((expected) => {
     const se = D.ide.wins[0];
     return window.cvhPromptCycle.ready
-      && se.lines.slice(window.cvhPromptCycle.firstNewLine).some((line) => line.text.trim() === expected);
+&& se.lines.slice(window.cvhPromptCycle.firstNewLine).some((line) => line.text.trim() === expected);
   }, output), { timeout: 10000, timeoutMsg: `Interpreter did not print ${output}` });
 }
 
@@ -99,7 +99,10 @@ test('clear preserves an unsent multirow draft, recall, workspace and interprete
       range: new monaco.Range(last, 1, last, model.getLineMaxColumn(last)),
       text: '      cvhValue+2\n      cvhValue+3',
     }]);
-    se.me.setPosition({ lineNumber: model.getLineCount(), column: model.getLineMaxColumn(model.getLineCount()) });
+    se.me.setPosition({
+      lineNumber: model.getLineCount(),
+      column: model.getLineMaxColumn(model.getLineCount()),
+    });
   });
   const before = await session(c);
   t.true(before.text.includes('old-visible-history-86'));

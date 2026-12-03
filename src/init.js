@@ -85,8 +85,9 @@ const Console = console;
           const target = win.me.getTargetAtClientPoint(e.clientX, e.clientY);
           const line = target && target.position && target.position.lineNumber;
           let id = null;
-          if (line && D.ide.floating && D.errorHelpTarget) id = await D.errorHelpTarget(win.id, line);
-          else if (line && D.agent) id = D.agent.errorAt(win.id, line);
+          if (line && D.ide.floating && D.errorHelpTarget) {
+            id = await D.errorHelpTarget(win.id, line);
+          } else if (line && D.agent) id = D.agent.errorAt(win.id, line);
           if (id != null) {
             cmitems.unshift({
               label: 'Explain This Error…',

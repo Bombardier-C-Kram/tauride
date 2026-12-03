@@ -23,8 +23,12 @@ const start = async (t, prefs = {}) => {
   await app.start();
   const c = app.client;
   const all = { ...DEFAULT_PREFS, ...prefs };
-  await c.execute((p) => { D.prf.indentOnOpen(0); for (const k of Object.keys(p)) D.prf[k](p[k]); }, all);
-  // Native input goes to the window with the OS focus, which cannot be observed without a window manager.
+  await c.execute((p) => {
+    D.prf.indentOnOpen(0);
+    for (const k of Object.keys(p)) D.prf[k](p[k]);
+  }, all);
+  // Native input goes to the window with the OS focus, which cannot be observed without a window
+  // manager.
   if (focusObservable()) {
     await c.waitUntil(() => c.execute(async () => {
       await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
@@ -63,7 +67,9 @@ const verify = async (t, ctx, label) => {
 const paneOf = (snap, id) => snap.windows[0].ide.panes.find((p) => p.id === id);
 
 const centreOf = (c, selector, text) => c.execute((sel, name) => {
-  const el = [...document.querySelectorAll(sel)].find((e) => name == null || e.textContent.trim() === name);
+  const el = [
+    ...document.querySelectorAll(sel),
+  ].find((e) => name == null || e.textContent.trim() === name);
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -104,7 +110,8 @@ const dropPoint = async (c, side) => {
   return { x: r.left + r.width * at[0], y: r.top + r.height * at[1] };
 };
 
-// The window rect once three samples 200 ms apart agree: a window still being positioned moves under the pointer.
+// The window rect once three samples 200 ms apart agree: a window still being positioned moves
+// under the pointer.
 const stableRect = async (c) => {
   let last = [];
   let rect;
@@ -312,7 +319,9 @@ nativeTest('title bar drag moves floating window', async (t) => {
   near(t, moved.width, rect.width, 2, 'the window width is unchanged');
   near(t, moved.height, rect.height, 2, 'the window height is unchanged');
   const after = await verify(t, ctx, 'after the drag');
-  const [a, b] = [before, after].map((snap) => snap.windows.find((x) => x.label === label).ide.panes[0]);
+  const [a, b] = [before, after].map(
+    (snap) => snap.windows.find((x) => x.label === label).ide.panes[0],
+  );
   t.is(b.text, a.text, 'the editor text is unchanged');
   t.deepEqual(b.selection, a.selection, 'the selection is unchanged');
 });

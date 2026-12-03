@@ -122,7 +122,9 @@ const connect = (spec, onEvent) => new Promise((resolve, reject) => {
   let buf = '';
   let fatal;
   let connected = false;
-  const sock = target.path ? net.createConnection(target.path) : net.createConnection(target.port, target.host);
+  const sock = target.path
+    ? net.createConnection(target.path)
+    : net.createConnection(target.port, target.host);
   // Decoded before splitting on \n, so a chunk boundary inside a multibyte APL char is harmless.
   sock.setEncoding('utf8');
   const fail = (e) => {

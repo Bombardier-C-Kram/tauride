@@ -926,7 +926,9 @@
         defaultPath: x.value,
         properties: props || [],
       };
-      const v = window.__RIDE__ ? (await D.el.dialog.showOpenDialog(options)).filePaths : D.el.dialog.showOpenDialogSync(options);
+      const v = window.__RIDE__
+        ? (await D.el.dialog.showOpenDialog(options)).filePaths
+        : D.el.dialog.showOpenDialogSync(options);
       if (v && v.length && x.isConnected && sel === owner) {
         [x.value] = v;
         D.util.elastic(x);

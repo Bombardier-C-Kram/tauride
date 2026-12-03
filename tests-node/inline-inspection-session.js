@@ -18,7 +18,12 @@ function load() {
     }
   }
   class Selection extends Range {
-    constructor(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn) {
+    constructor(
+      selectionStartLineNumber,
+      selectionStartColumn,
+      positionLineNumber,
+      positionColumn,
+    ) {
       super(selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn);
       Object.assign(this, {
         selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn,
@@ -85,10 +90,15 @@ function session(api, dirty = true) {
   const me = {
     getModel: () => model,
     getValue: () => value,
-    getPosition: () => ({ lineNumber: selections[0].positionLineNumber, column: selections[0].positionColumn }),
+    getPosition: () => ({
+      lineNumber: selections[0].positionLineNumber,
+      column: selections[0].positionColumn,
+    }),
     getSelections: () => selections,
     setSelections: (s) => { selections = s; },
-    setPosition: (p) => { selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)]; },
+    setPosition: (p) => {
+      selections = [new api.Selection(p.lineNumber, p.column, p.lineNumber, p.column)];
+    },
     executeEdits(_, edits, s) {
       edits.forEach((e) => {
         const a = offset(e.range.startLineNumber, e.range.startColumn);
@@ -156,11 +166,20 @@ test('inspection availability follows ranged protocol highlights and authoritati
   }
   api.ide.promptType = 1;
   for (const property of ['dead', 'inputOperation']) {
-    api.ide[property] = {}; assert.equal(api.ide.canInspectInline(), false, property); reject(); api.ide[property] = null;
+    api.ide[property] = {};
+    assert.equal(api.ide.canInspectInline(), false, property);
+    reject();
+    api.ide[property] = null;
   }
   api.ide.pending = ['later']; assert.equal(api.ide.canInspectInline(), false); reject(); api.ide.pending = [];
-  api.ide.connected = false; assert.equal(api.ide.canInspectInline(), false); reject(); api.ide.connected = true;
-  api.ide.quiescent = () => false; assert.equal(api.ide.canInspectInline(), false); reject(); api.ide.quiescent = () => true;
+  api.ide.connected = false;
+  assert.equal(api.ide.canInspectInline(), false);
+  reject();
+  api.ide.connected = true;
+  api.ide.quiescent = () => false;
+  assert.equal(api.ide.canInspectInline(), false);
+  reject();
+  api.ide.quiescent = () => true;
   ed.entityType = 1;
   ed.HIGHLIGHT = {
     lineStart: 1, lineEnd: 1, colStart: 0, colEnd: 0,
@@ -404,7 +423,10 @@ test('partial and chunked inspection output remain separate from the preserved d
 test('primitive execution cannot cancel inspection draft preservation while a command is pending', () => {
   const api = load(); const se = session(api); const ed = tracer(api);
   Object.assign(api.ide, {
-    pasteSources: new Set(), pasteStarts: new Map(), pasteFinishes: new Map(), saveRequests: new Map(),
+    pasteSources: new Set(),
+    pasteStarts: new Map(),
+    pasteFinishes: new Map(),
+    saveRequests: new Map(),
   });
   const text = source('src/ide.js');
   vm.runInNewContext(text.slice(text.indexOf('  if (!ide.floating)'), text.indexOf('  // The interpreter')), { ide: api.ide, D: api.D });
@@ -419,7 +441,10 @@ test('existing ide.exec inspection commands preserve drafts through the authorit
   for (const command of [']IT.Left', ']it.pright', ' ]It.Function -aplan ']) {
     const api = load(); const se = session(api); tracer(api);
     Object.assign(api.ide, {
-      pasteSources: new Set(), pasteStarts: new Map(), pasteFinishes: new Map(), saveRequests: new Map(),
+      pasteSources: new Set(),
+      pasteStarts: new Map(),
+      pasteFinishes: new Map(),
+      saveRequests: new Map(),
     });
     const text = source('src/ide.js');
     vm.runInNewContext(text.slice(text.indexOf('  if (!ide.floating)'), text.indexOf('  ide.host =')), {
@@ -435,7 +460,10 @@ test('existing ide.exec inspection commands preserve drafts through the authorit
   }
   const api = load(); const se = session(api); tracer(api);
   Object.assign(api.ide, {
-    pasteSources: new Set(), pasteStarts: new Map(), pasteFinishes: new Map(), saveRequests: new Map(),
+    pasteSources: new Set(),
+    pasteStarts: new Map(),
+    pasteFinishes: new Map(),
+    saveRequests: new Map(),
   });
   const text = source('src/ide.js');
   vm.runInNewContext(text.slice(text.indexOf('  if (!ide.floating)'), text.indexOf('  ide.host =')), {

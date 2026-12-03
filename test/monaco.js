@@ -27,7 +27,9 @@ test('monaco session executes input and expands APL prefix characters', async (t
     me.trigger('keyboard', 'type', { text: 'a' });
   });
   await c.waitUntil(async () => (await c.execute(sessionLastLines, 1))[0] === '      ⍺');
-  t.true(await c.execute(() => D.ide.wins[0].me.getOption(monaco.editor.EditorOption.readOnly) === false));
+  t.true(await c.execute(
+    () => D.ide.wins[0].me.getOption(monaco.editor.EditorOption.readOnly) === false,
+  ));
 });
 
 test('monaco colours compact APLAN keys consistently in editors and Session', async (t) => {
@@ -74,7 +76,9 @@ test('monaco colours compact APLAN keys consistently in editors and Session', as
       const model = D.ide.wins[win].me.getModel();
       const tokens = monaco.editor.tokenize(model.getValue(), model.getLanguageId());
       return model.getLinesContent().flatMap((line, i) => [...line.matchAll(/a: ?input/g)].map((match) => {
-        const scopeAt = (offset) => tokens[i].filter((token) => token.offset <= offset).at(-1)?.type;
+        const scopeAt = (offset) => tokens[i].filter(
+          (token) => token.offset <= offset,
+        ).at(-1)?.type;
         return [scopeAt(match.index), scopeAt(match.index + 1), scopeAt(line.indexOf('input', match.index))];
       }));
     }, id);

@@ -5,7 +5,11 @@ exports.resolveDyalog = resolveDyalog;
 exports.readClipboard = readClipboard;
 async function nativeInput(client, command, args) {
   try {
-    return await client.execute((name, options) => window.__TAURI_INTERNALS__.invoke(name, options), command, args);
+    return await client.execute(
+      (name, options) => window.__TAURI_INTERNALS__.invoke(name, options),
+      command,
+      args,
+    );
   } catch (error) { throw new Error(error.message); }
 }
 exports.keys = async (client, ...keys) => nativeInput(client, 'ui_test_keys', { keys });

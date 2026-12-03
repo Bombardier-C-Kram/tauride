@@ -19,8 +19,8 @@ const wait = (c, fn, message, ...args) => c.waitUntil(
   { timeout: TIMEOUT, interval: 100, timeoutMsg: message },
 );
 
-const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived && D.ide.promptType === 1
-  && !D.ide.inputOperation && D.ide.quiescent());
+const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived
+  && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent());
 
 const tokenOf = (state, id) => {
   if (id === 'session') return '0';
@@ -48,7 +48,10 @@ const inHolder = async (app, token, fn, ...args) => {
   try {
     for (const h of handles) {
       await c.switchToWindow(h);
-      const has = await c.execute((t) => !!(window.D && D.ide && D.ide.wins[t] && D.ide.wins[t].container), token);
+      const has = await c.execute(
+        (t) => !!(window.D && D.ide && D.ide.wins[t] && D.ide.wins[t].container),
+        token,
+      );
       if (has) return { handle: h, result: await c.execute(fn, token, ...args) };
     }
     return null;
@@ -106,9 +109,13 @@ const readIde = (ids) => {
           left: 0, top: 0, width: 0, height: 0,
         },
         monaco: isActive ? { width: info.width, height: info.height } : null,
-        above: isActive && stack ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
+        above: isActive && stack
+          ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top
+          : 0,
         text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
-        selection: sel ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn] : null,
+        selection: sel
+          ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn]
+          : null,
         toolbar: null,
       };
       // Editors and tracers have a toolbar; it is only measurable in the active tab, and inline
@@ -130,7 +137,9 @@ const readIde = (ids) => {
         rect: isActive ? rectOf(el) : {
           left: 0, top: 0, width: 0, height: 0,
         },
-        above: isActive && stack ? el.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top : 0,
+        above: isActive && stack
+          ? el.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top
+          : 0,
         monaco: null,
         text: '',
         selection: null,
@@ -237,7 +246,8 @@ const settle = async (app) => {
 
 const execLine = (c, line) => c.execute((s) => D.ide.exec([s], 0), line);
 
-// The editor window `name` is open and has text focus, or the tracer window `name` is open. Resolves to its token.
+// The editor window `name` is open and has text focus, or the tracer window `name` is open.
+// Resolves to its token.
 const awaitEditor = async (app, name, tracer) => {
   const c = app.client;
   let token = null;
@@ -366,7 +376,9 @@ const run = async (app, model, action, io) => {
           await c.switchToWindow(found.handle);
           try { await (await c.$(`[data-layout-close="${token}"]`)).click(); } finally { await c.switchToWindow(state.main); }
         } else {
-          found = await inHolder(app, token, (t, cmd) => { D.commands[cmd](D.ide.wins[t].me); }, action.via);
+          found = await inHolder(app, token, (t, cmd) => {
+            D.commands[cmd](D.ide.wins[t].me);
+          }, action.via);
           if (!found) throw new Error(`pane ${action.id} has no window`);
         }
         await gone([token]);
@@ -381,7 +393,9 @@ const run = async (app, model, action, io) => {
     case 'maximise': {
       if (model.maximised && model.maximised !== action.id) await perform(app, model, { type: 'restore' }, io);
       const token = tokenOf(state, action.id);
-      const found = await inHolder(app, token, (t) => { D.ide.wins[t].container.parent.parent.toggleMaximise(); });
+      const found = await inHolder(app, token, (t) => {
+        D.ide.wins[t].container.parent.parent.toggleMaximise();
+      });
       if (!found) throw new Error(`pane ${action.id} has no window`);
       await c.switchToWindow(found.handle);
       try {
@@ -392,7 +406,9 @@ const run = async (app, model, action, io) => {
     case 'restore': {
       if (!model.maximised) break;
       const token = tokenOf(state, model.maximised);
-      const found = await inHolder(app, token, () => { D.ide.gl._maximisedItem && D.ide.gl._maximisedItem.toggleMaximise(); });
+      const found = await inHolder(app, token, () => {
+        D.ide.gl._maximisedItem && D.ide.gl._maximisedItem.toggleMaximise();
+      });
       if (!found) throw new Error(`pane ${model.maximised} has no window`);
       await c.switchToWindow(found.handle);
       try {
@@ -408,7 +424,9 @@ const run = async (app, model, action, io) => {
         ({ handle } = found);
       }
       await c.switchToWindow(handle);
-      try { await c.setWindowRect(null, null, action.width, action.height); } finally { await c.switchToWindow(state.main); }
+      try {
+        await c.setWindowRect(null, null, action.width, action.height);
+      } finally { await c.switchToWindow(state.main); }
       break;
     }
     case 'focus': {
@@ -468,7 +486,9 @@ const sessionCheck = async (app, model) => {
     if (model.panes.some((p) => p.floating)) {
       const floating = model.panes.find((p) => p.floating);
       before = await mark();
-      const found = await inHolder(app, tokenOf(state, floating.id), (t) => { D.commands.BXQ(D.ide.wins[t].me); });
+      const found = await inHolder(app, tokenOf(state, floating.id), (t) => {
+        D.commands.BXQ(D.ide.wins[t].me);
+      });
       if (!found) out.push(`pane ${floating.id} has no window to run BXQ from`);
       else {
         await wait(

@@ -10,7 +10,10 @@ const { TauriApplication } = require('./_tauri');
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
 const posixTest = process.platform === 'win32' ? test.skip : test;
 const macTest = process.platform === 'darwin' ? test : test.skip;
-const wait = (c, predicate, ...args) => c.waitUntil(() => c.execute(predicate, ...args), { timeout: 10000 });
+const wait = (c, predicate, ...args) => c.waitUntil(
+  () => c.execute(predicate, ...args),
+  { timeout: 10000 },
+);
 
 async function ready(c) {
   await wait(c, () => D.ide && D.ide.connected && D.ide.promptReceived && D.ide.promptType === 1

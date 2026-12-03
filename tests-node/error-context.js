@@ -297,7 +297,12 @@ test('capture waits for a nonbusy prompt after delayed error output', async () =
 
 test('formal arguments precede locals and previews use the uniquely highlighted tracer', async () => {
   let seen;
-  const { c, snapshot } = setup({ preview: async (names, token) => { seen = { names, token }; return []; } });
+  const { c, snapshot } = setup({
+    preview: async (names, token) => {
+      seen = { names, token };
+      return [];
+    },
+  });
   snapshot({
     windows: [{
       token: 1, name: 'Other', kind: 'tracer', text: ['Other;x'],
@@ -381,7 +386,11 @@ test('a delayed current execution stack reply is included within the capture dea
 for (const command of ['SetThread', 'SetSIStack']) {
   test(`${command} invalidates pending previews and preserves historical context`, async () => {
     let release;
-    const { c, snapshot } = setup({ preview: () => new Promise((resolve) => { release = resolve; }) });
+    const { c, snapshot } = setup({
+      preview: () => new Promise((resolve) => {
+        release = resolve;
+      }),
+    });
     snapshot({
       windows: [{
         token: 7, name: 'Fn', kind: 'tracer', text: ['r←Fn arg;temp'], currentLine: 1,

@@ -144,8 +144,16 @@ test('tracer context menu exposes the same grouped inline actions and a captured
   const start = source.indexOf('    D.createContextMenu =');
   vm.runInContext(source.slice(start, source.indexOf('    D.createContextMenu(window);', start)), context);
   const el = {};
-  const win = { tc: true, me: { getSelection: () => ({ isEmpty: () => true }) }, session: { get: () => false } };
-  const open = () => el.oncontextmenu({ preventDefault() {}, stopPropagation() {}, target: { classList: { contains: () => false } } });
+  const win = {
+    tc: true,
+    me: { getSelection: () => ({ isEmpty: () => true }) },
+    session: { get: () => false },
+  };
+  const open = () => el.oncontextmenu({
+    preventDefault() {},
+    stopPropagation() {},
+    target: { classList: { contains: () => false } },
+  });
   D.createContextMenu(el, win);
   open();
   const menu = Menu.popup.items.find((item) => item.label === 'Inline Tracing');
@@ -241,7 +249,11 @@ function htmlMenuDOM() {
 
     toggleClass() { return this; }
 
-    attr(name, value) { if (value === undefined) return this.attributes[name]; this.attributes[name] = value; return this; }
+    attr(name, value) {
+      if (value === undefined) return this.attributes[name];
+      this.attributes[name] = value;
+      return this;
+    }
 
     css() { return this; }
 

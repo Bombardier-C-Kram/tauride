@@ -54,7 +54,9 @@
     // changes and visibility in order.
     const sizing = new Map();
     const sizingOf = (label) => {
-      if (!sizing.has(label)) sizing.set(label, { min: null, pending: null, queue: Promise.resolve() });
+      if (!sizing.has(label)) {
+        sizing.set(label, { min: null, pending: null, queue: Promise.resolve() });
+      }
       return sizing.get(label);
     };
     const settle = () => new Promise((r) => { setTimeout(r, 300); });
@@ -141,7 +143,13 @@
 
       contentBounds() {
         return this.ready
-          .then(() => Promise.all([this.ww.innerPosition(), this.ww.innerSize(), this.ww.scaleFactor()]))
+          .then(
+            () => Promise.all([
+              this.ww.innerPosition(),
+              this.ww.innerSize(),
+              this.ww.scaleFactor(),
+            ]),
+          )
           .then(([p, s, f]) => {
             const lp = p.toLogical(f);
             const ls = s.toLogical(f);
@@ -190,7 +198,9 @@
         nextId += 1;
         const label = labelOf(id);
         const show = o.show !== false;
-        sizingOf(label).min = o.minWidth && o.minHeight ? new LogicalSize(o.minWidth, o.minHeight) : null;
+        sizingOf(label).min = o.minWidth && o.minHeight
+          ? new LogicalSize(o.minWidth, o.minHeight)
+          : null;
         pageLoad(label);
         const ww = new (WebviewWindow())(label, {
           url: appUrl(typeof url === 'function' ? url(id) : url),
@@ -231,7 +241,10 @@
             }
             const f = m.scaleFactor;
             return {
-              x: m.position.x / f, y: m.position.y / f, width: m.size.width / f, height: m.size.height / f,
+              x: m.position.x / f,
+              y: m.position.y / f,
+              width: m.size.width / f,
+              height: m.size.height / f,
             };
           });
       },

@@ -1,4 +1,5 @@
-// Pre-provider baseline: protocol and prompt assertions stay unchanged; the client version follows package.json.
+// Pre-provider baseline: protocol and prompt assertions stay unchanged; the client version follows
+// package.json.
 const fs = require('node:fs');
 const clientVersion = require('../package.json').version;
 
@@ -32,7 +33,9 @@ module.exports = ({
     // serde_json's default map serialization sorts object keys recursively.
     const ordered = (value) => (Array.isArray(value) ? value.map(ordered)
       : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value);
-    const expectedSnapshots = snapshots.map((snapshot) => JSON.stringify(ordered(JSON.parse(snapshot))));
+    const expectedSnapshots = snapshots.map(
+      (snapshot) => JSON.stringify(ordered(JSON.parse(snapshot))),
+    );
     const actual = fs.readFileSync(`${fake.executable}.requests`, 'utf8').trim().split('\n').map(JSON.parse);
     let cwd;
     actual.forEach((request) => {

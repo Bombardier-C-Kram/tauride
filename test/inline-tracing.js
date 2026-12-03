@@ -54,7 +54,9 @@ async function aspectToolbar(c, id) {
     return {
       hidden: getComputedStyle(toolbar).display === 'none',
       top: parseFloat(getComputedStyle(content).top),
-      fillsPane: Math.abs(content.getBoundingClientRect().height - w.dom.getBoundingClientRect().height) < 1,
+      fillsPane: Math.abs(
+        content.getBoundingClientRect().height - w.dom.getBoundingClientRect().height,
+      ) < 1,
     };
   }, id);
 }
@@ -67,7 +69,10 @@ async function inspect(c, command, special, expected) {
     return !!(w && w.me && !w.firstOpen && D.ide.canInspectInline()
       && (text == null || w.me.getValue().trim() === text));
   }, special, expected == null ? null : expected);
-  return c.execute((kind) => Object.values(D.ide.wins).find((w) => w.specialWindow === kind).id, special);
+  return c.execute(
+    (kind) => Object.values(D.ide.wins).find((w) => w.specialWindow === kind).id,
+    special,
+  );
 }
 
 test('inline views reuse live values, preserve drafts and retain tracer focus after function formatting', async (t) => {
@@ -158,7 +163,9 @@ test('inline views reuse live values, preserve drafts and retain tracer focus af
     );
   }
   const values = await c.execute(() => Object.fromEntries(Object.values(D.ide.wins)
-    .filter((w) => w.specialWindow >= 16 && w.specialWindow <= 24).map((w) => [w.specialWindow, w.me.getValue().trim()])));
+    .filter(
+      (w) => w.specialWindow >= 16 && w.specialWindow <= 24,
+    ).map((w) => [w.specialWindow, w.me.getValue().trim()])));
   t.deepEqual(values, {
     16: '10', 17: '6', 18: '<no value>', 19: '+', 20: '2', 21: '3', 22: '6', 23: '<no value>', 24: '×',
   });
@@ -177,7 +184,10 @@ test('Next Primitive enters inline mode in a named function', async (t) => {
   await keys(c, 'inline119', Key.Control, Key.Enter);
   await wait(c, () => Object.values(D.ide.wins).some((w) => w.tc && w.HIGHLIGHT));
   t.false(await c.execute(() => D.ide.canInspectInline()), 'ordinary tracing is not inline tracing');
-  await c.execute(() => { const w = Object.values(D.ide.wins).find((x) => x.tc); D.commands.IT(w.me); });
+  await c.execute(() => {
+    const w = Object.values(D.ide.wins).find((x) => x.tc);
+    D.commands.IT(w.me);
+  });
   await wait(c, () => D.ide.canInspectInline());
   t.is(
     await c.execute(() => Object.values(D.ide.wins).find((w) => w.tc).entityType),
@@ -256,7 +266,10 @@ nativeTest('native inspections follow ready and busy session focus and reject he
     await window.__TAURI__.event.listen('ui-test-inline-menu-barrier', () => { window.inlineMenuBarrier = true; });
   });
   await c.execute(() => D.commands.ABT());
-  await c.waitUntil(async () => (await c.getWindowHandles()).length > handles.length, { timeout: 10000 });
+  await c.waitUntil(
+    async () => (await c.getWindowHandles()).length > handles.length,
+    { timeout: 10000 },
+  );
   const helper = (await c.getWindowHandles()).find((handle) => !handles.includes(handle));
   await c.switchToWindow(helper); await focus(c);
   await nativeItem(c, 'ITR', false, true, first);
@@ -278,7 +291,10 @@ nativeTest('native inspection from a floating tracer reaches its owning interpre
     for (const handle of await c.getWindowHandles()) {
       if (handle === first) continue;
       await c.switchToWindow(handle);
-      if (await c.execute((token) => !!(D.ide && D.ide.wins[token] && D.ide.wins[token].HIGHLIGHT), id)) {
+      if (await c.execute(
+        (token) => !!(D.ide && D.ide.wins[token] && D.ide.wins[token].HIGHLIGHT),
+        id,
+      )) {
         floating = handle; return true;
       }
     }
@@ -295,7 +311,9 @@ nativeTest('native inspection from a floating tracer reaches its owning interpre
   );
   await c.switchToWindow(first);
   await wait(c, () => Object.values(D.ide.wins).some((w) => w.specialWindow === 17));
-  const aspectId = await c.execute(() => Object.values(D.ide.wins).find((w) => w.specialWindow === 17).id);
+  const aspectId = await c.execute(
+    () => Object.values(D.ide.wins).find((w) => w.specialWindow === 17).id,
+  );
   let aspectHandle;
   await c.waitUntil(async () => {
     for (const handle of await c.getWindowHandles()) {
@@ -322,7 +340,11 @@ nativeTest('native inspection from a floating tracer reaches its owning interpre
   await c.execute((token) => D.ide.wins[token].focus(), aspectId);
   await nativeItem(c, 'IT', true, true, first);
   await c.switchToWindow(floating);
-  await wait(c, (token) => D.ide.wins[token].HIGHLIGHT.colStart === 4 && D.ide.wins[token].me.hasTextFocus(), id);
+  await wait(
+    c,
+    (token) => D.ide.wins[token].HIGHLIGHT.colStart === 4 && D.ide.wins[token].me.hasTextFocus(),
+    id,
+  );
   t.true(await c.execute(async () => {
     const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;

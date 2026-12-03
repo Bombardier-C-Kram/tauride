@@ -17,7 +17,12 @@ async function rendered(c, text, colour, id = 13101) {
         lines: me.getModel().getLinesContent(),
         tokens: monaco.editor.tokenize(me.getValue(), me.getModel().getLanguageId()),
         rendered: [...me.getDomNode().querySelectorAll('.view-line span')]
-          .map((span) => [span.textContent, span.className, getComputedStyle(span).color, span.getBoundingClientRect().width]),
+          .map((span) => [
+            span.textContent,
+            span.className,
+            getComputedStyle(span).color,
+            span.getBoundingClientRect().width,
+          ]),
       };
     }, id);
     throw new Error(`${error.message}: ${JSON.stringify(state)}`);
@@ -62,7 +67,9 @@ for (const [language, name] of [['apl', 'multilineSyntax'], ['aplan', 'multiline
       D.ide.wins[13101].me.layout({ width: 700, height: 300 });
     }, language);
     t.deepEqual(await c.execute(() => [D.ide.wins[0], D.ide.wins[13101]]
-      .map((win) => win.me.getModel().getOptions().bracketPairColorizationOptions.enabled)), [false, false]);
+      .map(
+        (win) => win.me.getModel().getOptions().bracketPairColorizationOptions.enabled,
+      )), [false, false]);
     await rendered(c, ')', 'rgb(32, 64, 208)');
     await rendered(c, "'literal'", 'rgb(144, 48, 160)');
     await rendered(c, '⍝ comment', 'rgb(32, 128, 48)');
@@ -171,9 +178,13 @@ test('tradfn locals and dfn arguments repaint when the active theme changes', as
     const rgb = (hex) => `rgb(${hex.match(/../g).map((value) => parseInt(value, 16)).join(', ')})`;
     await rendered(c, 'local', rgb(local));
     await c.waitUntil(
-      () => c.execute((expected) => [...D.ide.wins[13101].me.getDomNode()
-        .querySelectorAll('.view-line span')].some((span) => span.textContent.includes('⍵')
-        && span.getBoundingClientRect().width && getComputedStyle(span).color === expected), rgb(dfn)),
+      () => c.execute(
+        (expected) => [...D.ide.wins[13101].me.getDomNode().querySelectorAll('.view-line span')]
+          .some((span) => span.textContent.includes('⍵')
+            && span.getBoundingClientRect().width
+            && getComputedStyle(span).color === expected),
+        rgb(dfn),
+      ),
       { timeout: 10000, timeoutMsg: `Dfn argument did not repaint in ${name}` },
     );
   }
@@ -214,7 +225,11 @@ test('indentation preferences preserve syntax colours in Session and normal and 
   for (const indent of [4, 2, 6]) {
     await c.execute((value) => D.prf.indent(value), indent);
     t.deepEqual(
-      await c.execute(() => [0, 13101, 13104].map((id) => D.ide.wins[id].me.getModel().getOptions().bracketPairColorizationOptions.enabled)),
+      await c.execute(
+        () => [0, 13101, 13104].map(
+          (id) => D.ide.wins[id].me.getModel().getOptions().bracketPairColorizationOptions.enabled,
+        ),
+      ),
       [false, false, false],
       `indent ${indent} retains model configuration`,
     );

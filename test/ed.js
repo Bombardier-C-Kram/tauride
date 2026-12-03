@@ -7,13 +7,31 @@ const {
 tfw.init({ src: 'ed', interpreter: true });
 
 async function waitForEditor(c) {
-  await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins).some((w) => w !== D.ide.wins[0] && !w.firstOpen && w.me && w.me.getModel() && w.me.getLayoutInfo().width > 0 && w.me.hasTextFocus() && w.dom.contains(document.activeElement) && D.ide.focusedWin === w)), {
+  await c.waitUntil(async () => c.execute(
+    () => Object.values(D.ide.wins).some(
+      (w) => w !== D.ide.wins[0]
+        && !w.firstOpen
+        && w.me
+        && w.me.getModel()
+        && w.me.getLayoutInfo().width > 0
+        && w.me.hasTextFocus()
+        && w.dom.contains(document.activeElement)
+        && D.ide.focusedWin === w,
+    ),
+  ), {
     timeout: 10000, timeoutMsg: 'Editor did not become ready',
   });
 }
 
 async function waitForPrompt(c) {
-  await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1 && D.ide.wins[0].me.hasTextFocus() && D.ide.wins[0].dom.contains(document.activeElement)), { timeout: 10000 });
+  await c.waitUntil(
+    async () => c.execute(
+      () => D.ide.wins[0].promptType === 1
+        && D.ide.wins[0].me.hasTextFocus()
+        && D.ide.wins[0].dom.contains(document.activeElement),
+    ),
+    { timeout: 10000 },
+  );
 }
 
 async function executeExpression(c, expression) {

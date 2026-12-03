@@ -58,7 +58,11 @@
       v.context && 'copy',
       'close',
     ].filter(Boolean);
-    const render = (change) => { view = { ...view, ...change }; view.actions = actionsFor(view); io.render(view); };
+    const render = (change) => {
+      view = { ...view, ...change };
+      view.actions = actionsFor(view);
+      io.render(view);
+    };
     const invokeQuiet = (cmd, args) => Promise.resolve(io.invoke(cmd, args)).catch(() => {});
     const cancel = async () => {
       sequence += 1;
@@ -221,7 +225,9 @@
         docs.textContent = v.provider ? `${v.provider.name} setup guide` : 'Provider setup guide';
         disclosure.textContent = `Requesting an explanation sends relevant code, the error and available values to ${v.provider ? v.provider.name : 'your selected provider'}. Suggestions are shown for review.${v.provider && v.provider.enforces_no_tools ? ' The provider is prevented from using tools; suggestions are never executed.' : ' Tauride cannot prevent this provider from using tools or taking actions.'}`;
         docs.hidden = !v.setup || v.setup === 'ready' || !v.provider || !v.provider.docs_url;
-        Object.entries(buttons).forEach(([name, button]) => { button.hidden = !v.actions.includes(name); });
+        Object.entries(buttons).forEach(([name, button]) => {
+          button.hidden = !v.actions.includes(name);
+        });
         if (opening) { previousFocus = document.activeElement; panel.focus(); }
         if (!v.open && previousFocus) { previousFocus.focus(); previousFocus = null; }
       },
@@ -234,7 +240,9 @@
     action('close', 'Close', () => controller.close());
     panel.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); controller.close(); } });
     document.body.appendChild(panel);
-    if (D.agent && D.agent.onErrorChange) D.agent.onErrorChange((info) => { if (!info) controller.close(); });
+    if (D.agent && D.agent.onErrorChange) {
+      D.agent.onErrorChange((info) => { if (!info) controller.close(); });
+    }
     window.addEventListener('pagehide', () => controller.close());
     return controller;
   };

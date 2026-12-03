@@ -76,7 +76,10 @@ function utility(dialog) {
   const context = vm.createContext({
     $,
     window: { __RIDE__: true },
-    D: { el: { dialog }, wm: { main: () => ({ native: { id: 1 } }), current: () => ({ native: { id: 12 } }) } },
+    D: {
+      el: { dialog },
+      wm: { main: () => ({ native: { id: 1 } }), current: () => ({ native: { id: 12 } }) },
+    },
   });
   vm.runInContext(text.slice(text.indexOf('  $.alert ='), text.lastIndexOf('\n}')), context);
   return $;
@@ -137,7 +140,9 @@ test('Session close waits for consent and coalesces repeated requests', () => {
 });
 
 test('Session consent cannot act on a replaced, disconnected or dead interpreter', () => {
-  for (const invalidate of [(api) => { api.D.ide = {}; }, (api) => { api.ide.connected = false; }, (api) => { api.ide.dead = true; }]) {
+  for (const invalidate of [(api) => {
+    api.D.ide = {};
+  }, (api) => { api.ide.connected = false; }, (api) => { api.ide.dead = true; }]) {
     const api = closing(true);
     api.window.onbeforeunload({}); invalidate(api); api.questions[0](1);
     assert.deepEqual(api.sent, []);
@@ -184,8 +189,10 @@ test('dirty editor close coalesces consent and preserves Save, Discard and Cance
 });
 
 test('late editor responses cannot save a removed or disconnected editor', () => {
-  for (const invalidate of [(ed) => { delete ed.ide.wins[4]; }, (ed) => { ed.ide.connected = false; },
-    (ed) => { ed.ide.dead = true; }, (ed) => { ed.me.getModel = () => null; }]) {
+  for (const invalidate of [(ed) => {
+    delete ed.ide.wins[4];
+  }, (ed) => { ed.ide.connected = false; },
+  (ed) => { ed.ide.dead = true; }, (ed) => { ed.me.getModel = () => null; }]) {
     const api = editorClose(); api.close(); invalidate(api.ed); api.answers[0](0);
     assert.deepEqual(api.actions, []);
   }
@@ -218,7 +225,16 @@ test('file selection cannot target a replaced or disconnected Session', async ()
 test('global quit coalesces consent, cancellation and service failure allow retry', async () => {
   const answers = []; const rejected = []; let quits = 0;
   const D = {
-    mac: true, ide: { connected: true }, prf: { sqp: () => true }, el: { app: { quit: () => { quits += 1; } } },
+    mac: true,
+    ide: { connected: true },
+    prf: { sqp: () => true },
+    el: {
+      app: {
+        quit: () => {
+          quits += 1;
+        },
+      },
+    },
   };
   const text = source('src/init.js');
   vm.runInNewContext(text.slice(text.indexOf('    if (!D.quit && window.__RIDE__'), text.indexOf('    if (!D.quit) D.quit')), {
@@ -226,7 +242,12 @@ test('global quit coalesces consent, cancellation and service failure allow retr
     window: { __RIDE__: true },
     document: { title: 'Session' },
     console: { error() {} },
-    $: { confirm: (_, __, answer) => { answers.push(answer); return new Promise((resolve, reject) => rejected.push(reject)); } },
+    $: {
+      confirm: (_, __, answer) => {
+        answers.push(answer);
+        return new Promise((resolve, reject) => rejected.push(reject));
+      },
+    },
   });
   D.quit(); D.quit(); assert.equal(answers.length, 1); assert.equal(quits, 0);
   answers[0](0); D.quit(); assert.equal(answers.length, 2);
@@ -292,13 +313,17 @@ test('interpreter dialog responses cannot cross Session or input-operation bound
   for (const method of ['OptionsDialog', 'TaskDialog']) {
     for (const stale of ['replaced', 'disconnected', 'dead', 'input']) {
       if (method === 'TaskDialog' && stale === 'input') continue;
-      const ide = { connected: true, saveRequests: new Map(), inputOperation: {} }; const input = ide.inputOperation;
+      const ide = { connected: true, saveRequests: new Map(), inputOperation: {} };
+      const input = ide.inputOperation;
       let answer; const sent = [];
       const D = {
         ide,
         send: (...args) => sent.push(args),
         util: {
-          optionsDialog: (_, callback) => { answer = callback; }, taskDialog: (_, callback) => { answer = callback; },
+          optionsDialog: (_, callback) => {
+            answer = callback;
+          },
+          taskDialog: (_, callback) => { answer = callback; },
         },
       };
       const text = source('src/ide.js');
