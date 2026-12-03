@@ -204,9 +204,10 @@ jobs:
         id: build-test-app
         run: npm run test:build
 
-      # bash runs with pipefail, so tee does not hide a failing suite. The
-      # screen is 24-bit and wide enough for the layout suites.
+      # An explicit `shell: bash` runs with pipefail, so tee does not hide a
+      # failing suite. The screen is 24-bit and wide enough for the layout suites.
       - name: Interpreter UI suite
+        shell: bash
         env:
           RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
         run: |
@@ -215,6 +216,7 @@ jobs:
 
       - name: Layout suites
         if: ${{ !cancelled() && steps.build-test-app.outcome == 'success' }}
+        shell: bash
         env:
           RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride
         run: |
