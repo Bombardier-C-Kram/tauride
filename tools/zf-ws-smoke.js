@@ -66,11 +66,22 @@ const main = async () => {
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const problems = [];
   let cdp;
+  let err = '';
+  cp.stderr.on('data', (x) => { err += x; });
+  // Settles once, when Chrome has ended or could not be started.
+  const exited = new Promise((r) => {
+    cp.once('error', (e) => { err += `cannot run ${chrome}: ${e.message}\n`; r(); });
+    cp.once('close', () => { r(); });
+  });
+  const running = () => cp.exitCode === null && cp.signalCode === null && cp.pid !== undefined;
   const cleanup = async () => {
     if (cdp) cdp.close();
-    const exited = new Promise((r) => { cp.on('close', r); });
-    cp.kill();
-    await exited;
+    if (running()) {
+      cp.kill();
+      const t = setTimeout(() => { if (running()) cp.kill('SIGKILL'); }, 5000);
+      await exited;
+      clearTimeout(t);
+    }
     await srv.close();
     fs.rmSync(profile, {
       recursive: true, force: true, maxRetries: 10, retryDelay: 100,
@@ -79,18 +90,22 @@ const main = async () => {
 
   try {
     const wsUrl = await new Promise((ok, no) => {
-      let err = '';
-      const t = setTimeout(() => { no(new Error('Chrome did not announce DevTools')); }, WAIT_MS);
-      cp.on('error', (e) => { clearTimeout(t); no(new Error(`cannot run ${chrome}: ${e.message}`)); });
-      cp.stderr.on('data', (x) => {
-        err += x;
+      const t = setTimeout(() => { no(new Error(`Chrome did not announce DevTools\n${err}`)); }, WAIT_MS);
+      const look = () => {
         const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
         if (m) { clearTimeout(t); ok(m[1]); }
-      });
+      };
+      cp.stderr.on('data', look);
+      exited.then(() => { clearTimeout(t); no(new Error(`Chrome ended before DevTools was available\n${err}`)); });
+      look();
     });
     const { port } = new URL(wsUrl);
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = targets.find((t) => t.type === 'page');
+    let page;
+    for (let end = Date.now() + WAIT_MS; !page; await sleep(50)) {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      page = targets.find((t) => t.type === 'page');
+      if (!page && Date.now() > end) throw new Error('Chrome has no page target');
+    }
     cdp = await connectCdp(page.webSocketDebuggerUrl);
     cdp.on((method, p) => {
       if (method === 'Runtime.exceptionThrown') {
@@ -134,7 +149,7 @@ const main = async () => {
 
     await cdp.send('Page.navigate', { url: base });
     await connected('connection and session prompt');
-    srv.received.length || await srv.waitFor((m) => m.command === 'Connect');
+    await srv.waitFor((m) => m.command === 'Connect');
     await until('banner in session', `${sessionText}.includes("Fake Dyalog APL")`);
     step('handshake, identification and session prompt');
 

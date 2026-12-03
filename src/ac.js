@@ -89,7 +89,7 @@
           // With autocompletion off, edits must never raise the popup (Backspace re-triggers it below).
           if (D.prf.autocompletion() === 'off') return;
           const swc = me.getContribution('editor.contrib.suggestController');
-          const sw = swc && swc.widget.value; // swc: null once the editor is disposed
+          const sw = swc && swc.widget && swc.widget.value; // swc: null once the editor is disposed
           if (!sw) return;
           const swv = swc.model.state > 0;
           const r = e.changes[0].range;

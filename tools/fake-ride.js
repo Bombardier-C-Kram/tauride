@@ -87,7 +87,8 @@ const repliesFor = (script, command, payload) => {
   return rule ? rule.reply : [];
 };
 
-const listen = ({ dir, script, host = '127.0.0.1' }) => new Promise((resolve, reject) => {
+const listen = ({ dir: given, script, host = '127.0.0.1' }) => new Promise((resolve, reject) => {
+  const dir = path.resolve(given);
   const received = [];
   const notServed = [];
   const sockets = new Set();
@@ -107,7 +108,7 @@ const listen = ({ dir, script, host = '127.0.0.1' }) => new Promise((resolve, re
     fs.createReadStream(f).pipe(res);
   });
 
-  server.on('upgrade', (req, socket) => {
+  server.on('upgrade', (req, socket, head) => {
     const key = req.headers['sec-websocket-key'];
     if (!key) { socket.destroy(); return; }
     const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
@@ -117,7 +118,7 @@ const listen = ({ dir, script, host = '127.0.0.1' }) => new Promise((resolve, re
     socket.on('error', () => {});
     const send = (s) => { socket.write(textFrame(s)); };
     let pending = Buffer.alloc(0);
-    socket.on('data', (chunk) => {
+    const onData = (chunk) => {
       let parsed;
       try { parsed = parseFrames(Buffer.concat([pending, chunk])); } catch (e) { socket.destroy(); return; }
       pending = parsed.rest;
@@ -131,12 +132,16 @@ const listen = ({ dir, script, host = '127.0.0.1' }) => new Promise((resolve, re
           if (line) send(line);
           return;
         }
-        const [command, payload] = JSON.parse(s);
+        let command;
+        let payload;
+        try { [command, payload] = JSON.parse(s); } catch (e) { socket.destroy(); return; }
         received.push({ command, payload });
         repliesFor(script, command, payload).forEach(([c, p]) => { send(JSON.stringify([c, p])); });
         check();
       });
-    });
+    };
+    socket.on('data', onData);
+    if (head && head.length) onData(head);
   });
 
   server.on('error', reject);
