@@ -275,6 +275,10 @@ jobs:
       # Loads the bundle in the runner's preinstalled Chrome.
       - run: node tools/zf-smoke.js _/zf
 
+      # The same bundle against a fake RIDE WebSocket server: connect, execute
+      # a line, an editor round trip and a preference across a reload.
+      - run: node tools/zf-ws-smoke.js _/zf
+
       - uses: actions/upload-artifact@v6
         with:
           name: tauride-zf
