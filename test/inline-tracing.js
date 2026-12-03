@@ -143,7 +143,7 @@ test('inline views reuse live values, preserve drafts and retain tracer focus af
   });
   const formats = await c.execute(() => window.inlineFormats);
   await c.execute((id) => { D.ide.wins[id].focus(); D.commands.IT(D.ide.wins[id].me); }, ids[16]);
-  await wait(c, (count) => {
+  await wait(c, () => {
     const right = Object.values(D.ide.wins).find((w) => w.specialWindow === 17);
     const fn = Object.values(D.ide.wins).find((w) => w.specialWindow === 19);
     return right.me.getValue().trim() === '6'
@@ -209,7 +209,7 @@ test('missing monadic operands remain valid inline views', async (t) => {
   t.true(await c.execute(() => D.ide.canInspectInline()), 'no operand is not unsupported inline tracing');
 });
 
-async function nativeItem(c, command, enabled, dispatch = false, owner) {
+async function nativeItem(c, command, enabled, dispatch, owner) {
   let id;
   await c.waitUntil(async () => {
     try {
@@ -288,8 +288,7 @@ nativeTest('native inspection from a floating tracer reaches its owning interpre
   const id = await beginInline(c, true);
   let floating;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === first) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== first)) {
       await c.switchToWindow(handle);
       if (await c.execute(
         (token) => !!(D.ide && D.ide.wins[token] && D.ide.wins[token].HIGHLIGHT),
@@ -316,8 +315,8 @@ nativeTest('native inspection from a floating tracer reaches its owning interpre
   );
   let aspectHandle;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === first || handle === second || handle === floating) continue;
+    const known = [first, second, floating];
+    for (const handle of (await c.getWindowHandles()).filter((h) => !known.includes(h))) {
       await c.switchToWindow(handle);
       if (await c.execute((token) => !!(D.ide && D.ide.wins[token] && D.ide.wins[token].me.getValue().trim() === '3'), aspectId)) {
         aspectHandle = handle; return true;

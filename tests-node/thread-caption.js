@@ -47,7 +47,7 @@ function load() {
     const end = source.indexOf(`    ${next}(`, start);
     return vm.runInContext(`({${source.slice(start, end)}}).${name}`, context);
   }
-  const status = handler('InterpreterStatus', 'ReplyFormatCode');
+  const interpreterStatus = handler('InterpreterStatus', 'ReplyFormatCode');
   const unknownStart = source.indexOf('    UnknownCommand(');
   const unknownEnd = source.indexOf('\n  };', unknownStart);
   const unknown = vm.runInContext(`({${source.slice(unknownStart, unknownEnd)}}).UnknownCommand`, context);
@@ -55,7 +55,7 @@ function load() {
     ide,
     document,
     captions,
-    status,
+    status: interpreterStatus,
     unknown,
     renderTemplate(value) { title = value; ide.updTitle(); },
   };

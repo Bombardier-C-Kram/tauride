@@ -24,13 +24,13 @@ test('preferences discover providers, retain separate drafts, and save the whole
       } return target[key];
     },
   });
-  const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) values[key] = args[0]; return values[key] === undefined ? '' : values[key]; }; } });
+  const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) [values[key]] = args; return values[key] === undefined ? '' : values[key]; }; } });
   const D = { prf_tabs: {}, prf };
   const window = { __RIDE__: true, __TAURI_INTERNALS__: { invoke: async (cmd) => { assert.equal(cmd, 'companion_providers'); return providers; } } };
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/prf_code'), 'utf8'), {
     D, J: { code: q }, window, document: { createElement: () => ({}) },
   });
-  D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => setImmediate(r));
+  D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => { setImmediate(r); });
   assert.deepEqual(nodes.provider.children.map((n) => n.value), ['codex', 'other']);
   assert.equal(nodes.provider_executable.value, '/codex'); nodes.provider_model.value = 'second';
   nodes.provider.value = 'other'; nodes.provider.onchange();
@@ -56,13 +56,13 @@ test('loading preferences preserves invalid stored types for validation', async 
         } return target[key];
       },
     });
-    const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) values[key] = args[0]; return values[key] === undefined ? '' : values[key]; }; } });
+    const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) [values[key]] = args; return values[key] === undefined ? '' : values[key]; }; } });
     const D = { prf_tabs: {}, prf };
     const window = { __RIDE__: true, __TAURI_INTERNALS__: { invoke: async () => providers } };
     vm.runInNewContext(fs.readFileSync(require.resolve('../src/prf_code'), 'utf8'), {
       D, J: { code: q }, window, document: { createElement: () => ({}) },
     });
-    D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => setImmediate(r));
+    D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => { setImmediate(r); });
     // Native input elements coerce assigned values to strings. Validation must retain the raw map.
     nodes.provider_executable.value = String(nodes.provider_executable.value);
     nodes.provider_model.value = String(nodes.provider_model.value);
@@ -91,13 +91,13 @@ test('preferences show, keep and save arguments only for a provider that takes t
       } return target[key];
     },
   });
-  const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) values[key] = args[0]; return values[key] === undefined ? '' : values[key]; }; } });
+  const prf = new Proxy({}, { get(_, key) { return (...args) => { if (args.length) [values[key]] = args; return values[key] === undefined ? '' : values[key]; }; } });
   const D = { prf_tabs: {}, prf };
   const window = { __RIDE__: true, __TAURI_INTERNALS__: { invoke: async () => withArgs } };
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/prf_code'), 'utf8'), {
     D, J: { code: q }, window, document: { createElement: () => ({}) },
   });
-  D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => setImmediate(r));
+  D.prf_tabs.code.init(); D.prf_tabs.code.load(); await new Promise((r) => { setImmediate(r); });
   assert.equal(nodes.provider_argsrow.hidden, true, 'Codex takes no arguments');
   nodes.provider.value = 'command'; nodes.provider.onchange();
   assert.equal(nodes.provider_argsrow.hidden, false);

@@ -8,7 +8,7 @@ const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
 
 const root = path.resolve(__dirname, '..');
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const active = new Set();
 
 function resolveDyalog(env = process.env) {
@@ -69,7 +69,7 @@ async function freePort() {
   });
   const { port } = server.address();
   await new Promise(
-    (resolve, reject) => server.close((error) => (error ? reject(error) : resolve())),
+    (resolve, reject) => { server.close((error) => (error ? reject(error) : resolve())); },
   );
   return port;
 }
@@ -180,8 +180,8 @@ function validateStartupSnapshot(snapshot) {
     || typeof snapshot.windowManager !== 'boolean' || typeof snapshot.splashVisible !== 'boolean'
     || typeof snapshot.connectionVisible !== 'boolean'
     || !Number.isSafeInteger(snapshot.activeTabs) || snapshot.activeTabs < 0
-    || !(snapshot.session === null || snapshot.session && typeof snapshot.session.promptType === 'number'
-      && typeof snapshot.session.model === 'boolean')) {
+    || !(snapshot.session === null || (snapshot.session && typeof snapshot.session.promptType === 'number'
+      && typeof snapshot.session.model === 'boolean'))) {
     throw new Error('Invalid startup snapshot from WebDriver');
   }
   return snapshot;
@@ -228,7 +228,7 @@ class TauriApplication {
       phase: this.startupPhase,
       elapsedMs: Date.now() - this.startupStartedAt,
       phaseElapsedMs: Date.now() - this.startupPhaseAt,
-      pid: this.child && this.child.pid || null,
+      pid: (this.child && this.child.pid) || null,
       running: this.isRunning(),
       exitCode: this.child && this.child.exitCode,
       signalCode: this.child && this.child.signalCode,
@@ -245,20 +245,22 @@ class TauriApplication {
     while ((newline = this.startupStderr.indexOf('\n')) >= 0) {
       const line = this.startupStderr.slice(0, newline);
       this.startupStderr = this.startupStderr.slice(newline + 1);
-      if (line.length > 20000 || !line.startsWith('[ui-test-dialog] ')) continue;
-      let dialog;
-      try { dialog = JSON.parse(line.slice('[ui-test-dialog] '.length)); } catch (_) { continue; }
-      if (!dialog || typeof dialog.message !== 'string') continue;
-      this.nativeDialog = dialog;
-      // A test that provokes a startup dialog names the one it expects.
-      const expected = this.options.expectStartupDialog;
-      if (!(expected && expected.test(dialog.message))) {
-        this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}${
-          dialog.detail ? `\n${dialog.detail}` : ''}`);
-        this.reportNativeDialog(this.nativeDialogError);
+      let dialog = null;
+      if (line.length <= 20000 && line.startsWith('[ui-test-dialog] ')) {
+        try { dialog = JSON.parse(line.slice('[ui-test-dialog] '.length)); } catch (_) { dialog = null; }
       }
-      this.startupStderr = '';
-      return;
+      if (dialog && typeof dialog.message === 'string') {
+        this.nativeDialog = dialog;
+        // A test that provokes a startup dialog names the one it expects.
+        const expected = this.options.expectStartupDialog;
+        if (!(expected && expected.test(dialog.message))) {
+          this.nativeDialogError = new Error(`Unexpected native dialog during startup: ${dialog.message}${
+            dialog.detail ? `\n${dialog.detail}` : ''}`);
+          this.reportNativeDialog(this.nativeDialogError);
+        }
+        this.startupStderr = '';
+        return;
+      }
     }
     this.startupStderr = this.startupStderr.slice(-20000);
   }
@@ -370,6 +372,7 @@ class TauriApplication {
       if (spawnError) throw spawnError;
       this.markStartupPhase('WebDriver status readiness');
       await waitForStatus(port, this.child, this.options.timeout, () => this.checkStartupDialog());
+      // eslint-disable-next-line global-require -- webdriverio is loaded only when a session starts
       const { remote } = require('webdriverio');
       this.markStartupPhase('WebDriver session creation');
       this.client = await this.startupRead(() => remote({
@@ -427,8 +430,7 @@ class TauriApplication {
   async refreshOwned() {
     if (!this.client || !this.isRunning()) return;
     const pids = await this.client.execute(async () => window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'));
-    for (const pid of pids) {
-      if (this.owned.some((owned) => owned.pid === pid)) continue;
+    for (const pid of pids.filter((id) => !this.owned.some((owned) => owned.pid === id))) {
       try { this.owned.push(await processes.track(pid)); } catch (error) {
         if (!/exited before it could be tracked/.test(error.message)) throw error;
       }

@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const text = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
+// eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
 const silexCore = require(path.join(root, 'src/silex.js'));
 
 function session() {

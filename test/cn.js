@@ -46,13 +46,13 @@ test(
     const c = app.client;
     await (await c.$('#cn_neu')).click();
 
-    const fav_name = await c.$('#cn_fav_name');
+    const favName = await c.$('#cn_fav_name');
     const favs = await c.$('#cn_favs .list_sel .name');
 
-    t.is(await fav_name.getValue(), '');
+    t.is(await favName.getValue(), '');
     await favs.waitForExist();
     t.is(await favs.getText(), 'unnamed');
-    await setFieldValue(c, fav_name, 'myFav');
+    await setFieldValue(c, favName, 'myFav');
     t.is(await favs.getText(), 'myFav');
     t.true(JSON.parse(fs.readFileSync(path.join(app.userData, 'Ride-4.8', 'connections.json'), 'utf8'))
       .some((connection) => connection.name === 'myFav'));
@@ -71,17 +71,17 @@ test(
     const cln = await c.$('#cn_cln');
     await cln.click();
 
-    const fav_name = await c.$('#cn_fav_name');
+    const favName = await c.$('#cn_fav_name');
     let favs = await c.$('#cn_favs .list_sel .name');
 
-    t.is(await fav_name.getValue(), 'myFav (copy)');
+    t.is(await favName.getValue(), 'myFav (copy)');
     await favs.waitForExist();
     t.is(await favs.getText(), 'myFav (copy)');
-    await setFieldValue(c, fav_name, 'myCopy');
+    await setFieldValue(c, favName, 'myCopy');
     t.is(await favs.getText(), 'myCopy');
 
     await cln.click();
-    t.is(await fav_name.getValue(), 'myCopy (copy)');
+    t.is(await favName.getValue(), 'myCopy (copy)');
     favs = await c.$('#cn_favs .list_sel .name');
     await favs.waitForExist();
     t.is(await favs.getText(), 'myCopy (copy)');
@@ -97,23 +97,23 @@ test(
     const { app } = t.context;
     const c = app.client;
 
-    const cn_neu = await c.$('#cn_neu');
-    await cn_neu.click();
+    const cnNeu = await c.$('#cn_neu');
+    await cnNeu.click();
 
-    const cn_type = await c.$('#cn_type');
+    const cnType = await c.$('#cn_type');
     await selectValue(c, '#cn_type', 'start');
-    t.is(await cn_type.getValue(), 'start');
+    t.is(await cnType.getValue(), 'start');
 
-    const cn_subtype = await c.$('#cn_subtype');
+    const cnSubtype = await c.$('#cn_subtype');
     await selectValue(c, '#cn_subtype', 'raw');
-    t.is(await cn_subtype.getValue(), 'raw');
+    t.is(await cnSubtype.getValue(), 'raw');
 
     const executable = resolveDyalog();
     await selectValue(c, '#cn_exes', '');
     await setFieldValue(c, await c.$('#cn_exe'), executable);
 
-    const cn_go = await c.$('#cn_go');
-    await cn_go.click();
+    const cnGo = await c.$('#cn_go');
+    await cnGo.click();
 
     const ide = await c.$('#ide .lm_tab.lm_active');
     await ide.waitForExist();

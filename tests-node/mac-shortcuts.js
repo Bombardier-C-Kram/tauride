@@ -8,9 +8,14 @@ const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
+// Monaco's KeyMod.CtrlCmd.
+// eslint-disable-next-line no-bitwise
+const withCmd = (code) => 2048 | code;
+
 function load(mac = true, overrides = {}, tauri = false) {
   const handlers = new Map(); const bindings = []; const removed = []; const sent = [];
   const callbacks = {}; let next = 0;
+  const bump = () => { next += 1; return next; };
   const prefs = {
     keys: overrides, pfkeys: [], kbdLocale: 'en_US', prefixKey: '`', prefixMaps: {},
   };
@@ -24,7 +29,7 @@ function load(mac = true, overrides = {}, tauri = false) {
     kbds: { layouts: { en_US: ['abc', 'ABC', '⍺⊥∩', '⍬⊢⊆'] } },
     prf: new Proxy({}, {
       get: (_, key) => (value) => {
-        if (typeof value === 'function') { (callbacks[key] ||= []).push(value); return; }
+        if (typeof value === 'function') { (callbacks[key] ||= []).push(value); return undefined; }
         if (value !== undefined) prefs[key] = value;
         return prefs[key];
       },
@@ -35,10 +40,10 @@ function load(mac = true, overrides = {}, tauri = false) {
   const codes = new Proxy({}, {
     get: (obj, key) => {
       if (obj[key] !== undefined) return obj[key];
-      const code = ++next; obj[key] = code; obj[code] = key; return code;
+      const code = bump(); obj[key] = code; obj[code] = key; return code;
     },
   });
-  const register = (key, run, when, id = `old-${++next}`) => {
+  const register = (key, run, when, id = `old-${bump()}`) => {
     bindings.push({
       key, run, when, id, active: true,
     });
@@ -128,7 +133,7 @@ function load(mac = true, overrides = {}, tauri = false) {
       focus(text, widget = text) { textFocus = text; widgetFocus = widget; },
       dispose() { disposed(); textFocus = false; widgetFocus = false; },
       press(key) {
-        const context = {
+        const keyContext = {
           editorId: String(id),
           editorTextFocus: textFocus,
           editorReadonly: w.isReadOnly,
@@ -137,7 +142,9 @@ function load(mac = true, overrides = {}, tauri = false) {
         };
         const binding = bindings.slice().reverse().find((b) => {
           if (!b.active || b.key !== key) return false;
-          try { return !b.when || vm.runInNewContext(b.when, context); } catch (_) { return false; }
+          try {
+            return !b.when || vm.runInNewContext(b.when, keyContext);
+          } catch (_) { return false; }
         });
         binding?.run();
       },
@@ -182,7 +189,12 @@ function load(mac = true, overrides = {}, tauri = false) {
       tbl_wr: table, prnt: {}, rst_all: {}, sc: { value: '' }, sc_clr: {}, defined: {},
     };
     const dollar = () => cells; dollar.extend = Object.assign; context.$ = dollar;
-    context.document = { getElementById: (id) => fields[id] ||= {} };
+    context.document = {
+      getElementById: (id) => {
+        fields[id] ||= {};
+        return fields[id];
+      },
+    };
     context.J = { shc: q };
     const tab = {}; D.prf_tabs.shc.init(tab); D.prf_tabs.shc.load();
     // Removing a keystroke re-checks for duplicates; the click's removal is a no-op here.
@@ -247,8 +259,8 @@ test('Session Close follows removal, rebinding and reset while editor and tracer
   const api = load(true, {}, true);
   const session = api.pane(0, { CLS: api.D.Se.prototype.CLS });
   api.D.prf.keys(api.D.mapKeys.bind(null, session.w));
-  const cmdW = 2048 | api.monaco.KeyCode.KeyW;
-  const cmdY = 2048 | api.monaco.KeyCode.KeyY;
+  const cmdW = withCmd(api.monaco.KeyCode.KeyW);
+  const cmdY = withCmd(api.monaco.KeyCode.KeyY);
   api.remap({}); session.press(cmdW); assert.equal(api.closes.length, 1);
   api.remap({ CLS: [] }); session.press(cmdW); assert.equal(api.closes.length, 1);
   api.remap({ CLS: ['Cmd+Y'] });
@@ -403,7 +415,7 @@ test('Mac mapping changes dispose previous bindings and suppress inherited find/
   api.D.keyMap.dyalog = { 'Cmd+F': 'SC' };
   api.D.prf.keys(api.D.mapKeys.bind(null, pane.w));
   api.D.mapKeys(pane.w);
-  const old = api.bindings.filter((b) => b.active && b.key === (2048 | api.monaco.KeyCode.KeyF));
+  const old = api.bindings.filter((b) => b.active && b.key === (withCmd(api.monaco.KeyCode.KeyF)));
   assert.ok(old.length);
   api.remap({ SC: [] });
   assert.ok(old.every((binding) => !binding.active), 'previous CmdF registration must be disposed');
@@ -480,13 +492,13 @@ test('Fix keybinding uses real Monaco context keys and survives rebind/reset wit
   const api = load(); let fixes = 0; const pane = api.pane(4, { FX() { fixes += 1; } });
   api.D.prf.keys(api.D.mapKeys.bind(null, pane.w));
   api.remap({});
-  const save = 2048 | api.monaco.KeyCode.KeyS;
+  const save = withCmd(api.monaco.KeyCode.KeyS);
   pane.press(save); assert.equal(fixes, 1, 'default CmdS runs Fix in a writable editor');
   pane.w.isReadOnly = true; pane.press(save); assert.equal(fixes, 1);
   pane.w.isReadOnly = false;
   api.remap({ FX: ['Cmd+R'] });
   pane.press(save); assert.equal(fixes, 1, 'old action binding is disposed');
-  pane.press(2048 | api.monaco.KeyCode.KeyR); assert.equal(fixes, 2);
+  pane.press(withCmd(api.monaco.KeyCode.KeyR)); assert.equal(fixes, 2);
   api.remap({}); pane.press(save); assert.equal(fixes, 3, 'reset restores the default');
   pane.dispose(); api.remap({ FX: ['Cmd+R'] });
   assert.equal(api.bindings.filter((b) => b.active).length, 0, 'closed editors cannot recreate bindings on preference changes');

@@ -152,8 +152,7 @@ test('floating editor title tracks the session thread and retains its own identi
   });
   let floating;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === main) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== main)) {
       await c.switchToWindow(handle);
       const ready = await c.execute(() => {
         const ed = typeof D !== 'undefined' && D.ide && D.ide.wins[46001];

@@ -344,8 +344,7 @@ test('clear invoked from a floating tracer leaves that editor and its focus alon
   });
   let tracer;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === main) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== main)) {
       await c.switchToWindow(handle);
       if (await c.execute(() => !!(D.ide && D.ide.wins[86001] && D.ide.wins[86001].me))) {
         tracer = handle;

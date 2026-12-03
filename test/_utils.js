@@ -54,18 +54,19 @@ exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAft
 // Window geometry in logical points: `{ outer: {x, y, width, height}, inset: {left, top}, scale }`.
 exports.frame = (client) => nativeInput(client, 'ui_test_frame', {});
 
-exports.inWin = function (id, s) {
+exports.inWin = function inWin(id, s) {
   const w = D.ide.wins[id];
   s.replace(/<(.+?)>|(.)/g, (_, x, y) => {
     y ? w.insert(y) : D.commands[x] && D.commands[x](w.me);
   });
 };
 
-exports.sessionLastLines = function (n) {
+exports.sessionLastLines = function sessionLastLines(n) {
   return D.ide.wins[0].me.getModel().getLinesContent().slice(-n);
 };
 
 class TFW {
+  // eslint-disable-next-line class-methods-use-this -- the instance is a namespace for the hooks
   init(options = {}) {
     test.beforeEach(async (t) => {
       t.context.app = new TauriApplication(options);

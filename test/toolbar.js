@@ -22,8 +22,7 @@ async function openWindow(c, id, tracer, floating = false) {
   if (floating) {
     // Find the token in its reused pool webview; the newest handle is an empty replacement.
     await c.waitUntil(async () => {
-      for (const candidate of await c.getWindowHandles()) {
-        if (candidate === main) continue;
+      for (const candidate of (await c.getWindowHandles()).filter((h) => h !== main)) {
         await c.switchToWindow(candidate);
         const ready = await c.execute((token) => {
           if (typeof D === 'undefined' || !D.ide) return false;
@@ -66,12 +65,12 @@ test('toolbar-menu-command-and-preferences-update-existing-and-new-editors-and-t
     D.prf.showEditorToolbar(1);
     const install = D.installMenu;
     window.toolbarMenuInstalls = 0;
-    D.installMenu = function (menu) {
+    D.installMenu = function installMenu(menu, ...rest) {
       window.toolbarMenuInstalls += 1;
       const view = menu.find((item) => item[''] === '&View');
       const item = view.items.find((entry) => entry.cmd === 'TTB');
       window.toolbarMenuChecked = !!item.checkBoxPref();
-      return install.apply(this, arguments);
+      return install.apply(this, [menu, ...rest]);
     };
   });
   await openWindow(c, 45001, false);

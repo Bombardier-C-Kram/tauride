@@ -6,7 +6,7 @@ const { TauriApplication } = require('./_tauri');
 const processes = require('./_processes');
 
 const macTest = process.platform === 'darwin' ? test : test.skip;
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 const freePort = () => new Promise((resolve, reject) => {
   const server = net.createServer();

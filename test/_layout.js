@@ -54,15 +54,17 @@
  *   `platform` is the Node platform name ('darwin', 'linux', 'win32').
  */
 
+/* eslint-disable no-bitwise -- mulberry32 is defined on 32-bit integers */
 const rng = (seed) => {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6D2B79F5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
+/* eslint-enable no-bitwise */
 
 // Greedy pairwise covering array. Each row starts from the first uncovered pair and
 // fills the other factors with the value that covers the most uncovered pairs.
@@ -83,17 +85,18 @@ const coveringArray = (factors) => {
     const pick = new Array(names.length).fill(-1);
     pick[i0] = a0; pick[j0] = b0;
     for (let i = 0; i < names.length; i++) {
-      if (pick[i] >= 0) continue;
-      let best = 0; let bestGain = -1;
-      for (let a = 0; a < factors[names[i]].length; a++) {
-        let gain = 0;
-        for (let j = 0; j < names.length; j++) {
-          if (j === i || pick[j] < 0) continue;
-          if (uncovered.has(i < j ? key(i, a, j, pick[j]) : key(j, pick[j], i, a))) gain++;
+      if (pick[i] < 0) {
+        let best = 0; let bestGain = -1;
+        for (let a = 0; a < factors[names[i]].length; a++) {
+          let gain = 0;
+          for (let j = 0; j < names.length; j++) {
+            if (j !== i && pick[j] >= 0
+              && uncovered.has(i < j ? key(i, a, j, pick[j]) : key(j, pick[j], i, a))) gain += 1;
+          }
+          if (gain > bestGain) { best = a; bestGain = gain; }
         }
-        if (gain > bestGain) { best = a; bestGain = gain; }
+        pick[i] = best;
       }
-      pick[i] = best;
     }
     for (let i = 0; i < names.length; i++) {
       for (let j = i + 1; j < names.length; j++) uncovered.delete(key(i, pick[i], j, pick[j]));
@@ -475,12 +478,12 @@ const check = (snapshot, model, previous) => {
   if (previous) {
     for (const w of windows) {
       const before = previous.windows.find((x) => x.label === w.label);
-      if (!before) continue;
-      for (const p of w.ide.panes) {
+      for (const p of before ? w.ide.panes : []) {
         const q = before.ide.panes.find((x) => x.id === p.id);
-        if (!q || p.kind !== 'editor' || q.kind !== 'editor') continue;
-        if (p.text !== q.text) out.push(`editor ${p.id}: text changed`);
-        if (JSON.stringify(p.selection) !== JSON.stringify(q.selection)) out.push(`editor ${p.id}: selection changed`);
+        if (q && p.kind === 'editor' && q.kind === 'editor') {
+          if (p.text !== q.text) out.push(`editor ${p.id}: text changed`);
+          if (JSON.stringify(p.selection) !== JSON.stringify(q.selection)) out.push(`editor ${p.id}: selection changed`);
+        }
       }
     }
   }

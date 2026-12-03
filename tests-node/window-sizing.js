@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file, class-methods-use-this -- test doubles */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/wm.js'), 'utf8');
 const coreSource = fs.readFileSync(path.join(__dirname, '../src/wm_core.js'), 'utf8');
-const drain = () => new Promise((resolve) => setImmediate(resolve));
+const drain = () => new Promise((resolve) => { setImmediate(resolve); });
 
 function load({ visible = true, fullscreen = false, maximized = false } = {}) {
   const calls = [];

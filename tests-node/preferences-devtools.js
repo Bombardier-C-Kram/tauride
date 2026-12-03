@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file -- the test doubles are small classes */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -53,7 +54,7 @@ function preferences(desktop) {
 test('Preferences F12 toggles DevTools for the current helper through the Tauri window adapter', async () => {
   const { dialog, calls } = preferences(true);
   assert.equal(dialog.onkeydown({ key: 'F12' }), false);
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => { setImmediate(resolve); });
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['win_op', { label: 'w42', op: 'toggleDevTools' }]]);
   assert.equal(Boolean(dialog.hidden), false);
 });

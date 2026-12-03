@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const tick = () => new Promise((resolve) => setImmediate(resolve));
+const tick = () => new Promise((resolve) => { setImmediate(resolve); });
 
 function gate() {
   let resolve;
@@ -174,7 +174,7 @@ test('status helper finishing after interpreter replacement does not steal focus
   const shown = [];
   let changed;
   const statusWindow = (arg) => {
-    if (typeof arg === 'function') { changed = arg; return; }
+    if (typeof arg === 'function') { changed = arg; return undefined; }
     return 1;
   };
   const ide = { dead: false, focusMRUWin() {} };

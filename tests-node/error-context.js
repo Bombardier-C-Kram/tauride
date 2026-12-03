@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const errors = require('../src/error_context');
 
 function setup(options = {}) {
@@ -196,8 +198,6 @@ test('bounded previews discard late replies after resume and complete on deadlin
 });
 
 test('browser errorAt resolves the clicked decoration and rejects unrelated output and tracer lines', () => {
-  const fs = require('node:fs');
-  const vm = require('node:vm');
   const source = fs.readFileSync(require.resolve('../src/agent.js'), 'utf8');
   const start = source.indexOf('      errorAt(win, lineNumber) {');
   const end = source.indexOf('      onErrorChange(', start);
@@ -258,7 +258,9 @@ for (const markerFirst of [false, true]) {
 
 test('new error while preview is pending preserves old immutable context without late values', async () => {
   const pending = [];
-  const { c, snapshot } = setup({ preview: () => new Promise((resolve) => pending.push(resolve)) });
+  const { c, snapshot } = setup({
+    preview: () => new Promise((resolve) => { pending.push(resolve); }),
+  });
   snapshot({
     windows: [{
       token: 7, kind: 'tracer', text: ['foo;a'], currentLine: 1,
@@ -429,15 +431,14 @@ test('failing source snippet uses executable definition when the tracer buffer w
 
 test('capture explicitly requests a stack without debugger subscription and avoids duplicate inflight requests', async () => {
   let requests = 0;
-  let c;
-  ({ c } = setup({
+  const { c } = setup({
     stackTimeout: 100,
     requestStack: () => {
       requests += 1;
       c.sent('GetSIStack', {});
       setTimeout(() => c.recv('ReplyGetSIStack', { stack: [{ description: 'Fn[2]' }] }), 5);
     },
-  }));
+  });
   failure(c);
   await c.settle();
   assert.equal(requests, 1);
@@ -452,15 +453,14 @@ test('capture explicitly requests a stack without debugger subscription and avoi
 });
 
 test('explicit stack request discards a queued reply from an earlier execution', async () => {
-  let c;
-  ({ c } = setup({
+  const { c } = setup({
     stackTimeout: 100,
     requestStack: () => {
       c.sent('GetSIStack', {});
       c.recv('ReplyGetSIStack', { stack: [{ description: 'old[1]' }] });
       c.recv('ReplyGetSIStack', { stack: [{ description: 'current[2]' }] });
     },
-  }));
+  });
   c.sent('GetSIStack', {});
   failure(c);
   await c.settle();
@@ -468,14 +468,13 @@ test('explicit stack request discards a queued reply from an earlier execution',
 });
 
 test('connection reset discards abandoned stack request correlations', async () => {
-  let c;
-  ({ c } = setup({
+  const { c } = setup({
     stackTimeout: 40,
     requestStack: () => {
       c.sent('GetSIStack', {});
       c.recv('ReplyGetSIStack', { stack: [{ description: 'new session[1]' }] });
     },
-  }));
+  });
   c.sent('GetSIStack', {});
   c.clear();
   failure(c);
@@ -484,14 +483,13 @@ test('connection reset discards abandoned stack request correlations', async () 
 });
 
 test('disabled observation drains outstanding stack replies before reenable', async () => {
-  let c;
-  ({ c } = setup({
+  const { c } = setup({
     stackTimeout: 40,
     requestStack: () => {
       c.sent('GetSIStack', {});
       c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
     },
-  }));
+  });
   c.sent('GetSIStack', {});
   c.setEnabled(false);
   c.recv('ReplyGetSIStack', { stack: [{ description: 'disabled[1]' }] });
@@ -502,15 +500,14 @@ test('disabled observation drains outstanding stack replies before reenable', as
 });
 
 test('reenabled observation rejects an old reply still inflight until its successor arrives', async () => {
-  let c;
-  ({ c } = setup({
+  const { c } = setup({
     stackTimeout: 40,
     requestStack: () => {
       c.sent('GetSIStack', {});
       c.recv('ReplyGetSIStack', { stack: [{ description: 'before disable[1]' }] });
       c.recv('ReplyGetSIStack', { stack: [{ description: 'after reenable[1]' }] });
     },
-  }));
+  });
   c.sent('GetSIStack', {});
   c.setEnabled(false);
   c.setEnabled(true);

@@ -7,7 +7,7 @@ process.chdir(__dirname);
 const rq = require; const fs = rq('fs'); const http = rq('https'); const cheerio = rq('cheerio');
 const err = (s) => { process.stderr.write(`ERROR: ${s}\n`); process.exit(1); };
 const get = (host, path, f) => { // f:callback
-  http.get({ host, path }, (res) => { let s = ''; res.setEncoding('utf8'); res.on('data', (x) => { s += x; }).on('end', (_) => { f(s); }); })
+  http.get({ host, path }, (res) => { let s = ''; res.setEncoding('utf8'); res.on('data', (x) => { s += x; }).on('end', () => { f(s); }); })
     .on('error', (e) => { console.error(e); process.exit(1); });
 };
 const G = { // geometries http://www.abreojosensamblador.net/Productos/AOE/html/Pags_en/ApF.html
@@ -52,10 +52,10 @@ const geom = { _: 'iso' }; const layouts = {};
 const processData = (data) => {
   cheerio.load(data)('pre').text()
     .replace(/\r\n/g, '\n')
-    .replace(/\nDyalog( Mac)? APL\/([a-z]{2}-[A-Z]{2}) .*\n¯+\n(?:.*\n)?(┌(?:.*\n){11}.*)/gm, (_, mac, lc, desc) => {
-      lc = lc.replace('-', '_') + (mac ? '_Mac' : '');
+    .replace(/\nDyalog( Mac)? APL\/([a-z]{2}-[A-Z]{2}) .*\n¯+\n(?:.*\n)?(┌(?:.*\n){11}.*)/gm, (_, mac, locale, desc) => {
+      const lc = locale.replace('-', '_') + (mac ? '_Mac' : '');
       console.info(`  ${lc}`);
-      const l = layouts[lc] = []; for (let i = 0; i < 4; i++) { l.push([]); for (let j = 0; j < 58; j++)l[i].push(' '); }
+      const l = []; layouts[lc] = l; for (let i = 0; i < 4; i++) { l.push([]); for (let j = 0; j < 58; j++)l[i].push(' '); }
       let g; let g1; for (g1 in G) if (desc.match(G[g1].re)) { g = g1; g !== 'iso' && (geom[lc] = g); break; }
       g || err(`unrecognized geometry for ${lc} layout`);
       const lines = desc.split('\n');
@@ -74,12 +74,12 @@ const processData = (data) => {
       }
       for (let i = 0; i < 4; i++)l[i] = l[i].join('');
       console.assert(
-        l[0].length == l[1].length && l[0].length == l[2].length && l[0].length == l[3].length,
+        l[0].length === l[1].length && l[0].length === l[2].length && l[0].length === l[3].length,
       );
     });
 };
 const paths = ['/n_keyboards.htm', '/n_kbmac.htm'];
-const rec = (_) => {
+const rec = () => {
   const u = paths.shift(); if (u) { console.info(u); get('dfns.dyalog.com', u, (x) => { processData(x); rec(); }); return; }
   fs.writeFileSync(
     '../src/kbds.js',

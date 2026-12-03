@@ -1,4 +1,3 @@
-/* eslint-disable no-underscore-dangle -- _getAll is the store's API name. */
 // npm run test:unit
 // Preference coercion, persistence and notification, and the file-backed
 // store (src/prf_core.js).

@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file, class-methods-use-this -- test doubles */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -182,10 +183,6 @@ const commands = {
 const ucmd = (c) => `⎕SE.UCMD'${c}'`;
 const outputMenu = (D, label) => D.parseMenuDSL(D.prf.menu())
   .find((item) => item[''] === '&View').items.find((item) => item[''] === label);
-
-function flatten(items) {
-  return items.flatMap((item) => (item.items ? flatten(item.items) : [item]));
-}
 
 test('Boxing and Rows settings are =SILEX items; only the queries are commands', () => {
   const { D } = load();

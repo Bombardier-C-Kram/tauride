@@ -122,7 +122,8 @@ const clearStack = async (app) => {
 
 // Checks `snap`. When another application holds the OS focus, gives the expected window the
 // focus again and checks once more.
-const checkSnapshot = async (app, m, prev, snap) => {
+const checkSnapshot = async (app, m, prev, first) => {
+  let snap = first;
   let messages = withoutKnownBugs(check(snap, m, prev), m);
   if (messages.some((x) => x.startsWith('os focus lost')) && m.focus) {
     await perform(app, m, { type: 'focus', id: m.focus });
@@ -166,20 +167,6 @@ test('covering array rows', async (t) => {
   }
 });
 
-for (const seed of SEEDS) {
-  test(`walk seed ${seed}`, async (t) => {
-    t.timeout(STEP_BUDGET * STEPS);
-    await runWalk(t, seed);
-  });
-}
-const extra = +process.env.RIDE_LAYOUT_WALK || 0;
-for (let k = 0; k < extra; k++) {
-  test(`walk seed ${100 + k}`, async (t) => {
-    t.timeout(STEP_BUDGET * STEPS);
-    await runWalk(t, 100 + k);
-  });
-}
-
 async function runWalk(t, seed) {
   const app = await startApp(t);
   const actions = walk(seed, STEPS);
@@ -204,6 +191,20 @@ async function runWalk(t, seed) {
     }
   }
   t.pass();
+}
+
+for (const seed of SEEDS) {
+  test(`walk seed ${seed}`, async (t) => {
+    t.timeout(STEP_BUDGET * STEPS);
+    await runWalk(t, seed);
+  });
+}
+const extra = +process.env.RIDE_LAYOUT_WALK || 0;
+for (let k = 0; k < extra; k++) {
+  test(`walk seed ${100 + k}`, async (t) => {
+    t.timeout(STEP_BUDGET * STEPS);
+    await runWalk(t, 100 + k);
+  });
 }
 
 test('remembered position', async (t) => {

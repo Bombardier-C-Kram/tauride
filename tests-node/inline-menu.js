@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file, class-methods-use-this -- test doubles */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -166,7 +167,7 @@ test('tracer context menu exposes the same grouped inline actions and a captured
   assert.deepEqual(calls.at(-1), ['PRight', win.me]);
   D.ide.enabled = false;
   open();
-  for (const item of Menu.popup.items.find((item) => item.label === 'Inline Tracing').submenu) {
+  for (const item of Menu.popup.items.find((entry) => entry.label === 'Inline Tracing').submenu) {
     if (item.label && item.label !== 'Next Primitive') assert.equal(item.enabled, false);
   }
   win.tc = false;
@@ -341,14 +342,14 @@ test('reinstalling a native custom menu requests availability from its focused o
     label: 'Toolbar', rideCommand: 'TTB', type: 'checkbox', checked: true,
   });
   context.Menu.setApplicationMenu(menu);
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => { setImmediate(resolve); });
   assert.equal(invoked[0][0], 'set_app_menu');
   assert.deepEqual(emitted, ['ride-inline-menu-refresh']);
   assert.deepEqual(Array.from(invoked[0][1].items, (item) => item.label), ['Inspect Right', 'Toolbar']);
   // Preference toggles reinstall the existing menu through the same entry point.
   menu.items[1].checked = false;
   context.Menu.setApplicationMenu(menu);
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => { setImmediate(resolve); });
   assert.deepEqual(emitted, ['ride-inline-menu-refresh', 'ride-inline-menu-refresh']);
   assert.equal(invoked[1][1].items[0].id.endsWith(':ITR'), true);
   assert.equal(invoked[1][1].items[1].checked, false);

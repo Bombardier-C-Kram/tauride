@@ -95,36 +95,38 @@ const readIde = (ids) => {
       const w = ide.wins[token];
       const id = idOf(token);
       out.gl.push(id);
-      if (!w || !w.me || !w.me.getDomNode) continue;
-      const parent = w.me.getDomNode().parentElement;
-      const info = w.me.getLayoutInfo();
-      const kind = +token === 0 ? 'session' : (w.tc ? 'tracer' : 'editor');
-      const sel = kind === 'editor' && w.me.getModel() ? w.me.getSelection() : null;
-      pane = {
-        id,
-        kind,
-        active: isActive,
-        display,
-        rect: isActive ? rectOf(parent) : {
-          left: 0, top: 0, width: 0, height: 0,
-        },
-        monaco: isActive ? { width: info.width, height: info.height } : null,
-        above: isActive && stack
-          ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top
-          : 0,
-        text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
-        selection: sel
-          ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn]
-          : null,
-        toolbar: null,
-      };
-      // Editors and tracers have a toolbar; it is only measurable in the active tab, and inline
-      // inspection windows have none.
-      if (kind !== 'session' && isActive && w.dom && !w.dom.classList.contains('inline-inspection')) {
-        const tb = w.dom.getElementsByClassName('toolbar')[0];
-        pane.toolbar = !!(tb && tb.offsetHeight > 0);
+      if (w && w.me && w.me.getDomNode) {
+        const parent = w.me.getDomNode().parentElement;
+        const info = w.me.getLayoutInfo();
+        let kind = 'session';
+        if (+token !== 0) kind = w.tc ? 'tracer' : 'editor';
+        const sel = kind === 'editor' && w.me.getModel() ? w.me.getSelection() : null;
+        pane = {
+          id,
+          kind,
+          active: isActive,
+          display,
+          rect: isActive ? rectOf(parent) : {
+            left: 0, top: 0, width: 0, height: 0,
+          },
+          monaco: isActive ? { width: info.width, height: info.height } : null,
+          above: isActive && stack
+            ? parent.getBoundingClientRect().top - stack.element[0].getBoundingClientRect().top
+            : 0,
+          text: kind === 'editor' && w.me.getModel() ? w.me.getModel().getValue() : '',
+          selection: sel
+            ? [sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn]
+            : null,
+          toolbar: null,
+        };
+        // Editors and tracers have a toolbar; it is only measurable in the active tab, and inline
+        // inspection windows have none.
+        if (kind !== 'session' && isActive && w.dom && !w.dom.classList.contains('inline-inspection')) {
+          const tb = w.dom.getElementsByClassName('toolbar')[0];
+          pane.toolbar = !!(tb && tb.offsetHeight > 0);
+        }
+        if (w.dom && w.dom.contains(active)) out.activeElementPane = id;
       }
-      if (w.dom && w.dom.contains(active)) out.activeElementPane = id;
     } else if (name === 'wse' || name === 'dbg') {
       out.gl.push(name);
       out.chrome[name] = true;
@@ -166,7 +168,10 @@ const collect = async (app) => {
       const visible = !!(st && st.visible);
       await c.switchToWindow(label);
       const ide = await c.execute(readIde, Object.fromEntries(state.ids));
-      const size = await c.execute(() => ({ width: innerWidth, height: innerHeight }));
+      const size = await c.execute(() => ({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      }));
       windows.push({
         label,
         visible,
@@ -311,20 +316,6 @@ const PANE_FOCUS = (token) => {
   return !!(w && w.dom && w.dom.contains(document.activeElement));
 };
 
-// Performs `action`, which the model applies to `model`, and waits for its effect.
-const perform = async (app, model, action, client) => {
-  const io = client || realClient(app);
-  try {
-    await run(app, model, action, io);
-  } catch (error) {
-    // A prompt that blocks the action is the cause, not the timeout it leads to.
-    try { await io.assertNoModal(); } catch (dialog) {
-      if (/^Unexpected dialog/.test(dialog.message)) throw dialog;
-    }
-    throw error;
-  }
-};
-
 const run = async (app, model, action, io) => {
   const state = stateOf(app);
   const c = app.client;
@@ -391,6 +382,7 @@ const run = async (app, model, action, io) => {
       await c.execute((n) => D.prf[n].toggle(), action.name);
       break;
     case 'maximise': {
+      // eslint-disable-next-line no-use-before-define -- run and perform call each other
       if (model.maximised && model.maximised !== action.id) await perform(app, model, { type: 'restore' }, io);
       const token = tokenOf(state, action.id);
       const found = await inHolder(app, token, (t) => {
@@ -466,6 +458,20 @@ const run = async (app, model, action, io) => {
     } catch (_) { /* reported by check */ }
   }
   await io.assertNoModal();
+};
+
+// Performs `action`, which the model applies to `model`, and waits for its effect.
+const perform = async (app, model, action, client) => {
+  const io = client || realClient(app);
+  try {
+    await run(app, model, action, io);
+  } catch (error) {
+    // A prompt that blocks the action is the cause, not the timeout it leads to.
+    try { await io.assertNoModal(); } catch (dialog) {
+      if (/^Unexpected dialog/.test(dialog.message)) throw dialog;
+    }
+    throw error;
+  }
 };
 
 // Runs 1+1 in the session and, when floating windows are open, BXQ from one of them.

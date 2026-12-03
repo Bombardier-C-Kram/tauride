@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file -- the test doubles are small classes */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

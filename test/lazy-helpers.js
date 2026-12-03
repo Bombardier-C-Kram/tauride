@@ -135,7 +135,7 @@ test('hiding Status during first creation remains hidden after handshake', async
     D.prf.statusWindow(0);
   });
   const status = await helper(c, 'stw_bw');
-  await c.execute(() => new Promise((resolve) => D.stw_bw.win.queued('test visibility barrier', resolve)));
+  await c.execute(() => new Promise((resolve) => { D.stw_bw.win.queued('test visibility barrier', resolve); }));
   t.false(await visible(c, status), 'the pending Show must not override the later Hide');
   await c.execute(() => D.prf.statusWindow(1));
   await c.waitUntil(() => visible(c, status), { timeout: 10000 });
@@ -155,7 +155,7 @@ test('first interpreter string dialog is delivered and reused without a duplicat
     window.lazyDialogReplies = [];
     const { send } = D;
     D.send = (name, data) => {
-      if (name === 'ReplyStringDialog') { window.lazyDialogReplies.push(data); return; }
+      if (name === 'ReplyStringDialog') { window.lazyDialogReplies.push(data); return undefined; }
       return send(name, data);
     };
     D.ide.handlers.StringDialog({
@@ -207,7 +207,7 @@ test('dialog replies stay with their session when two owners request one concurr
     window.firstDialogReplies = [];
     const { send } = D;
     D.send = (name, data) => {
-      if (name === 'ReplyStringDialog') { window.firstDialogReplies.push(data); return; }
+      if (name === 'ReplyStringDialog') { window.firstDialogReplies.push(data); return undefined; }
       return send(name, data);
     };
     D.ide.handlers.StringDialog({
@@ -229,7 +229,7 @@ test('dialog replies stay with their session when two owners request one concurr
     window.secondDialogReplies = [];
     const { send } = D;
     D.send = (name, data) => {
-      if (name === 'ReplyStringDialog') { window.secondDialogReplies.push(data); return; }
+      if (name === 'ReplyStringDialog') { window.secondDialogReplies.push(data); return undefined; }
       return send(name, data);
     };
     D.ide.handlers.StringDialog({

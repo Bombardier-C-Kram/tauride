@@ -164,9 +164,8 @@ test('a query that asks for input is interrupted and rejects', async () => {
 
 test('claims its own traffic for other observers without changing state', async () => {
   const sent = [];
-  let s;
   const claimedSends = [];
-  s = silex.create({
+  const s = silex.create({
     send: (n, a) => { claimedSends.push(s.claims('send', n, a)); sent.push([n, a]); },
     prompt: () => 1,
     tag: () => 'T1-RIDE:',

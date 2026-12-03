@@ -58,7 +58,9 @@ async function captureSends(c) {
 
 async function settle(c) {
   await c.execute(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    () => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }),
   );
 }
 

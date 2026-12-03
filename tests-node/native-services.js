@@ -245,7 +245,7 @@ test('global quit coalesces consent, cancellation and service failure allow retr
     $: {
       confirm: (_, __, answer) => {
         answers.push(answer);
-        return new Promise((resolve, reject) => rejected.push(reject));
+        return new Promise((resolve, reject) => { rejected.push(reject); });
       },
     },
   });
@@ -311,8 +311,9 @@ test('native opener preserves URL/path bytes and propagates failure', async () =
 
 test('interpreter dialog responses cannot cross Session or input-operation boundaries', () => {
   for (const method of ['OptionsDialog', 'TaskDialog']) {
-    for (const stale of ['replaced', 'disconnected', 'dead', 'input']) {
-      if (method === 'TaskDialog' && stale === 'input') continue;
+    const stales = ['replaced', 'disconnected', 'dead', 'input']
+      .filter((s) => method !== 'TaskDialog' || s !== 'input');
+    for (const stale of stales) {
       const ide = { connected: true, saveRequests: new Map(), inputOperation: {} };
       const input = ide.inputOperation;
       let answer; const sent = [];

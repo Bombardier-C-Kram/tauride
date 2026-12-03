@@ -5,8 +5,10 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const test = require('node:test');
+const vm = require('node:vm');
 const {
   TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs,
+  sampleNativeProcess, frontendSnapshot, readStartupProbe,
 } = require('../test/_tauri');
 
 // A fixture app is a Node script run by the current Node executable, so it needs no
@@ -64,13 +66,14 @@ test('readiness waits for the embedded W3C status endpoint to report ready', asy
   const server = http.createServer((req, res) => {
     assert.equal(req.url, '/status');
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ value: { ready: ++polls >= 2 } }));
+    polls += 1;
+    res.end(JSON.stringify({ value: { ready: polls >= 2 } }));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   try {
     await waitForStatus(server.address().port, { exitCode: null, signalCode: null }, 2000);
     assert.ok(polls >= 2);
-  } finally { await new Promise((resolve) => server.close(resolve)); }
+  } finally { await new Promise((resolve) => { server.close(resolve); }); }
 });
 
 test('readiness timeout distinguishes an initializing webview from an unreachable server', async () => {
@@ -78,12 +81,12 @@ test('readiness timeout distinguishes an initializing webview from an unreachabl
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ value: { ready: false, message: 'waiting for webview initialization' } }));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const { port } = server.address();
   const child = { exitCode: null, signalCode: null };
   try {
     await assert.rejects(waitForStatus(port, child, 150), /last status: HTTP 200:.*waiting for webview initialization/);
-  } finally { await new Promise((resolve) => server.close(resolve)); }
+  } finally { await new Promise((resolve) => { server.close(resolve); }); }
   await assert.rejects(waitForStatus(port, child, 150), /last status:.*ECONNREFUSED/);
 });
 
@@ -216,7 +219,7 @@ test('abrupt worker termination closes its app ownership pipe', async () => {
   const waitUntil = async (condition) => {
     const deadline = Date.now() + 5000;
     while (!condition() && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
     assert.ok(condition(), 'ownership fixture did not settle');
   };
@@ -224,7 +227,7 @@ test('abrupt worker termination closes its app ownership pipe', async () => {
   try {
     await waitUntil(() => fs.existsSync(marker));
     pid = Number(fs.readFileSync(marker, 'utf8'));
-    const exited = new Promise((resolve) => worker.once('exit', resolve));
+    const exited = new Promise((resolve) => { worker.once('exit', resolve); });
     worker.kill('SIGKILL');
     await exited;
     await waitUntil(() => fs.existsSync(ended));
@@ -314,7 +317,6 @@ test('sampling errors annotate startup failure without replacing its original me
 });
 
 test('native sampling validates ownership and bounds its macOS command and retained text', async () => {
-  const { sampleNativeProcess } = require('../test/_tauri');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-sample-fixture-'));
   const calls = [];
   const run = async (command, args, options) => {
@@ -349,8 +351,6 @@ test('native sampling validates ownership and bounds its macOS command and retai
 });
 
 test('frontend snapshot contains readiness and geometry without source text or environment', () => {
-  const vm = require('node:vm');
-  const { frontendSnapshot } = require('../test/_tauri');
   const model = { getValue() { throw new Error('must not read frontend source'); } };
   const snapshot = vm.runInNewContext(`(${frontendSnapshot.toString()})()`, {
     window: {
@@ -397,7 +397,6 @@ test('frontend snapshot contains readiness and geometry without source text or e
 });
 
 test('failure-only direct probe uses a bounded callback request to the owned main webview', async () => {
-  const { readStartupProbe } = require('../test/_tauri');
   const server = http.createServer(async (req, res) => {
     assert.equal(req.method, 'POST');
     assert.equal(req.url, '/wdio/eval');
@@ -417,26 +416,28 @@ test('failure-only direct probe uses a bounded callback request to the owned mai
       },
     }));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   try {
     const result = await readStartupProbe(server.address().port);
     assert.equal(result.status, 'captured');
     assert.equal(result.snapshot.documentReady, 'complete');
     assert.equal(result.snapshot.splashVisible, false);
-  } finally { await new Promise((resolve) => server.close(resolve)); }
+  } finally { await new Promise((resolve) => { server.close(resolve); }); }
 });
 
 test('failure-only direct probe HTTP abort bounds a stalled diagnostic endpoint', async () => {
-  const { readStartupProbe } = require('../test/_tauri');
   const server = http.createServer(() => {});
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const started = Date.now();
   try {
     const result = await readStartupProbe(server.address().port);
     assert.equal(result.status, 'failed');
     assert.match(result.error, /timeout|aborted/i);
     assert.ok(Date.now() - started < 3000, 'Diagnostic request must not hold up cleanup');
-  } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => { server.close(resolve); });
+  }
 });
 
 async function withStartupFixture(scenario, action) {
@@ -446,7 +447,7 @@ async function withStartupFixture(scenario, action) {
   fs.writeFileSync(binary, `    const http = require('node:http');
     const fs = require('node:fs');
     const vm = require('node:vm');
-    const scenario = ${JSON.stringify(scenario)};
+      const scenario = ${JSON.stringify(scenario)};
     let reads = 0;
     const record = value => fs.appendFileSync(${JSON.stringify(events)}, JSON.stringify(value) + '\\n');
     const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -568,7 +569,10 @@ for (const scenario of [{ error: 'fixture HTTP execution failed' }, { scriptErro
     || 'malformed snapshot';
   test(`startup ${kind} fails without readiness retries and cleans up`, async () => {
     await withStartupFixture(scenario, async (app, events) => {
-      await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);
+      let expected = /Invalid startup snapshot/;
+      if (scenario.error) expected = /fixture HTTP execution failed/;
+      else if (scenario.scriptError) expected = /fixture model getter failed/;
+      await assert.rejects(app.start(), expected);
       assert.equal(app.isRunning(), false);
       assert.equal(fs.existsSync(app.userData), false);
       const reads = events().filter((e) => e.path === '/wdio/eval');

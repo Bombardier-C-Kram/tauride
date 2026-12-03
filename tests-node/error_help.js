@@ -1,8 +1,12 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 const { create, renderExplanation } = require('../src/error_help');
 
 const fakeDocument = () => {
+  // eslint-disable-next-line no-use-before-define -- the document and its nodes are circular
   const document = { createElement: (tag) => make(tag), createTextNode: (text) => make('#text', text) };
   const make = (tag, text = '') => ({
     tag,
@@ -63,15 +67,14 @@ test('cancel and retry ignore late events from old request', async () => {
 test('closing while context loads prevents sending; invoke rejection is visible', async () => {
   const { c, io, calls } = setup(); let resolve;
   io.context = () => new Promise((r) => { resolve = r; });
-  const pending = c.explain('chosen'); await new Promise((r) => setImmediate(r)); await c.close(); resolve({ error: { id: 'chosen' } }); await pending;
+  const pending = c.explain('chosen'); await new Promise((r) => { setImmediate(r); }); await c.close(); resolve({ error: { id: 'chosen' } }); await pending;
   assert.ok(!calls.some((x) => x[0] === 'companion_explain'));
   io.context = async () => ({ error: { id: 'chosen' } });
   io.invoke = async (cmd) => { if (cmd === 'companion_explain') throw new Error('Codex unavailable'); return { status: 'ready' }; };
   await c.explain('chosen'); assert.match(c.state().status, /Codex unavailable/); assert.equal(c.state().busy, false);
 });
 test('menu command has no default shortcut and Code preferences expose executable and optional model', () => {
-  const fs = require('node:fs');
-  const read = (name) => fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
   assert.match(read('src/cmds.js'), /\['AGE',\s*'Explain Last Error…',\s*\[\]\]/);
   assert.match(read('src/prf.js'), /Explain Last Error…\s*=AGE/);
   assert.match(read('src/prf.js'), /\['agentProvider',\s*'codex'\]/);
@@ -82,7 +85,7 @@ test('menu command has no default shortcut and Code preferences expose executabl
 test('close during subscription setup cannot send, including late listener cleanup', async () => {
   const { c, io, calls } = setup(); let resolve; let removed = false;
   io.listen = () => new Promise((r) => { resolve = r; });
-  const pending = c.explain('x'); await new Promise((r) => setImmediate(r)); await c.close();
+  const pending = c.explain('x'); await new Promise((r) => { setImmediate(r); }); await c.close();
   resolve(() => { removed = true; }); await pending;
   assert.equal(removed, true); assert.ok(!calls.some((x) => x[0] === 'companion_explain'));
 });
@@ -95,11 +98,11 @@ test('double clicks cancel the old attempt, and expired context is never sent', 
   assert.equal(calls.filter((x) => x[0] === 'companion_explain').length, 2);
 });
 test('browser panel renders HTML-looking Codex output inertly and Escape restores focus', async () => {
-  const vm = require('node:vm'); const fs = require('node:fs');
   const nodes = []; let listener; let focused;
   const make = (tag) => {
     const n = {
       tag,
+      // eslint-disable-next-line no-use-before-define -- the document and its nodes are circular
       ownerDocument: document,
       hidden: false,
       dataset: {},
@@ -132,7 +135,7 @@ test('browser panel renders HTML-looking Codex output inertly and Escape restore
     __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async (cmd, args) => { if (cmd === 'companion_providers') return providers; if (cmd === 'companion_explain') requestId = args.requestId; return { status: 'ready' }; } },
     __TAURI__: { event: { listen: async (name, fn) => { listener = fn; return () => {}; } } },
   };
-  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../src/error_help.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/error_help.js'), 'utf8'), {
     D, window, document, navigator: {}, module: { exports: {} }, console,
   });
   await D.errorHelp.explain('chosen');
@@ -165,7 +168,7 @@ test('Retry waits for native cancellation to finish before sending a new request
   const { invoke } = io;
   io.invoke = (cmd, args) => (cmd === 'companion_cancel' ? new Promise((r) => { finish = r; }) : invoke(cmd, args));
   const cancellation = c.cancel(); const retry = c.retry();
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => { setImmediate(resolve); });
   assert.equal(calls.filter((x) => x[0] === 'companion_explain').length, 1);
   finish(); await Promise.all([cancellation, retry]);
   assert.equal(calls.filter((x) => x[0] === 'companion_explain').length, 2);
@@ -242,7 +245,7 @@ test('successful checks are cached by executable and Check Again rechecks, then 
 test('closing during setup ignores a late response and never sends old context', async () => {
   const { c, io, calls } = setup(); let finish;
   io.invoke = (cmd, args) => { calls.push([cmd, args]); return cmd === 'companion_check' ? new Promise((r) => { finish = r; }) : Promise.resolve(); };
-  const pending = c.explain('old'); await new Promise((r) => setImmediate(r)); await c.close(); finish({ status: 'ready' }); await pending;
+  const pending = c.explain('old'); await new Promise((r) => { setImmediate(r); }); await c.close(); finish({ status: 'ready' }); await pending;
   assert.equal(c.state().open, false); assert.equal(calls.some((x) => x[0] === 'companion_explain'), false);
 });
 
@@ -282,7 +285,6 @@ test('unknown providers and invalid settings never collect context or invoke a p
 });
 
 test('panel only claims tool enforcement when the selected provider guarantees it', async () => {
-  const fs = require('node:fs'); const vm = require('node:vm');
   for (const config of [undefined, {}, null, false, 0, 'invalid', [], { malformedMap: null }, { malformedMap: [] }, { malformedMap: false }, { malformedMap: 0 }, { malformedMap: 'invalid' }]) {
     const enforced = config === undefined;
     const nodes = []; let document;

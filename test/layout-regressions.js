@@ -142,6 +142,11 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
   });
 });
 
+const inEditor = (c) => c.execute(() => {
+  const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');
+  return !!(w && w.dom && w.dom.contains(document.activeElement));
+});
+
 // Ride rebinds a tab press to focus its editor (src/ide.js), so a layout gesture on an editor is
 // expected to leave the keyboard focus in that editor.
 const focusAfterGesture = (gesture) => async (t) => {
@@ -164,10 +169,6 @@ const focusAfterGesture = (gesture) => async (t) => {
     t.true(await inEditor(c), 'document.activeElement lies inside the editor after the gesture');
   });
 };
-const inEditor = (c) => c.execute(() => {
-  const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');
-  return !!(w && w.dom && w.dom.contains(document.activeElement));
-});
 const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
     && (name == null || e.textContent.trim() === name))[0];

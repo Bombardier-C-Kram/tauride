@@ -89,7 +89,7 @@ async function changedMatchPixels(c, beforePng, afterPng, wanted) {
       if (Math.max(
         ...[0, 1, 2].map((channel) => Math.abs(oldPixels[i + channel] - newPixels[i + channel])),
       ) >= 20) {
-        changed++;
+        changed += 1;
       }
     }
     return { changed, width, height };

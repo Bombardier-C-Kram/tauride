@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const test = require('ava');
 const { tfw } = require('./_utils');
@@ -5,7 +6,7 @@ const { connect, events } = require('../tools/tauride-mcp/tauride-mcp');
 
 tfw.init({ src: 'se', interpreter: true });
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 async function waitToast(c, text) {
   await c.waitUntil(async () => c.execute((line) => {
@@ -31,13 +32,14 @@ for (const transition of ['socket reconnect', 'control revoke and restore']) {
     const c = t.context.app.client;
     await arm(c);
     await c.execute(() => {
-      window.unrelatedConfirmationNotice = toastr.info(
+      [window.unrelatedConfirmationNotice] = toastr.info(
         'Keep this notification',
         'Unrelated',
         { timeOut: 0, extendedTimeOut: 0 },
-      )[0];
+      );
       const { confirm } = D.agent;
-      D.agent.confirm = function (request, signal) {
+      D.agent.confirm = function confirmOnce(...args) {
+        const [, signal] = args;
         D.agent.confirm = confirm;
         signal.addEventListener('abort', () => queueMicrotask(() => {
           window.cancelHoverDelivered = true;
@@ -46,7 +48,7 @@ for (const transition of ['socket reconnect', 'control revoke and restore']) {
             { bubbles: true, relatedTarget: document.body },
           ));
         }), { once: true });
-        return confirm.apply(this, arguments);
+        return confirm.apply(this, args);
       };
     });
     const socketPath = path.join(
@@ -59,7 +61,7 @@ for (const transition of ['socket reconnect', 'control revoke and restore']) {
       t.true(socketPath.length < 100, 'run with TMPDIR=/private/tmp to keep the Unix socket path short');
     }
     await c.waitUntil(
-      async () => require('node:fs').existsSync(socketPath),
+      async () => fs.existsSync(socketPath),
       { timeout: 10000, timeoutMsg: 'Agent socket did not open' },
     );
     let client = await connect(socketPath);

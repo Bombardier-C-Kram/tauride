@@ -31,8 +31,15 @@ module.exports = ({
       t.true(snapshot.includes('missingErrorHelpRequestCapture'));
     });
     // serde_json's default map serialization sorts object keys recursively.
-    const ordered = (value) => (Array.isArray(value) ? value.map(ordered)
-      : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value);
+    const ordered = (value) => {
+      if (Array.isArray(value)) return value.map(ordered);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(
+          Object.keys(value).sort().map((key) => [key, ordered(value[key])]),
+        );
+      }
+      return value;
+    };
     const expectedSnapshots = snapshots.map(
       (snapshot) => JSON.stringify(ordered(JSON.parse(snapshot))),
     );

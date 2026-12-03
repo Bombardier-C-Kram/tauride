@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file -- the test doubles are small classes */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

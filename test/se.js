@@ -114,11 +114,11 @@ test(
 
     await keys(c, 'f');
     await keys(c, Key.Control, Key.Enter);
-    const edit_trace = await c.$('#ide .ride_win.edit_trace');
-    await edit_trace.waitForExist();
+    const editTrace = await c.$('#ide .ride_win.edit_trace');
+    await editTrace.waitForExist();
     await keys(c, Key.Control, Key.Enter);
     await keys(c, Key.Enter);
-    await edit_trace.waitForExist({ reverse: true });
+    await editTrace.waitForExist({ reverse: true });
     await waitForLines(c, ['      f', 'hello', '      ']);
     r = await c.execute(sessionLastLines, 3);
     t.deepEqual(r, [

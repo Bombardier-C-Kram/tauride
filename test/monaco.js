@@ -6,7 +6,7 @@ tfw.init({ src: 'se', interpreter: true });
 test('monaco worker completes a real RPC in the native webview', async (t) => {
   const c = t.context.app.client;
   t.true(await c.execute(async () => {
-    const worker = monaco.editor.createWebWorker({ worker: MonacoEnvironment.getWorker('', 'editor') });
+    const worker = monaco.editor.createWebWorker({ worker: window.MonacoEnvironment.getWorker('', 'editor') });
     try { return !!await worker.getProxy(); } finally { worker.dispose(); }
   }));
 });

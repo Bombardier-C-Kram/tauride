@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -18,7 +19,9 @@ function execution(lines, tauri = true, trace = false) {
     pasteStarts: new Map(),
   };
   vm.runInNewContext(extract('  const fxDefns =', '  ide.host ='), {
-    ide, window: { __RIDE__: tauri, crypto: require('node:crypto').webcrypto, TextEncoder }, D: { send: (name, payload) => sent.push(payload) },
+    ide,
+    window: { __RIDE__: tauri, crypto: crypto.webcrypto, TextEncoder },
+    D: { send: (name, payload) => sent.push(payload) },
   });
   ide.exec(lines, trace);
   return [sent[0].text.trimEnd(), ...ide.pending];
@@ -106,7 +109,7 @@ function session() {
   };
   const D = { send: (name, payload) => sent.push([name, payload]) };
   vm.runInNewContext(extract('  ide.saveRequests =', '  ide.host ='), {
-    ide, D, window: { __RIDE__: true, crypto: require('node:crypto').webcrypto, TextEncoder },
+    ide, D, window: { __RIDE__: true, crypto: crypto.webcrypto, TextEncoder },
   });
   return { ide, D, sent };
 }

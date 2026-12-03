@@ -25,7 +25,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const {
   connect, AppError, events, windows, waited, tipText,
-} = require('./tauride-mcp.js');
+} = require('./tauride-mcp');
 
 const BIN = process.env.TAURIDE_BIN;
 const SPAWN = process.env.RIDE_SPAWN || '/usr/local/bin/dyalog';
@@ -470,9 +470,9 @@ const main = async () => {
     // Observation only: the same app, started again with RIDE_AGENT=1, refuses control.
     app = launch(dir, '1');
     try {
-      let status;
-      ({ client, status } = await attach(sock, app));
-      await check('second launch with RIDE_AGENT=1 observes', async () => [status.level === 'observe', { level: status.level }]);
+      let observed;
+      ({ client, status: observed } = await attach(sock, app));
+      await check('second launch with RIDE_AGENT=1 observes', async () => [observed.level === 'observe', { level: observed.level }]);
       await check('execute is refused at observe', () => expectErr(client.request('execute', { text: '⍳5' }), 'refused'));
       await check('interrupt is refused at observe', () => expectErr(client.request('interrupt', { strength: 'weak' }), 'refused'));
       await check('tail works at observe', async () => {

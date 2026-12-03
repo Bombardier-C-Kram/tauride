@@ -175,8 +175,7 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
   });
   let tracer;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === first) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== first)) {
       await c.switchToWindow(handle);
       if (await c.execute(() => !!(D.ide && D.ide.wins[87001] && D.ide.wins[87001].me
         && D.ide.wins[87001].me.getModel()

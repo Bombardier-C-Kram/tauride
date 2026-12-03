@@ -13,8 +13,8 @@ async function state(c, ids) {
       };
     };
     return {
-      width: innerWidth,
-      height: innerHeight,
+      width: window.innerWidth,
+      height: window.innerHeight,
       ide: rect(D.ide.dom),
       editors: tokens.map((id) => {
         const w = D.ide.wins[id];
@@ -197,8 +197,8 @@ async function helperState(c, selector, content, buttons) {
     };
     const field = document.querySelector(fieldSelector);
     return {
-      width: innerWidth,
-      height: innerHeight,
+      width: window.innerWidth,
+      height: window.innerHeight,
       root: rect(document.querySelector(rootSelector)),
       field: rect(field),
       value: field.value,

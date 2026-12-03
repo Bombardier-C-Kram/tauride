@@ -1,3 +1,4 @@
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parse, format } = require('../tools/lcov-summary');
@@ -19,6 +20,6 @@ test('lcov records parse into per-file line and function counts', () => {
 test('summary lists files relative to the base and totals them', () => {
   const rows = format(parse(lcov), '/r').trim().split('\n').map((l) => l.split(/\s+/));
   assert.deepEqual(rows[1].slice(0, 4), ['a.rs', '50.0%', '5/10', '75.0%']);
-  assert.equal(rows[2][0], require('path').join('sub', 'b.rs'));
+  assert.equal(rows[2][0], path.join('sub', 'b.rs'));
   assert.deepEqual(rows[3].slice(0, 4), ['TOTAL', '75.0%', '15/20', '75.0%']);
 });

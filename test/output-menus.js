@@ -178,7 +178,7 @@ test('Rows modes visibly extend, cut, wrap and fold output', async (t) => {
 const OUTPUT_ACTIONS = [['silent', ...VIEW('Boxing', 'Medium')], ['silent', ...VIEW('Rows', 'Extend')],
   ['code', 'BXQ'], ['code', 'RWQ'], ['code', 'BXH'], ['code', 'RWH']];
 const act = (c, [kind, ...rest]) => (kind === 'silent' ? silent(c, ...rest) : command(c, rest[0]));
-const actName = ([kind, ...rest]) => rest.join(' > ');
+const actName = ([, ...rest]) => rest.join(' > ');
 
 test('output menu items and help preserve modified history, unfinished input and selection', async (t) => {
   const c = t.context.app.client;
@@ -385,8 +385,7 @@ nativeTest('native output choices from a floating editor affect only its owning 
   });
   let floating;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === first) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== first)) {
       await c.switchToWindow(handle);
       if (await c.execute(() => !!(D.ide && D.ide.floating && Object.values(D.ide.wins).some((w) => w.name === 'outputMenuFixture')))) {
         floating = handle; return true;

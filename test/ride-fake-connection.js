@@ -1,4 +1,3 @@
-/* eslint-disable import/no-unresolved, no-restricted-syntax, no-await-in-loop */
 // Connection, TLS and framing tests against a fake interpreter that replays a
 // recorded transcript (test/_ride_fake.js). No Dyalog is involved, so these run
 // wherever Tauride itself does.

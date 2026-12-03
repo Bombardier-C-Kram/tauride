@@ -1,12 +1,11 @@
-const test = require('ava');
-const { tfw } = require('./_utils');
-
-tfw.init({ src: 'se', interpreter: true });
-
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const test = require('ava');
 const { connect } = require('../tools/tauride-mcp/tauride-mcp');
+const { tfw } = require('./_utils');
+
+tfw.init({ src: 'se', interpreter: true });
 
 const fixtureTest = process.platform === 'win32' ? test.skip : test;
 const wait = (c, predicate, ...args) => c.waitUntil(
@@ -306,8 +305,7 @@ fixtureTest('floating tracer target resolves in its owner and explains in the se
   const info = await failure(c, 'ErrorHelpFloating 7');
   let floating; let token; let line;
   await c.waitUntil(async () => {
-    for (const handle of await c.getWindowHandles()) {
-      if (handle === owner) continue;
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== owner)) {
       await c.switchToWindow(handle);
       const tracer = await c.execute(() => {
         const w = D.ide && Object.values(D.ide.wins).find((x) => x.tc && x.HIGHLIGHT && x.me);

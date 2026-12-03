@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../test/_layout');
+const D = require('../test/_layout_driver');
 
 const rect = (left, top, width, height) => ({
   left, top, width, height,
@@ -321,7 +322,6 @@ test('check flags editor text that changed without an action', () => {
 });
 
 test('reconnect order', async () => {
-  const D = require('../test/_layout_driver');
   const calls = [];
   const client = {
     newSession: async () => { calls.push('newSession'); return 'w2000001'; },
@@ -377,7 +377,6 @@ test('a lone pane with chrome above it is not an empty row', () => {
 });
 
 test('a failing action reports the dialog that blocks it', async () => {
-  const D = require('../test/_layout_driver');
   const fake = (assertNoModal) => ({
     newSession: async () => 'w2000001',
     ready: async () => {},
