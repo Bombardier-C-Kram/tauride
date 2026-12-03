@@ -71,7 +71,7 @@ entries are removable) and commit the smaller file. Never run it to admit new
 problems. `tests-node/lint-baseline.js` tests the comparison.
 
 `test:connection` runs the three connection-screen cases that do not need an
-interpreter. `test:unit` runs frontend and harness regressions without a display
+interpreter; `test:fake-interpreter` runs the connection tests against a fake one. `test:unit` runs frontend and harness regressions without a display
 or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
 under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
@@ -134,6 +134,48 @@ DOM. The platform-independent request handling of the native file dialogs
 (`FileRequest` in `src-tauri/src/dialog.rs`) is covered by Rust unit tests. The GTK and
 Win32 dialogs themselves, and `mk zf` (which needs `zip` and symlinks, see
 `tests-node/build.js`), are tested only on their own platform.
+
+### Fake interpreter
+
+Connection, TLS, Listen and framing behaviour is tested against a fake RIDE
+interpreter, so it needs no Dyalog and runs wherever Tauride does. IDE and
+layout behaviour is still tested against a real interpreter.
+
+    npm run test:fake-interpreter    # test/ride-fake-connection.js, UI tests
+    node --test tests-node/ride-fake.js
+
+`test/_ride_fake.js` replays a transcript. A transcript is JSON:
+`greeting` (messages the interpreter sends before it hears anything) and
+`exchanges`, each `{ expect, request, replies }`: the command name a client
+message carries, the recorded client message, and the messages the interpreter
+sent after it. A client message is matched by command name to the earliest
+unanswered exchange for that command and gets that exchange's replies; a command
+with no exchange left is kept in `fake.unexpected` and gets none, so a test can
+assert what the client sent through `fake.received`. The fake serves plain TCP or
+TLS, dials a listening Tauride (`fake.dial`), drops the connection
+(`fake.dropConnections`) and writes with a chunking policy: whole frames,
+all of a batch in one write, one byte per write for the first N frames, cuts
+every N bytes or at chosen offsets. `test/_certs.js` builds certificates (self-signed,
+authority-signed, expired) from Node's crypto at test time.
+
+The TLS tests use a saved connection with `ssl` set. Choosing "via TLS/SSL" in the
+connection screen sets `subtype: 'ssl'` and `src/cn.js` does not read it, so the
+screen connects without TLS; `test.failing` in `test/ride-fake-connection.js`
+records that and starts failing when it is fixed.
+
+`test/fixtures/ride/connect-session.json` and `listen-session.json` are recorded,
+not written: `npm run record:ride-fixtures` (`tools/record-ride-fixtures.js`)
+starts a real interpreter, connects a real Tauride to it through a recording proxy
+(once connecting, once in Listen mode), executes `1+1`, and writes the transcripts.
+The proxy captures whole messages; the `RIDE_LOG` protocol log truncates them.
+Identity fields (`Machine`, `User`, `pid`, `IPAddress`, `Port`) are replaced, and
+the recorder refuses to write a transcript that still contains the recording
+machine's user name, host name or home directory. The interpreter runs with its
+session log in a scratch directory, since `GetLog` replays the log to the client.
+Re-record whenever the Dyalog version used by the tests changes or Ride's protocol
+messages change, on macOS or Linux with a built test app (`npm run test:build`),
+Dyalog on PATH (or `RIDE_TEST_DYALOG`) and an unlocked desktop, and commit the
+diff.
 
 ### Layout tests
 
