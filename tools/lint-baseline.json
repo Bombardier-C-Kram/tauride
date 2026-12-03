@@ -2777,7 +2777,6 @@
    "connected: !!ide.connected, dead: !!ide.dead, layout: layout && { width: layout.width, height: layout.height } } : null,": 1,
    "const snapshot = validateStartupSnapshot(await this.startupRead(() => this.client.execute(frontendSnapshot)));": 1,
    "isRunning() { return !!this.child && !!this.child.pid && this.child.exitCode === null && this.child.signalCode === null; }": 1,
-   "module.exports = { TauriApplication, resolveDyalog, binaryPath, isolatedEnv, waitForStatus, readClipboard, sampleNativeProcess, frontendSnapshot, readStartupProbe };": 1,
    "return Promise.race([Promise.resolve().then(read), this.nativeDialogSignal.then(error => { throw error; })]);": 1,
    "try { fs.accessSync(candidate, fs.constants.X_OK); return fs.statSync(candidate).isFile(); } catch (_) { return false; }": 1,
    "try { state.sample = await this.sampleNativeProcess(this.diagnosticDirectory); } catch (failure) {": 1
@@ -2827,7 +2826,6 @@
   "object-curly-newline": {
    "connected: !!ide.connected, dead: !!ide.dead, layout: layout && { width: layout.width, height: layout.height } } : null,": 1,
    "lastFrontendAtMs: this.lastFrontendAtMs ?? null, lastFrontend: this.lastFrontend || null };": 1,
-   "module.exports = { TauriApplication, resolveDyalog, binaryPath, isolatedEnv, waitForStatus, readClipboard, sampleNativeProcess, frontendSnapshot, readStartupProbe };": 2,
    "return { phase: this.startupPhase, elapsedMs: Date.now() - this.startupStartedAt,": 1,
    "session: session ? { promptType: session.promptType, model: !!model,": 1
   },
@@ -3918,8 +3916,7 @@
  },
  "test/lazy-connection.js": {
   "arrow-parens": {
-   ".map(win => win.label)), ['main']);": 1,
-   "nativeTest('connection screen opens Preferences on first use without startup helper webviews', async t => {": 1
+   ".map(win => win.label)), ['main']);": 1
   },
   "function-paren-newline": {
    "await c.waitUntil(() => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),": 1,
@@ -3943,14 +3940,6 @@
    "await c.waitUntil(() => c.execute(kind => {": 1,
    "await c.waitUntil(() => visible(c, preference).then(x => !x),": 1,
    "await c.waitUntil(() => visible(c, status).then(x => !x), { timeout: 10000 });": 1,
-   "nativeTest('Preferences opens once on demand, survives rapid requests and reuses its webview', async t => {": 1,
-   "nativeTest('Status opens on demand, retains output and theme, and reuses its webview', async t => {": 1,
-   "nativeTest('automatic session starts without a splash or unused helper webviews', async t => {": 1,
-   "nativeTest('closing a dialog owner during first creation removes its helper and preserves the sibling', async t => {": 1,
-   "nativeTest('dialog replies stay with their session when two owners request one concurrently', async t => {": 1,
-   "nativeTest('first interpreter string dialog is delivered and reused without a duplicate window', async t => {": 1,
-   "nativeTest('hiding Status during first creation remains hidden after handshake', async t => {": 1,
-   "nativeTest('status arriving before its first handshake is kept in order while auto show is off', async t => {": 1,
    "return c.execute(async name => {": 1,
    "return c.execute(kind => D[kind].win.label, name);": 1,
    "}).catch(failure => ({ diagnosticError: String(failure) }));": 1
@@ -4734,9 +4723,6 @@
    "macTest('Cmd-W reaps only the focused local Session interpreter', async t => {": 1,
    "macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', async t => {": 1,
    "macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async t => {": 1,
-   "nativeTest('closing a busy local Session reaps its interpreter and preserves the sibling', async t => {": 1,
-   "nativeTest('killing a detached spawn ends its whole process group', async t => {": 1,
-   "nativeTest('repeated native Session closes reap their interpreters and preserve the sibling', async t => {": 1,
    "t.false(t.context.owned.some(p => p.pid === pid), 'each Session owns a distinct interpreter');": 1,
    "test.afterEach.always(async t => {": 1,
    "test.beforeEach(async t => {": 1
@@ -6855,8 +6841,7 @@
    "": 4
   },
   "no-nested-ternary": {
-   "await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);": 1,
-   "test(`startup ${scenario.error ? 'HTTP failure' : scenario.scriptError ? 'script failure' : 'malformed snapshot'} fails without readiness retries and cleans up`, { skip: process.platform === 'win32' }, async () => {": 1
+   "await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);": 1
   },
   "no-plusplus": {
    "res.end(JSON.stringify({ value: { ready: ++polls >= 2 } }));": 1
@@ -6883,7 +6868,6 @@
    "const nativeDialog = { title: 'Error', message: 'Interpreter exited with code 23', detail: 'fixture failure', buttons: ['OK'] };": 2,
    "const ready = { documentReady: 'complete', ride: true, windowManager: true,": 2,
    "const snapshot = { documentReady: 'complete', ride: true, windowManager: true,": 1,
-   "const { TauriApplication, isolatedEnv, waitForStatus, binaryPath } = require('../test/_tauri');": 2,
    "detail: '\\u0001'.repeat(1024), buttons: Array(8).fill('\\u0001'.repeat(64)), type: '\\u0001'.repeat(32) };": 1,
    "document: { readyState: 'complete', getElementById: () => ({ hidden: true,": 2,
    "getClientRects: () => [] }), querySelectorAll: selector => selector === '.dlg' ? [] : [{}] },": 2,
