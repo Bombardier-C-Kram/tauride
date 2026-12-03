@@ -464,7 +464,6 @@
    "if (!state || state.connected || !socket || socket.label !== state.helper.win.label) return false;": 1
   },
   "no-inner-declarations": {
-   "function WindowRect(id, prf) {": 1,
    "function handlerFor(k) {": 1
   },
   "no-multi-spaces": {
@@ -2306,7 +2305,6 @@
   "no-underscore-dangle": {
    "const T = window.__TAURI__;": 1,
    "const currentLabel = () => window.__TAURI_INTERNALS__.metadata.currentWindow.label;": 1,
-   "const fileScheme = window.__RIDE__.platform === 'windows' ? 'http://ridefile.localhost' : 'ridefile://localhost';": 1,
    "const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);": 1,
    "const report = (what) => (e) => window.__rideLog && window.__rideLog('warn', `window ${what}:`, e);": 2,
    "if (window.__RIDE__) {": 1
@@ -6545,9 +6543,6 @@
   },
   "no-promise-executor-return": {
    "await new Promise(resolve => setImmediate(resolve));": 1
-  },
-  "no-restricted-syntax": {
-   "for (const name of ['wm', 'prf_ui']) vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/${name}.js`), 'utf8'), context);": 1
   },
   "object-curly-newline": {
    "D: { ...(desktop ? { el: {} } : {}), util: { fmtKey: event => event.key,": 2,

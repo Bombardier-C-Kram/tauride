@@ -22,26 +22,12 @@
     const report = (what) => (e) => window.__rideLog && window.__rideLog('warn', `window ${what}:`, e);
     const WebviewWindow = () => T.webviewWindow.WebviewWindow;
     const { LogicalSize, LogicalPosition } = T.dpi;
-    const labelOf = (id) => (id === 1 ? 'main' : `w${id}`);
-    const idOf = (label) => (label === 'main' ? 1 : +label.slice(1));
+    const { labelOf, idOf } = D.wmCore;
     const currentLabel = () => window.__TAURI_INTERNALS__.metadata.currentWindow.label;
 
-    // Ride's own pages load from the app; any other file:// URL (3500⌶ writes
-    // its HTML to a temp file) goes through the ridefile:// scheme, which
-    // WebView2 serves as http://ridefile.localhost.
-    const fileScheme = window.__RIDE__.platform === 'windows' ? 'http://ridefile.localhost' : 'ridefile://localhost';
-    const appPage = /^\/?(index|dialog|status|about|log|empty)\.html([?#].*)?$/;
-    const appUrl = (u) => {
-      const str = String(u);
-      if (/^file:\/\//.test(str)) {
-        const p = str.replace(/^file:\/\//, '');
-        if (!appPage.test(p)) return `${fileScheme}${encodeURI(p.startsWith('/') ? p : `/${p}`)}`;
-      }
-      // The main window's location is "tauri://localhost" with no path, so
-      // the host match stops at ? and # as well as /.
-      const s = str.replace(/^file:\/\//, '').replace(/^[a-z]+:\/\/[^/?#]*/i, '').replace(/^\/+/, '');
-      return s === '' || s.startsWith('?') ? `index.html${s}` : s;
-    };
+    // eslint-disable-next-line no-underscore-dangle
+    const fileScheme = D.wmCore.fileSchemeFor(window.__RIDE__.platform);
+    const appUrl = (u) => D.wmCore.appUrl(u, fileScheme);
 
     // A script meant for a new window waits for its page to load.
     const pageLoads = new Map();

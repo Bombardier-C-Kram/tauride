@@ -366,7 +366,7 @@ validate proposed platform mappings. See `docs/keyboard_shortcuts.md`.
 Windows: `src/wm.js` gives the desktop frontend one window API (create, find,
 show/hide/focus/close, size, title, run a script, print, devtools) backed by
 Tauri's JS window API (`WebviewWindow`, monitors). Windows are addressed by
-label (`main`, `w<id>`) and queries are promises. Connection-page geometry is
+label (`main`, `w<id>`) and queries are promises. Label and id mapping, page-URL translation (`ridefile://`) and the placement of a saved window rectangle on the current display are in `src/wm_core.js`, which has no Tauri dependency. Connection-page geometry is
 saved through `D.wm.saveLaunchState`; Preferences F12 targets its own window. Calls on a window wait until Tauri has created it. Content-size requests preserve fullscreen and maximized window
 geometry; ordinary windows retain the queued resize and hidden-window handling.
 A small plugin (`ride_plugin` in `lib.rs`) injects the shim into

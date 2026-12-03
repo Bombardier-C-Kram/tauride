@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/wm.js'), 'utf8');
+const coreSource = fs.readFileSync(path.join(__dirname, '../src/wm_core.js'), 'utf8');
 const drain = () => new Promise(resolve => setImmediate(resolve));
 
 function load({ visible = true, fullscreen = false, maximized = false } = {}) {
@@ -26,7 +27,7 @@ function load({ visible = true, fullscreen = false, maximized = false } = {}) {
     async setFocus() { calls.push(['focus']); }
   }
   const D = {};
-  vm.runInNewContext(source, {
+  const context = vm.createContext({
     D,
     window: {
       __RIDE__: { platform: 'macos' },
@@ -39,6 +40,9 @@ function load({ visible = true, fullscreen = false, maximized = false } = {}) {
     },
     setTimeout(callback) { callback(); },
   });
+  context.window.D = D; // a page's D is a property of window
+  vm.runInContext(coreSource, context);
+  vm.runInContext(source, context);
   return { win: D.wm.main(), calls, state };
 }
 
@@ -129,7 +133,7 @@ test('connection cog uses content minima without legacy frame offsets', async ()
 test('launch/session geometry reports use the native window adapter with the exact saved state', async () => {
   const calls = [];
   const D = {};
-  vm.runInNewContext(source, {
+  const context = vm.createContext({
     D,
     window: { __RIDE__: { platform: 'macos' }, __TAURI__: {
       webviewWindow: { WebviewWindow: class {} }, dpi: { LogicalSize: class {}, LogicalPosition: class {} },
@@ -137,6 +141,9 @@ test('launch/session geometry reports use the native window adapter with the exa
     }, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } },
       invoke(command, args) { calls.push([command, args]); return Promise.resolve(); } } },
   });
+  context.window.D = D;
+  vm.runInContext(coreSource, context);
+  vm.runInContext(source, context);
   await D.wm.saveLaunchState(false);
   await D.wm.saveLaunchState(true);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
