@@ -488,3 +488,484 @@ mod tests {
         assert!(procs.tracked_groups().is_empty());
     }
 }
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use serde_json::Value;
+    use std::time::Duration;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::Listener;
+    use tokio::sync::mpsc;
+
+    /// Upper bound for an event that must arrive; a test that waits this long has failed.
+    const WAIT: Duration = Duration::from_secs(20);
+
+    struct Harness {
+        app: tauri::App<MockRuntime>,
+        rx: mpsc::UnboundedReceiver<Value>,
+    }
+
+    impl Harness {
+        fn new() -> Harness {
+            let app = mock_app();
+            app.manage(Procs::default());
+            let (tx, rx) = mpsc::unbounded_channel();
+            app.listen("ride-proc", move |e| {
+                let _ = tx.send(serde_json::from_str(e.payload()).unwrap());
+            });
+            Harness { app, rx }
+        }
+
+        fn handle(&self) -> AppHandle<MockRuntime> {
+            self.app.handle().clone()
+        }
+
+        fn procs(&self) -> tauri::State<'_, Procs> {
+            self.app.state::<Procs>()
+        }
+
+        async fn spawn(&self, id: &str, exe: &str, args: &[&str], opts: Value) -> Result<u32, Value> {
+            let args = args.iter().map(|a| a.to_string()).collect();
+            proc_spawn(self.handle(), id.into(), exe.into(), args, serde_json::from_value(opts).unwrap()).await
+        }
+
+        /// The exit event of process `id`.
+        async fn exit_of(&mut self, id: &str) -> Value {
+            tokio::time::timeout(WAIT, async {
+                loop {
+                    let e = self.rx.recv().await.expect("event channel closed");
+                    if e["id"] == id && e["event"] == "exit" {
+                        return e;
+                    }
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("no exit event for {id}"))
+        }
+    }
+
+    /// A shell command line: `unix` for /bin/sh, `windows` for cmd.exe.
+    fn shell(unix: &str, windows: &str) -> (&'static str, Vec<String>) {
+        if cfg!(windows) {
+            ("cmd.exe", vec!["/d".into(), "/c".into(), windows.into()])
+        } else {
+            ("/bin/sh", vec!["-c".into(), unix.into()])
+        }
+    }
+
+    /// A command that runs until it is killed.
+    fn long_running() -> (&'static str, Vec<String>) {
+        shell("sleep 600", "ping -n 600 127.0.0.1 > nul")
+    }
+
+    async fn run(h: &Harness, id: &str, (exe, args): (&str, Vec<String>), opts: Value) -> Result<u32, Value> {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        h.spawn(id, exe, &args, opts).await
+    }
+
+    #[tokio::test]
+    async fn spawn_reports_the_pid_and_the_exit_code() {
+        let mut h = Harness::new();
+        let pid = run(&h, "p1", shell("exit 3", "exit 3"), json!({})).await.unwrap();
+        assert!(pid > 0);
+        let exit = h.exit_of("p1").await;
+        assert_eq!(exit, json!({ "id": "p1", "event": "exit", "code": 3, "signal": null }));
+        assert!(h.procs().running.lock().unwrap().is_empty(), "an exited process is forgotten");
+    }
+
+    #[tokio::test]
+    async fn spawning_a_missing_program_is_enoent_and_registers_nothing() {
+        let h = Harness::new();
+        let e = h.spawn("p1", "/no/such/program", &[], json!({})).await.unwrap_err();
+        assert_eq!(e["code"], json!("ENOENT"));
+        assert_eq!(e["message"].as_str().unwrap().split(':').next().unwrap(), "spawn /no/such/program ENOENT");
+        assert!(h.procs().running.lock().unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawning_a_file_that_is_not_executable_is_eacces() {
+        let h = Harness::new();
+        let d = TempDir::new("proc");
+        let file = d.join("data");
+        std::fs::write(&file, "x").unwrap();
+        let e = h.spawn("p1", &file, &[], json!({})).await.unwrap_err();
+        assert_eq!(e["code"], json!("EACCES"));
+    }
+
+    #[test]
+    fn spawn_errors_have_node_codes() {
+        let kind = |k: std::io::ErrorKind| spawn_err(&std::io::Error::from(k), "exe")["code"].clone();
+        assert_eq!(kind(std::io::ErrorKind::NotFound), json!("ENOENT"));
+        assert_eq!(kind(std::io::ErrorKind::PermissionDenied), json!("EACCES"));
+        assert_eq!(kind(std::io::ErrorKind::OutOfMemory), json!("EIO"));
+    }
+
+    #[tokio::test]
+    async fn spawn_runs_in_cwd_with_exactly_the_given_environment() {
+        let mut h = Harness::new();
+        let d = TempDir::new("proc");
+        let mut env = serde_json::Map::new();
+        env.insert("RIDE_TEST_VALUE".into(), json!("from the options"));
+        // cmd.exe needs these to start; they are no use to the assertions.
+        for k in ["SystemRoot", "ComSpec"] {
+            if let Some(v) = std::env::var_os(k).filter(|_| cfg!(windows)) {
+                env.insert(k.into(), json!(v.to_string_lossy()));
+            }
+        }
+        let cmd = shell(
+            "printf '%s|%s' \"$RIDE_TEST_VALUE\" \"${HOME-unset}\" > out.txt",
+            "echo %RIDE_TEST_VALUE%> out.txt",
+        );
+        run(&h, "p1", cmd, json!({ "cwd": d.path(), "env": env })).await.unwrap();
+        assert_eq!(h.exit_of("p1").await["code"], json!(0));
+        let out = std::fs::read_to_string(d.path().join("out.txt")).unwrap();
+        if cfg!(windows) {
+            assert!(out.contains("from the options"), "{out}");
+        } else {
+            assert_eq!(out, "from the options|unset", "the inherited environment is replaced");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_empty_cwd_means_the_current_directory() {
+        let mut h = Harness::new();
+        run(&h, "p1", shell("exit 0", "exit 0"), json!({ "cwd": "" })).await.unwrap();
+        assert_eq!(h.exit_of("p1").await["code"], json!(0));
+    }
+
+    #[tokio::test]
+    async fn a_missing_cwd_fails_the_spawn() {
+        let h = Harness::new();
+        let d = TempDir::new("proc");
+        let e = run(&h, "p1", shell("exit 0", "exit 0"), json!({ "cwd": d.join("missing") })).await.unwrap_err();
+        assert_eq!(e["code"], json!("ENOENT"));
+    }
+
+    #[tokio::test]
+    async fn the_kill_of_a_process_that_is_not_running_is_an_error() {
+        let h = Harness::new();
+        assert_eq!(proc_kill(h.handle(), "nope".into(), None).unwrap_err(), "process nope is not running");
+    }
+
+    #[tokio::test]
+    async fn kill_ends_the_process_and_exit_follows() {
+        let mut h = Harness::new();
+        run(&h, "p1", long_running(), json!({})).await.unwrap();
+        assert!(h.procs().running.lock().unwrap().contains_key("p1"));
+        proc_kill(h.handle(), "p1".into(), None).unwrap();
+        let exit = h.exit_of("p1").await;
+        if cfg!(unix) {
+            assert_eq!(exit["signal"], json!("SIGTERM"), "SIGTERM by default");
+            assert_eq!(exit["code"], Value::Null);
+        } else {
+            // TerminateProcess exits with the code it is given.
+            assert_eq!(exit["code"], json!(1));
+        }
+        assert!(h.procs().running.lock().unwrap().is_empty());
+        assert!(proc_kill(h.handle(), "p1".into(), None).is_err(), "a finished process cannot be killed again");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_sends_the_requested_signal_and_exit_names_it() {
+        for (requested, expected) in [
+            (Some("SIGKILL"), "SIGKILL"),
+            (Some("SIGINT"), "SIGINT"),
+            (Some("SIGHUP"), "SIGHUP"),
+            // Anything else is SIGTERM, as is no signal.
+            (Some("SIGUSR1"), "SIGTERM"),
+            (Some(""), "SIGTERM"),
+        ] {
+            let mut h = Harness::new();
+            // sleep itself, so that the signal reaches it: a shell would
+            // outlive some of them.
+            h.spawn("p1", "sleep", &["600"], json!({})).await.unwrap();
+            proc_kill(h.handle(), "p1".into(), requested.map(String::from)).unwrap();
+            assert_eq!(h.exit_of("p1").await["signal"], json!(expected), "{requested:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn signal_names_cover_the_signals_node_reports() {
+        for (n, name) in [
+            (libc::SIGTERM, "SIGTERM"),
+            (libc::SIGKILL, "SIGKILL"),
+            (libc::SIGINT, "SIGINT"),
+            (libc::SIGHUP, "SIGHUP"),
+            (libc::SIGSEGV, "SIGSEGV"),
+            (libc::SIGABRT, "SIGABRT"),
+            (libc::SIGUSR1, "SIGUNKNOWN"),
+        ] {
+            assert_eq!(signal_name(n), name);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_crash_is_reported_by_signal() {
+        let mut h = Harness::new();
+        run(&h, "p1", shell("kill -ABRT $$", ""), json!({})).await.unwrap();
+        assert_eq!(h.exit_of("p1").await["signal"], json!("SIGABRT"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_detached_spawn_leads_its_group_and_kill_ends_the_whole_group() {
+        let mut h = Harness::new();
+        let d = TempDir::new("proc");
+        let pidfile = d.join("member.pid");
+        let script = format!("sleep 600 & echo $! > '{pidfile}'; wait");
+        let pid = h.spawn("p1", "/bin/sh", &["-c", &script], json!({ "detached": true })).await.unwrap();
+        assert_eq!(h.procs().tracked_groups(), vec![pid as i32], "the group id is the leader's pid");
+        // The member's pid is written once the shell has started it.
+        let member: i32 = tokio::time::timeout(WAIT, async {
+            loop {
+                if let Ok(s) = std::fs::read_to_string(&pidfile) {
+                    if let Ok(p) = s.trim().parse() {
+                        return p;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the member never started");
+        proc_kill(h.handle(), "p1".into(), None).unwrap();
+        h.exit_of("p1").await;
+        let deadline = std::time::Instant::now() + WAIT;
+        while unsafe { libc::kill(member, 0) } == 0 {
+            assert!(std::time::Instant::now() < deadline, "the member outlived the kill");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // Once the group is empty it is forgotten.
+        while !h.procs().tracked_groups().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "the empty group is still tracked");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_attached_spawn_records_no_group() {
+        let mut h = Harness::new();
+        run(&h, "p1", shell("exit 0", ""), json!({ "detached": false })).await.unwrap();
+        assert!(h.procs().tracked_groups().is_empty());
+        h.exit_of("p1").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_stdin_pipe_stays_open_while_the_process_runs() {
+        let mut h = Harness::new();
+        // cat ends at end of input, which only the closing of the pipe gives.
+        h.spawn("p1", "cat", &[], json!({ "stdio": ["pipe", "ignore", "ignore"] })).await.unwrap();
+        assert!(h.procs().running.lock().unwrap()["p1"]._stdin.is_some());
+        assert!(tokio::time::timeout(Duration::from_millis(300), h.exit_of("p1")).await.is_err(), "cat is still reading");
+        proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
+        h.exit_of("p1").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stdio_is_null_unless_piped_or_inherited() {
+        let mut h = Harness::new();
+        // With stdin null, cat sees end of input at once.
+        h.spawn("p1", "cat", &[], json!({})).await.unwrap();
+        assert_eq!(h.exit_of("p1").await["code"], json!(0));
+        assert!(h.procs().running.lock().unwrap().is_empty());
+        h.spawn("p2", "cat", &[], json!({ "stdio": ["ignore", "inherit", "inherit"] })).await.unwrap();
+        assert_eq!(h.exit_of("p2").await["code"], json!(0));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_all_ends_every_spawned_process() {
+        let mut h = Harness::new();
+        h.spawn("p1", "sleep", &["600"], json!({})).await.unwrap();
+        h.spawn("p2", "/bin/sh", &["-c", "trap '' TERM; while :; do sleep 1; done"], json!({ "detached": true }))
+            .await
+            .unwrap();
+        kill_all(&h.handle());
+        assert_eq!(h.exit_of("p1").await["signal"], json!("SIGTERM"));
+        // The second ignores SIGTERM and is ended by SIGKILL.
+        assert_eq!(h.exit_of("p2").await["signal"], json!("SIGKILL"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn reap_with_nothing_spawned_does_nothing() {
+        let h = Harness::new();
+        kill_all(&h.handle());
+        assert!(h.procs().running.lock().unwrap().is_empty());
+    }
+
+    #[cfg(all(unix, feature = "ui-tests"))]
+    #[tokio::test]
+    async fn spawned_pids_include_what_a_process_started() {
+        let mut h = Harness::new();
+        let d = TempDir::new("proc");
+        let pidfile = d.join("member.pid");
+        let script = format!("sleep 600 & echo $! > '{pidfile}'; wait");
+        let pid = h.spawn("p1", "/bin/sh", &["-c", &script], json!({})).await.unwrap();
+        let member: u32 = tokio::time::timeout(WAIT, async {
+            loop {
+                if let Some(p) = std::fs::read_to_string(&pidfile).ok().and_then(|s| s.trim().parse().ok()) {
+                    return p;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the member never started");
+        let pids = h.procs().spawned_pids();
+        assert!(pids.contains(&pid) && pids.contains(&member), "{pids:?}");
+        proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
+        h.exit_of("p1").await;
+        assert!(h.procs().spawned_pids().is_empty());
+        unsafe { libc::kill(member as i32, libc::SIGKILL) };
+    }
+
+    fn exec(args: Value) -> crate::sync::Result {
+        exec_sync(&args)
+    }
+
+    #[test]
+    fn exec_sync_answers_stdout() {
+        let out = exec(json!({ "cmd": "echo hello" })).unwrap();
+        assert_eq!(out.as_str().unwrap().trim_end(), "hello");
+    }
+
+    #[test]
+    fn exec_sync_goes_through_the_shell() {
+        // A pipeline and a redirect are the shell's, not the program's.
+        let cmd = if cfg!(windows) { "echo a & echo b" } else { "echo a; echo b | tr b c" };
+        let out = exec(json!({ "cmd": cmd })).unwrap();
+        let lines: Vec<&str> = out.as_str().unwrap().lines().map(str::trim_end).collect();
+        assert_eq!(lines, if cfg!(windows) { vec!["a", "b"] } else { vec!["a", "c"] });
+    }
+
+    #[test]
+    fn exec_sync_runs_in_cwd() {
+        let d = TempDir::new("exec");
+        let sub = d.path().join("here");
+        std::fs::create_dir(&sub).unwrap();
+        let out = exec(json!({ "cmd": if cfg!(windows) { "cd" } else { "pwd" }, "cwd": sub })).unwrap();
+        assert!(out.as_str().unwrap().trim_end().ends_with("here"), "{out}");
+        // An empty cwd is the current directory.
+        exec(json!({ "cmd": "echo x", "cwd": "" })).unwrap();
+    }
+
+    #[test]
+    fn exec_sync_needs_a_command() {
+        assert_eq!(exec(json!({})).unwrap_err()["code"], json!("EINVAL"));
+        assert_eq!(exec(json!({ "cmd": 7 })).unwrap_err()["code"], json!("EINVAL"));
+    }
+
+    #[test]
+    fn exec_sync_failure_carries_status_and_both_streams() {
+        let cmd = if cfg!(windows) { "echo out& echo oops 1>&2& exit 4" } else { "echo out; echo oops >&2; exit 4" };
+        let e = exec(json!({ "cmd": cmd })).unwrap_err();
+        assert_eq!(e["code"], json!("ECMDFAIL"));
+        assert_eq!(e["status"], json!(4));
+        assert_eq!(e["stdout"].as_str().unwrap().trim_end(), "out");
+        assert_eq!(e["stderr"].as_str().unwrap().trim_end(), "oops");
+        let message = e["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("Command failed: {cmd}\n")) && message.contains("oops"), "{message}");
+    }
+
+    #[test]
+    fn exec_sync_in_a_missing_directory_is_enoent() {
+        let d = TempDir::new("exec");
+        let e = exec(json!({ "cmd": "echo x", "cwd": d.join("missing") })).unwrap_err();
+        assert_eq!(e["code"], json!("ENOENT"));
+    }
+
+    #[test]
+    fn exec_sync_times_out_and_ends_the_command() {
+        let cmd = if cfg!(windows) { "ping -n 600 127.0.0.1 > nul" } else { "sleep 600" };
+        let started = std::time::Instant::now();
+        let e = exec(json!({ "cmd": cmd, "timeout": 150 })).unwrap_err();
+        assert_eq!(e["code"], json!("ETIMEDOUT"));
+        assert!(e["message"].as_str().unwrap().contains(cmd));
+        assert!(started.elapsed() < WAIT);
+    }
+
+    #[test]
+    fn a_zero_timeout_means_none() {
+        exec(json!({ "cmd": "echo x", "timeout": 0 })).unwrap();
+    }
+
+    #[test]
+    fn exec_sync_drains_output_larger_than_a_pipe_buffer() {
+        // 1 MiB on stdout and on stderr; an undrained pipe would block the command.
+        let cmd = if cfg!(windows) {
+            "powershell -NoProfile -Command \"[Console]::Out.Write('x' * 1048576); [Console]::Error.Write('y' * 1048576)\""
+        } else {
+            "head -c 1048576 /dev/zero | tr '\\0' x; head -c 1048576 /dev/zero | tr '\\0' y >&2"
+        };
+        let out = exec(json!({ "cmd": cmd, "timeout": 60_000 })).unwrap();
+        assert_eq!(out.as_str().unwrap().len(), 1_048_576);
+    }
+
+    /// Windows counterparts of the unix signal and process-group tests: a
+    /// kill is `TerminateProcess` whatever signal is named, and `detached`
+    /// has no meaning.
+    #[cfg(windows)]
+    mod windows {
+        use super::*;
+
+        #[tokio::test]
+        async fn any_named_signal_terminates_the_process_outright() {
+            for signal in [None, Some("SIGINT"), Some("SIGKILL"), Some("SIGHUP"), Some("unknown")] {
+                let mut h = Harness::new();
+                run(&h, "p1", long_running(), json!({})).await.unwrap();
+                proc_kill(h.handle(), "p1".into(), signal.map(String::from)).unwrap();
+                let exit = h.exit_of("p1").await;
+                assert_eq!(exit["code"], json!(1), "{signal:?}");
+                assert_eq!(exit["signal"], Value::Null, "Windows has no signals to report");
+            }
+        }
+
+        #[tokio::test]
+        async fn a_detached_spawn_is_an_ordinary_spawn() {
+            let mut h = Harness::new();
+            run(&h, "p1", long_running(), json!({ "detached": true })).await.unwrap();
+            proc_kill(h.handle(), "p1".into(), None).unwrap();
+            assert_eq!(h.exit_of("p1").await["code"], json!(1));
+        }
+
+        #[tokio::test]
+        async fn the_exit_code_of_a_process_that_ends_itself_is_reported() {
+            let mut h = Harness::new();
+            run(&h, "p1", shell("", "exit 7"), json!({})).await.unwrap();
+            assert_eq!(h.exit_of("p1").await["code"], json!(7));
+        }
+
+        #[cfg(feature = "ui-tests")]
+        #[tokio::test]
+        async fn kill_all_ends_every_spawned_process_and_what_they_started() {
+            let mut h = Harness::new();
+            // cmd.exe starts ping as a child; taskkill /T must reach it.
+            run(&h, "p1", long_running(), json!({})).await.unwrap();
+            run(&h, "p2", long_running(), json!({})).await.unwrap();
+            kill_all(&h.handle());
+            assert_eq!(h.exit_of("p1").await["code"], json!(1));
+            assert_eq!(h.exit_of("p2").await["code"], json!(1));
+        }
+
+        #[cfg(feature = "ui-tests")]
+        #[tokio::test]
+        async fn spawned_pids_are_the_spawned_processes_alone() {
+            let mut h = Harness::new();
+            let pid = run(&h, "p1", long_running(), json!({})).await.unwrap();
+            assert_eq!(h.procs().spawned_pids(), vec![pid]);
+            proc_kill(h.handle(), "p1".into(), None).unwrap();
+            h.exit_of("p1").await;
+            assert!(h.procs().spawned_pids().is_empty());
+        }
+    }
+}

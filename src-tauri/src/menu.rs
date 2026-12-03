@@ -435,4 +435,76 @@ mod tests {
             assert!(!is_session_page(&tauri::Url::parse(page).unwrap()), "{page}");
         }
     }
+
+    use serde_json::json;
+    use std::sync::mpsc;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::{Listener, WebviewUrl, WebviewWindowBuilder};
+
+    // Native menu items are not built here: muda creates them on the main
+    // thread only (and needs GTK initialised on Linux), while the test
+    // harness runs each test on its own thread.
+    fn items(v: serde_json::Value) -> Vec<Item> {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn items_default_to_enabled_and_unchecked() {
+        let item = &items(json!([{ "id": "a", "kind": "normal" }]))[0];
+        assert!(item.enabled && !item.checked);
+        assert_eq!(item.label, "");
+        assert!(item.submenu.is_none() && item.accelerator.is_none() && item.role.is_none());
+    }
+
+    fn window(app: &tauri::App<MockRuntime>, label: &str) -> tauri::WebviewWindow<MockRuntime> {
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).build().unwrap()
+    }
+
+    #[test]
+    fn menus_do_not_change_for_a_window_that_is_not_focused() {
+        // The mock runtime never reports a window as focused.
+        let app = mock_app();
+        let w = window(&app, "main");
+        set_app_menu(app.handle().clone(), w.clone(), items(json!([{ "id": "a", "label": "A", "kind": "normal" }]))).unwrap();
+        assert!(app.handle().menu().is_none());
+        update_inline_tracing_menu(w.clone(), true).unwrap();
+        update_output_command_menu(w, false).unwrap();
+    }
+
+    fn events(app: &tauri::App<MockRuntime>, name: &str) -> mpsc::Receiver<String> {
+        let (tx, rx) = mpsc::channel();
+        app.listen(name, move |e| {
+            let _ = tx.send(e.payload().to_string());
+        });
+        rx
+    }
+
+    #[test]
+    fn clicks_on_context_and_application_items_go_to_the_webview() {
+        let app = mock_app();
+        let rx = events(&app, "ride-menu");
+        for id in ["ctx:1:2", "app:main:3:PRF", "app:main:3:WARN:XY", "app:main:3:SA", "unrelated", "", "context:x"] {
+            on_event(app.handle(), id);
+        }
+        let got: Vec<String> = rx.try_iter().collect();
+        assert_eq!(got, vec![r#""ctx:1:2""#, r#""app:main:3:PRF""#, r#""app:main:3:WARN:XY""#, r#""app:main:3:SA""#]);
+    }
+
+    #[test]
+    fn commands_that_need_a_focused_session_page_go_nowhere_without_one() {
+        let app = mock_app();
+        let rx = events(&app, "ride-menu");
+        let session = events(&app, "ride-session-menu");
+        let other = events(&app, "ride-diagnostic-menu");
+        for id in [
+            "app:main:3:FX", "app:main:3:SI", "app:main:3:AGC", "app:main:3:ITL", "app:main:3:BXQ",
+            "app:main:3:SILEX", "app:main:3:CVH", "app:main:3:SC",
+        ] {
+            on_event(app.handle(), id);
+        }
+        // Events are delivered to listeners before `emit` returns.
+        for r in [&rx, &session, &other] {
+            assert!(r.try_recv().is_err());
+        }
+    }
 }

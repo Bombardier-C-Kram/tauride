@@ -480,6 +480,57 @@ pub fn file<R: Runtime>(_app: &AppHandle<R>, _a: &Value) -> sync::Result {
     Err(sync::err("ENOSYS", "native file dialogs are only implemented on Linux, macOS and Windows"))
 }
 
+#[cfg(all(test, any(target_os = "linux", windows, target_os = "macos")))]
+mod option_tests {
+    use super::*;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    fn window(app: &tauri::App<MockRuntime>, label: &str) {
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).build().unwrap();
+    }
+
+    #[test]
+    fn a_string_option_must_be_present_and_not_empty() {
+        let a = json!({ "title": "T", "empty": "", "number": 4 });
+        assert_eq!(s(&a, "title"), Some("T"));
+        assert_eq!(s(&a, "empty"), None);
+        assert_eq!(s(&a, "number"), None);
+        assert_eq!(s(&a, "absent"), None);
+    }
+
+    #[test]
+    fn buttons_default_to_ok() {
+        assert_eq!(buttons(&json!({})), vec!["OK"]);
+        assert_eq!(buttons(&json!({ "buttons": [] })), vec!["OK"]);
+        assert_eq!(buttons(&json!({ "buttons": [1, null] })), vec!["OK"]);
+        assert_eq!(buttons(&json!({ "buttons": "Yes" })), vec!["OK"]);
+    }
+
+    #[test]
+    fn buttons_keep_their_order_and_drop_non_strings() {
+        assert_eq!(buttons(&json!({ "buttons": ["Save", 3, "Don't save", "Cancel"] })), vec!["Save", "Don't save", "Cancel"]);
+    }
+
+    #[test]
+    fn the_parent_is_the_window_named_or_the_main_window() {
+        let app = mock_app();
+        window(&app, "main");
+        window(&app, "w1000001");
+        let label = |a: Value| parent_window(app.handle(), &a).map(|w| w.label().to_owned());
+        assert_eq!(label(json!({})), Some("main".into()));
+        assert_eq!(label(json!({ "window": 1000001 })), Some("w1000001".into()));
+        // A window that has gone falls back to the main window.
+        assert_eq!(label(json!({ "window": 2000001 })), Some("main".into()));
+    }
+
+    #[test]
+    fn without_a_main_window_there_is_no_parent() {
+        let app = mock_app();
+        assert!(parent_window(app.handle(), &json!({})).is_none());
+    }
+}
+
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests {
     use super::*;
