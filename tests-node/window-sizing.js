@@ -9,9 +9,13 @@ const source = fs.readFileSync(path.join(__dirname, '../src/wm.js'), 'utf8');
 const coreSource = fs.readFileSync(path.join(__dirname, '../src/wm_core.js'), 'utf8');
 const drain = () => new Promise((resolve) => { setImmediate(resolve); });
 
-function load({ visible = true, fullscreen = false, maximized = false } = {}) {
+function load({
+  visible = true, fullscreen = false, maximized = false, platform = 'macos',
+} = {}) {
   const calls = [];
-  const state = { visible, fullscreen, maximized };
+  const state = {
+    visible, fullscreen, maximized, resized: [],
+  };
   class Size {
     constructor(width, height) { this.width = width; this.height = height; }
   }
@@ -34,12 +38,17 @@ function load({ visible = true, fullscreen = false, maximized = false } = {}) {
     async hide() { state.visible = false; calls.push(['hide']); }
 
     async setFocus() { calls.push(['focus']); }
+
+    async onResized(handler) {
+      state.resized.push(handler);
+      return () => { state.resized = state.resized.filter((h) => h !== handler); };
+    }
   }
   const D = {};
   const context = vm.createContext({
     D,
     window: {
-      __RIDE__: { platform: 'macos' },
+      __RIDE__: { platform },
       __TAURI__: {
         webviewWindow: { WebviewWindow: Window },
         dpi: { LogicalSize: Size, LogicalPosition: Size },
@@ -115,6 +124,49 @@ test('hidden content size requests apply the latest size after showing', async (
   win.hide();
   await drain();
   assert.deepEqual(calls.slice(-3), [['max', null], ['min', [400, 400]], ['hide']]);
+});
+
+for (const mode of ['fullscreen', 'maximized']) {
+  test(`on Windows a minimum set while ${mode} waits until the window is restored`, async () => {
+    const { win, calls, state } = load({ platform: 'windows', [mode]: true });
+    win.setMinSize(885, 400);
+    win.setMinSize(900, 400);
+    await drain();
+    assert.deepEqual(calls, [], 'no native size limit while the window is spread');
+    assert.equal(state.resized.length, 1, 'one restore listener');
+    state.resized[0]();
+    await drain();
+    assert.deepEqual(calls, [], 'a resize that leaves the window spread changes nothing');
+    state[mode] = false;
+    state.resized[0]();
+    await drain();
+    assert.deepEqual(calls, [['max', null], ['min', [900, 400]]]);
+    assert.equal(state.resized.length, 0, 'the listener is removed once applied');
+  });
+
+  test(`on Windows hiding a ${mode} window leaves its size alone`, async () => {
+    const { win, calls, state } = load({ platform: 'windows', [mode]: true });
+    win.hide();
+    await drain();
+    assert.deepEqual(calls, [['hide']]);
+    assert.equal(state.resized.length, 1);
+  });
+}
+
+test('on Windows a minimum for a normal window applies at once', async () => {
+  const { win, calls, state } = load({ platform: 'windows' });
+  win.setMinSize(885, 400);
+  await drain();
+  assert.deepEqual(calls, [['min', [885, 400]]]);
+  assert.equal(state.resized.length, 0);
+});
+
+test('on macOS a minimum applies at once to a maximised window', async () => {
+  const { win, calls, state } = load({ maximized: true });
+  win.setMinSize(885, 400);
+  await drain();
+  assert.deepEqual(calls, [['min', [885, 400]]]);
+  assert.equal(state.resized.length, 0);
 });
 
 test('connection cog uses content minima without legacy frame offsets', async () => {
