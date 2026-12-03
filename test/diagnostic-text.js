@@ -325,7 +325,14 @@ test('Log retains an active match and selection as protocol messages arrive', as
     const field = document.querySelector('textarea[readonly]');
     return field.scrollHeight > field.clientHeight;
   }), 'log fixture must overflow to exercise scrolling');
-  const all = await c.execute(() => document.querySelector('textarea[readonly]').value);
+  // The result and status messages for the last expression follow its echo.
+  let all;
+  let since;
+  await c.waitUntil(async () => {
+    const value = await c.execute(() => document.querySelector('textarea[readonly]').value);
+    if (value !== all) { all = value; since = Date.now(); }
+    return Date.now() - since >= 500;
+  }, { timeout: 10000, interval: 100, timeoutMsg: 'Log did not settle' });
   await (await button(c, 'Copy All')).click();
   await expectClipboard(c, all);
 

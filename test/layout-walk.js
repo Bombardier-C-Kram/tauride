@@ -243,6 +243,9 @@ test('remembered position', async (t) => {
     await perform(app, m, open);
     m = apply(m, open);
     await rectIs(defaults, 'first window did not open at the default rect');
+    // Showing the window pins its size for a moment (src/wm.js), and a pinned
+    // window keeps its size whatever the test sets.
+    await c.execute(() => D.wm.get(D.pwins[0].bwId).settled());
     const first = await rect();
     await c.switchToWindow(first.label);
     try { await c.setWindowRect(300, 250, 700, 500); } finally { await c.switchToWindow('main'); }

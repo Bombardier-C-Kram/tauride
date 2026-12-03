@@ -68,6 +68,9 @@
 
   D.ac = (me) => {
     me.tabComplete = 0;
+    // One check per burst of edits: a check that runs while a requested list
+    // is still loading finds it empty and closes the widget.
+    let changeCheck = 0;
     me.onDidCompositionStart(() => { me.isComposing = 1; });
     me.onDidCompositionEnd(() => {
       me.isComposing = 0;
@@ -85,7 +88,8 @@
         && e.changes[0].text === pk) {
         model.bqc = e.changes[0].range.startColumn;
       } else if (!e.isRedoing && !e.isUndoing && !e.isFlush) {
-        setTimeout(() => {
+        clearTimeout(changeCheck);
+        changeCheck = setTimeout(() => {
           // With autocompletion off, edits must never raise the popup (Backspace re-triggers it
           // below).
           if (D.prf.autocompletion() === 'off') return;

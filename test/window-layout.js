@@ -246,8 +246,14 @@ for (const helper of ['Preferences', 'About']) {
       f.setSelectionRange(1, 4);
     }, field);
     const read = () => helperState(c, root, field, buttons);
-    const original = await c.getWindowRect();
     const before = await settled(c, read);
+    // On Linux tao reports a window's outer size as 0x0 until the window
+    // manager configures it. An X11 test display without one (RIDE_TEST_WM
+    // unset) draws no frame, so there the outer size is the viewport size.
+    const unmanaged = process.platform === 'linux' && process.env.DISPLAY && !process.env.RIDE_TEST_WM;
+    const original = unmanaged
+      ? { width: before.width, height: before.height }
+      : await c.getWindowRect();
     const layouts = [];
     const sizes = helper === 'Preferences' ? [[820, 640], [1100, 800]] : [[700, 540], [950, 700]];
     for (const [width, height] of [...sizes, [original.width, original.height]]) {

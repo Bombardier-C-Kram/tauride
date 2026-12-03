@@ -1,5 +1,6 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { focusObservable } = require('./_layout_driver');
 
 tfw.init({ src: 'cn' });
 
@@ -84,6 +85,9 @@ for (const mode of ['fullscreen', 'maximized']) {
     for (const dimension of ['width', 'height', 'viewportWidth', 'viewportHeight']) {
       t.is(collapsedNormal[dimension], normal[dimension], `Normal ${dimension} did not restore after collapse`);
     }
+    // Fullscreen and maximised sizes are granted by a window manager, which
+    // the X11 test display has only when RIDE_TEST_WM is set.
+    if (!focusObservable()) return;
     if (mode === 'fullscreen') await c.fullscreenWindow();
     else await c.maximizeWindow();
     const before = await settledLayout(c, (result) => result[mode]);

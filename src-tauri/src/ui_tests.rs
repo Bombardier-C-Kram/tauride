@@ -141,6 +141,8 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         let hwnd = window.hwnd().map_err(input_error)?;
         Ok(unsafe { GetForegroundWindow() } as isize == hwnd.0 as isize)
     }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    { window.is_focused().map_err(input_error) }
     #[cfg(target_os = "macos")]
     {
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -158,8 +160,6 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         }).map_err(input_error)?;
         receive.await.map_err(input_error)
     }
-    #[cfg(all(not(target_os = "macos"), not(windows)))]
-    window.is_focused().map_err(input_error)
 }
 
 async fn focus(window: &WebviewWindow) -> Result<(), String> {
