@@ -338,7 +338,7 @@ fn outer_rect(window: &WebviewWindow) -> Result<Rect, String> {
     let hwnd = window.hwnd().map_err(input_error)?;
     let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     let status = unsafe {
-        DwmGetWindowAttribute(hwnd.0 as _, DWMWA_EXTENDED_FRAME_BOUNDS, (&mut rect as *mut RECT).cast(), std::mem::size_of::<RECT>() as u32)
+        DwmGetWindowAttribute(hwnd.0 as _, DWMWA_EXTENDED_FRAME_BOUNDS as u32, (&mut rect as *mut RECT).cast(), std::mem::size_of::<RECT>() as u32)
     };
     if status != 0 { return Err(input_error(format!("DwmGetWindowAttribute failed: {status:#x}"))); }
     Ok(Rect {
