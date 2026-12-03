@@ -505,7 +505,7 @@
             connect({
               host: x.host || 'localhost',
               port: +x.port || 4502,
-              ssl: x.ssl,
+              ssl: core.usesTls(x),
               cert: x.cert,
               key: x.key,
               subj: x.subj,
@@ -758,7 +758,7 @@
     setTimeout(setUpMenu, 100);
     D.conns = [];
     if (fs.existsSync(cnFile)) {
-      D.conns.push(...core.parseConns(fs.readFileSync(cnFile)));
+      D.conns.push(...core.parseConns(fs.readFileSync(cnFile)).map(core.upgradeLegacy));
       D.conns_modified = +fs.statSync(cnFile).mtime;
     }
     getLocalInterpreters();

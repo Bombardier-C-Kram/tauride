@@ -172,10 +172,12 @@ all of a batch in one write, one byte per write for the first N frames, cuts
 every N bytes or at chosen offsets. `test/_certs.js` builds certificates (self-signed,
 authority-signed, expired) from Node's crypto at test time.
 
-The TLS tests use a saved connection with `ssl` set. Choosing "via TLS/SSL" in the
-connection screen sets `subtype: 'ssl'` and `src/cn.js` does not read it, so the
-screen connects without TLS; `test.failing` in `test/ride-fake-connection.js`
-records that and starts failing when it is fixed.
+The TLS tests save connections with `ssl: true` and no subtype (the legacy shape);
+the `#210` test saves `subtype: 'ssl'`, which is what the connection screen stores
+for "via TLS/SSL". A favourite with `ssl: true` and no subtype
+predates the subtype field; it is loaded as `subtype: 'ssl'` and keeps connecting
+with TLS. An explicit subtype wins over a stale `ssl` flag, and Listen never uses
+TLS. The rule is `usesTls` in `src/cn_core.js`.
 
 `test/fixtures/ride/connect-session.json` and `listen-session.json` are recorded,
 not written: `npm run record:ride-fixtures` (`tools/record-ride-fixtures.js`)
