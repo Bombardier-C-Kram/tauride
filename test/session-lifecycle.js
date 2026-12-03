@@ -83,7 +83,7 @@ test.afterEach.always(async t => {
   }
 });
 
-test('repeated native Session closes reap their interpreters and preserve the sibling', async t => {
+test('repeated native Session closes reap their interpreters and preserve the sibling', async (t) => {
   const first = await track(t);
   const keeper = await sibling(t);
   await close(t, keeper, first);
@@ -155,7 +155,7 @@ macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', 
   t.is(app.child.exitCode, 0, 'Cmd-Q exits Tauride successfully');
 });
 
-posixTest('killing a detached spawn ends its whole process group', async t => {
+posixTest('killing a detached spawn ends its whole process group', async (t) => {
   const c = t.context.app.client;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride group '));
   t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -173,7 +173,7 @@ posixTest('killing a detached spawn ends its whole process group', async t => {
   t.pass('the member that ignores SIGTERM ended with its leader');
 });
 
-test('closing a busy local Session reaps its interpreter and preserves the sibling', async t => {
+test('closing a busy local Session reaps its interpreter and preserves the sibling', async (t) => {
   const first = await track(t);
   const keeper = await sibling(t);
   const c = t.context.app.client;

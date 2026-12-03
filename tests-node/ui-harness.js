@@ -5,7 +5,9 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs } = require('../test/_tauri');
+const {
+  TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs,
+} = require('../test/_tauri');
 
 // A fixture app is a Node script run by the current Node executable, so it needs no
 // shebang or execute bit and starts the same way on every platform.
@@ -489,7 +491,9 @@ test('startup polls only false readiness and preserves frontend, tab and prompt 
 
 for (const scenario of [{ error: 'fixture HTTP execution failed' }, { scriptError: 'fixture model getter failed' },
   { malformed: { documentReady: 'complete' } }]) {
-  test(`startup ${scenario.error ? 'HTTP failure' : scenario.scriptError ? 'script failure' : 'malformed snapshot'} fails without readiness retries and cleans up`, async () => {
+  const kind = (scenario.error && 'HTTP failure') || (scenario.scriptError && 'script failure')
+    || 'malformed snapshot';
+  test(`startup ${kind} fails without readiness retries and cleans up`, async () => {
     await withStartupFixture(scenario, async (app, events) => {
       await assert.rejects(app.start(), scenario.error ? /fixture HTTP execution failed/ : scenario.scriptError ? /fixture model getter failed/ : /Invalid startup snapshot/);
       assert.equal(app.isRunning(), false);

@@ -440,4 +440,15 @@ async function readClipboard() {
 }
 TauriApplication.prototype.readClipboard = readClipboard;
 
-module.exports = { TauriApplication, resolveDyalog, binaryPath, binaryArgs, isolatedEnv, waitForStatus, readClipboard, sampleNativeProcess, frontendSnapshot, readStartupProbe };
+module.exports = {
+  TauriApplication,
+  resolveDyalog,
+  binaryPath,
+  binaryArgs,
+  isolatedEnv,
+  waitForStatus,
+  readClipboard,
+  sampleNativeProcess,
+  frontendSnapshot,
+  readStartupProbe,
+};
