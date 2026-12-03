@@ -313,7 +313,7 @@ nativeTest('TLS presents the user certificate to a server that requires one', as
   t.is(fake.clientCertificates[0].subject.CN, 'ride-user');
 });
 
-test('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
+nativeTest('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const files = tlsFiles(r, { server, trusted: [server] });

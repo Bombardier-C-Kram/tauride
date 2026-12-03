@@ -172,8 +172,9 @@ all of a batch in one write, one byte per write for the first N frames, cuts
 every N bytes or at chosen offsets. `test/_certs.js` builds certificates (self-signed,
 authority-signed, expired) from Node's crypto at test time.
 
-The TLS tests use saved connections with `subtype: 'ssl'` (what the connection
-screen stores for "via TLS/SSL"). A favourite with `ssl: true` and no subtype
+The TLS tests save connections with `ssl: true` and no subtype (the legacy shape);
+the `#210` test saves `subtype: 'ssl'`, which is what the connection screen stores
+for "via TLS/SSL". A favourite with `ssl: true` and no subtype
 predates the subtype field; it is loaded as `subtype: 'ssl'` and keeps connecting
 with TLS. An explicit subtype wins over a stale `ssl` flag, and Listen never uses
 TLS. The rule is `usesTls` in `src/cn_core.js`.
