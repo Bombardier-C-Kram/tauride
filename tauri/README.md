@@ -36,6 +36,12 @@ frontend. Ride's environment variables work as before:
 `RIDE_SPAWN=/usr/bin/dyalog`, `RIDE_CONNECT=host:port`, `RIDE_LOG`,
 `RIDE_JS`, `RIDE_EDITOR`, `RIDE_CONF`, `RIDE_PREFS`.
 
+On Windows, `src-tauri/build.rs` has the linker embed
+`src-tauri/windows-app-manifest.xml` in every binary, test executables
+included, rather than letting tauri-build embed it in the app alone: native
+dialogs need Common Controls v6, and an executable without the manifest
+cannot load.
+
 Preferences, saved connections and window state live in the same place as
 Electron Ride's (`~/.config/Ride-4.8` on Linux), so the two share them.
 
