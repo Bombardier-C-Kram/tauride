@@ -4,9 +4,6 @@ const { tfw, keys } = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
-// WebView2 cannot report whether DevTools are open (wry's is_devtools_open is always false).
-const devToolsTest = process.platform === 'win32' ? test.skip : test;
-
 async function devToolsOpen(c) {
   return c.execute(async () => {
     const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
@@ -15,7 +12,7 @@ async function devToolsOpen(c) {
   });
 }
 
-devToolsTest('physical F12 opens Preferences DevTools without opening Session DevTools', async (t) => {
+test('physical F12 opens Preferences DevTools without opening Session DevTools', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => D.commands.PRF());
