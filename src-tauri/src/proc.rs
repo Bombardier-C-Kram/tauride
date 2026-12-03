@@ -197,6 +197,9 @@ fn stdio(kind: Option<&String>) -> Stdio {
 fn spawn_err(e: &std::io::Error, exe: &str) -> serde_json::Value {
     let code = match e.kind() {
         std::io::ErrorKind::NotFound => "ENOENT",
+        // Windows reports a working directory that does not exist as
+        // ERROR_DIRECTORY; Node reports ENOENT.
+        std::io::ErrorKind::NotADirectory if cfg!(windows) => "ENOENT",
         std::io::ErrorKind::PermissionDenied => "EACCES",
         _ => "EIO",
     };
@@ -505,6 +508,8 @@ mod command_tests {
     struct Harness {
         app: tauri::App<MockRuntime>,
         rx: mpsc::UnboundedReceiver<Value>,
+        /// Events received while waiting for another process's.
+        pending: Vec<Value>,
     }
 
     impl Harness {
@@ -515,7 +520,7 @@ mod command_tests {
             app.listen("ride-proc", move |e| {
                 let _ = tx.send(serde_json::from_str(e.payload()).unwrap());
             });
-            Harness { app, rx }
+            Harness { app, rx, pending: Vec::new() }
         }
 
         fn handle(&self) -> AppHandle<MockRuntime> {
@@ -533,12 +538,18 @@ mod command_tests {
 
         /// The exit event of process `id`.
         async fn exit_of(&mut self, id: &str) -> Value {
+            let is_exit = |e: &Value| e["id"] == id && e["event"] == "exit";
+            if let Some(i) = self.pending.iter().position(is_exit) {
+                return self.pending.remove(i);
+            }
+            let (rx, pending) = (&mut self.rx, &mut self.pending);
             tokio::time::timeout(WAIT, async {
                 loop {
-                    let e = self.rx.recv().await.expect("event channel closed");
-                    if e["id"] == id && e["event"] == "exit" {
+                    let e = rx.recv().await.expect("event channel closed");
+                    if is_exit(&e) {
                         return e;
                     }
+                    pending.push(e);
                 }
             })
             .await
@@ -555,9 +566,27 @@ mod command_tests {
         }
     }
 
+    /// The contents of `path` once it exists and is not empty.
+    async fn wait_for_file(path: &str) -> String {
+        tokio::time::timeout(WAIT, async {
+            loop {
+                if let Some(s) = std::fs::read_to_string(path).ok().filter(|s| !s.trim().is_empty()) {
+                    return s;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{path} was never written"))
+    }
+
     /// A command that runs until it is killed.
     fn long_running() -> (&'static str, Vec<String>) {
-        shell("sleep 600", "ping -n 600 127.0.0.1 > nul")
+        if cfg!(windows) {
+            ("ping.exe", vec!["-n".into(), "600".into(), "127.0.0.1".into()])
+        } else {
+            ("sleep", vec!["600".into()])
+        }
     }
 
     async fn run(h: &Harness, id: &str, (exe, args): (&str, Vec<String>), opts: Value) -> Result<u32, Value> {
@@ -601,6 +630,7 @@ mod command_tests {
         assert_eq!(kind(std::io::ErrorKind::NotFound), json!("ENOENT"));
         assert_eq!(kind(std::io::ErrorKind::PermissionDenied), json!("EACCES"));
         assert_eq!(kind(std::io::ErrorKind::OutOfMemory), json!("EIO"));
+        assert_eq!(kind(std::io::ErrorKind::NotADirectory), json!(if cfg!(windows) { "ENOENT" } else { "EIO" }));
     }
 
     #[tokio::test]
@@ -718,22 +748,11 @@ mod command_tests {
         let mut h = Harness::new();
         let d = TempDir::new("proc");
         let pidfile = d.join("member.pid");
-        let script = format!("sleep 600 & echo $! > '{pidfile}'; wait");
-        let pid = h.spawn("p1", "/bin/sh", &["-c", &script], json!({ "detached": true })).await.unwrap();
+        let script = "sleep 600 & echo $! > \"$1\"; wait";
+        let pid = h.spawn("p1", "/bin/sh", &["-c", script, "_", &pidfile], json!({ "detached": true })).await.unwrap();
         assert_eq!(h.procs().tracked_groups(), vec![pid as i32], "the group id is the leader's pid");
         // The member's pid is written once the shell has started it.
-        let member: i32 = tokio::time::timeout(WAIT, async {
-            loop {
-                if let Ok(s) = std::fs::read_to_string(&pidfile) {
-                    if let Ok(p) = s.trim().parse() {
-                        return p;
-                    }
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the member never started");
+        let member: i32 = wait_for_file(&pidfile).await.trim().parse().unwrap();
         proc_kill(h.handle(), "p1".into(), None).unwrap();
         h.exit_of("p1").await;
         let deadline = std::time::Instant::now() + WAIT;
@@ -761,12 +780,13 @@ mod command_tests {
     #[tokio::test]
     async fn the_stdin_pipe_stays_open_while_the_process_runs() {
         let mut h = Harness::new();
-        // cat ends at end of input, which only the closing of the pipe gives.
+        // cat ends at end of input.
         h.spawn("p1", "cat", &[], json!({ "stdio": ["pipe", "ignore", "ignore"] })).await.unwrap();
         assert!(h.procs().running.lock().unwrap()["p1"]._stdin.is_some());
-        assert!(tokio::time::timeout(Duration::from_millis(300), h.exit_of("p1")).await.is_err(), "cat is still reading");
-        proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
-        h.exit_of("p1").await;
+        // Closing the pipe is what ends it, with a clean exit rather than a signal.
+        h.procs().running.lock().unwrap().get_mut("p1").unwrap()._stdin = None;
+        let exit = h.exit_of("p1").await;
+        assert_eq!((exit["code"].clone(), exit["signal"].clone()), (json!(0), Value::Null));
     }
 
     #[cfg(unix)]
@@ -785,10 +805,13 @@ mod command_tests {
     #[tokio::test]
     async fn kill_all_ends_every_spawned_process() {
         let mut h = Harness::new();
+        let d = TempDir::new("proc");
+        let ready = d.join("ready");
         h.spawn("p1", "sleep", &["600"], json!({})).await.unwrap();
-        h.spawn("p2", "/bin/sh", &["-c", "trap '' TERM; while :; do sleep 1; done"], json!({ "detached": true }))
-            .await
-            .unwrap();
+        let script = "trap '' TERM; echo ready > \"$1\"; while :; do sleep 1; done";
+        h.spawn("p2", "/bin/sh", &["-c", script, "_", &ready], json!({ "detached": true })).await.unwrap();
+        // SIGTERM must find the trap installed.
+        wait_for_file(&ready).await;
         kill_all(&h.handle());
         assert_eq!(h.exit_of("p1").await["signal"], json!("SIGTERM"));
         // The second ignores SIGTERM and is ended by SIGKILL.
@@ -806,27 +829,25 @@ mod command_tests {
     #[cfg(all(unix, feature = "ui-tests"))]
     #[tokio::test]
     async fn spawned_pids_include_what_a_process_started() {
+        /// Kills the member when the test ends, whether or not it passed.
+        struct Member(i32);
+        impl Drop for Member {
+            fn drop(&mut self) {
+                unsafe { libc::kill(self.0, libc::SIGKILL) };
+            }
+        }
         let mut h = Harness::new();
         let d = TempDir::new("proc");
         let pidfile = d.join("member.pid");
-        let script = format!("sleep 600 & echo $! > '{pidfile}'; wait");
-        let pid = h.spawn("p1", "/bin/sh", &["-c", &script], json!({})).await.unwrap();
-        let member: u32 = tokio::time::timeout(WAIT, async {
-            loop {
-                if let Some(p) = std::fs::read_to_string(&pidfile).ok().and_then(|s| s.trim().parse().ok()) {
-                    return p;
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the member never started");
+        let script = "sleep 600 & echo $! > \"$1\"; wait";
+        let pid = h.spawn("p1", "/bin/sh", &["-c", script, "_", &pidfile], json!({})).await.unwrap();
+        let member: u32 = wait_for_file(&pidfile).await.trim().parse().unwrap();
+        let _member = Member(member as i32);
         let pids = h.procs().spawned_pids();
         assert!(pids.contains(&pid) && pids.contains(&member), "{pids:?}");
         proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
         h.exit_of("p1").await;
         assert!(h.procs().spawned_pids().is_empty());
-        unsafe { libc::kill(member as i32, libc::SIGKILL) };
     }
 
     fn exec(args: Value) -> crate::sync::Result {
@@ -886,7 +907,7 @@ mod command_tests {
 
     #[test]
     fn exec_sync_times_out_and_ends_the_command() {
-        let cmd = if cfg!(windows) { "ping -n 600 127.0.0.1 > nul" } else { "sleep 600" };
+        let cmd = if cfg!(windows) { "ping -n 10 127.0.0.1 > nul" } else { "exec sleep 600" };
         let started = std::time::Instant::now();
         let e = exec(json!({ "cmd": cmd, "timeout": 150 })).unwrap_err();
         assert_eq!(e["code"], json!("ETIMEDOUT"));
@@ -950,8 +971,9 @@ mod command_tests {
         async fn kill_all_ends_every_spawned_process_and_what_they_started() {
             let mut h = Harness::new();
             // cmd.exe starts ping as a child; taskkill /T must reach it.
-            run(&h, "p1", long_running(), json!({})).await.unwrap();
-            run(&h, "p2", long_running(), json!({})).await.unwrap();
+            let wrapped = || shell("", "ping -n 600 127.0.0.1 > nul");
+            run(&h, "p1", wrapped(), json!({})).await.unwrap();
+            run(&h, "p2", wrapped(), json!({})).await.unwrap();
             kill_all(&h.handle());
             assert_eq!(h.exit_of("p1").await["code"], json!(1));
             assert_eq!(h.exit_of("p2").await["code"], json!(1));

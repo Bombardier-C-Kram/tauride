@@ -407,7 +407,19 @@ mod tests {
         schedule_save(app.handle(), "w1000001");
         let pending = app.state::<WinState>().save_pending.lock().unwrap().clone();
         assert_eq!(pending, HashSet::from(["main".to_string(), "w1000001".to_string()]));
-        // The saves themselves run two seconds on, outside this test.
+        wait_for_saves(&app, &d);
+        assert_eq!(saved(&d)["launchWin"]["height"], json!(0.0), "the window saved once");
+    }
+
+    /// Returns once every scheduled save has run, so that none outlives the
+    /// test's directory.
+    fn wait_for_saves(app: &tauri::App<MockRuntime>, d: &TempDir) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let ws = app.state::<WinState>();
+        while !ws.save_pending.lock().unwrap().is_empty() || !d.path().join("winstate.json").exists() {
+            assert!(std::time::Instant::now() < deadline, "the scheduled save never ran");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     #[test]
@@ -419,5 +431,6 @@ mod tests {
         let ws = app.state::<WinState>();
         assert_eq!(ws.on_launch_page.lock().unwrap().get("main"), Some(&true));
         assert!(ws.save_pending.lock().unwrap().contains("main"));
+        wait_for_saves(&app, &d);
     }
 }

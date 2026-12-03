@@ -297,10 +297,14 @@ mod tests {
         assert_eq!(cascaded((-50.0, 0.0), 2 * SESSION_SPAN + 7), (10.0, 60.0));
     }
 
+    fn window(app: &tauri::App<MockRuntime>, label: &str) -> tauri::WebviewWindow<MockRuntime> {
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).build().unwrap()
+    }
+
     /// `QUITTING` and the session counter are process-wide, so everything
-    /// that depends on them runs in this one test.
+    /// that depends on them, `quit_all` included, runs in this one test.
     #[test]
-    fn sessions_are_numbered_with_their_environment_and_cancel_a_quit() {
+    fn sessions_are_numbered_with_their_environment_and_quitting_is_recorded() {
         QUITTING.store(true, Ordering::Relaxed);
         let (first, label) = register_session(env(json!({ "RIDE_SPAWN": "/usr/bin/dyalog" })));
         assert!(!QUITTING.load(Ordering::Relaxed), "a new session cancels a quit in progress");
@@ -313,21 +317,14 @@ mod tests {
         assert_eq!(session_env(&label), json!({ "RIDE_SPAWN": "/usr/bin/dyalog" }));
         assert_eq!(session_env(&second_label), json!({ "RIDE_CONNECT": "host:4502" }));
         assert_eq!(session_env("main-without-overrides"), Value::Null);
-    }
 
-    fn window(app: &tauri::App<MockRuntime>, label: &str) -> tauri::WebviewWindow<MockRuntime> {
-        WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).build().unwrap()
-    }
-
-    /// The mock runtime has no monitors, which `session_window` needs to
-    /// restore a position, so these tests build their windows directly.
-    #[test]
-    fn quit_all_records_the_quit_and_closes_session_windows() {
+        // quit_all records the quit and asks every session window to close. The
+        // mock runtime has no monitors, which `session_window` needs to restore
+        // a position, so the windows are built directly.
         let app = mock_app();
         window(&app, "main");
         window(&app, &label_of(SESSION_SPAN + 1));
         window(&app, &label_of(SESSION_SPAN + 2));
-        QUITTING.store(false, Ordering::Relaxed);
         quit_all(app.handle().clone());
         assert!(QUITTING.load(Ordering::Relaxed));
         QUITTING.store(false, Ordering::Relaxed);
