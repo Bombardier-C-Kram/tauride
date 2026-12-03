@@ -302,7 +302,7 @@ scripts. It provides the subset of Node and Electron Ride uses:
 
 | Ride uses | Provided by |
 |---|---|
-| `require`, `module.exports` | a CommonJS loader over `tauri-modules.js`, which `stage.js` writes with each module (`src/cn.js`, `buffer` and its dependencies) wrapped as a function: the pages' CSP forbids `eval` |
+| `require`, `module.exports` | a CommonJS loader over `tauri-modules.js`, which `stage.js` writes with each module (`src/cn.js`, `buffer` and its dependencies) wrapped as a function (`src/cn.js` requires its pure helpers from `src/cn_core.js`, also in the registry): the pages' CSP forbids `eval` |
 | `process`, `Buffer`, `__dirname` | startup data from Rust; the `buffer` package |
 | `fs`, `path`, `os`, `querystring`, `os-locale` | synchronous calls to Rust (`sync.rs`), JavaScript |
 | `net`, `tls` | `net.rs`: tokio sockets and servers; rustls (ring) for TLS |

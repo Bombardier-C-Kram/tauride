@@ -10,6 +10,9 @@
   let child; // a ChildProcess instance, the result from spawn()
   let srv; // server, used to listen for connections from interpreters
   const rq = nodeRequire;
+  // require, not rq: only require resolves './' against this module
+  // eslint-disable-next-line global-require
+  const core = require('./cn_core');
   const fs = rq('fs');
   const cp = rq('child_process');
   const home = rq('os').homedir();
@@ -25,20 +28,14 @@
   const WS = /^\s*$/; // KV:regexes for parsing env vars
   const HP = /^([^:]+|\[[^\]]+\])?(?::(\d+)?(\+)?)?$/; // regex for parsing host and port
   const pathNotFound = /The system cannot find the path specified/; // regex to check response from ssh exec
-  const maxl = 1000;
   const cnFile = `${D.el.app.getPath('userData')}/connections.json`;
   let protocolLogFile;
   const defaultProtocolLogFile = path.join(
     D.el.app.getPath('temp'),
     `Ride-${D.versionInfo.version}-${D.el.process.pid}.log`,
   );
-  const trunc = (x) => (x.length > maxl ? `${x.slice(0, maxl - 3)}...` : x);
-  const shEsc = (x) => `'${x.replace(/'/g, "'\\''")}'`; // shell escape
-  const toBuf = (x) => {
-    const b = Buffer.from(`xxxxRIDE${x}`);
-    b.writeInt32BE(b.length, 0);
-    return b;
-  };
+  const { trunc, shEsc, favText } = core;
+  const toBuf = core.encode;
   const sendEach = (x) => {
     if (clt) {
       x.forEach((y) => log(`send ${trunc(y)}`));
@@ -185,18 +182,7 @@
   };
   const createPresets = () => {
     const prCr = [...D.prf.presetsCreated()];
-    const newInterpreters = interpreters.filter((x) => {
-      const inConns = D.conns.findIndex((y) => y.preset && y.exe === x.exe) >= 0;
-      const inPrCr = prCr.indexOf(x.exe) >= 0;
-      return x.supported && !inConns && !inPrCr;
-    });
-    const newPresets = newInterpreters.map((int) => ({
-      name: int.name,
-      type: 'start',
-      subtype: 'raw',
-      exe: int.exe,
-      preset: true,
-    }));
+    const newPresets = core.newPresets(interpreters, D.conns, prCr);
     const hasCreated = newPresets.length > 0;
     if (hasCreated) {
       prCr.push(...newPresets.map((x) => x.exe));
@@ -208,10 +194,10 @@
   let savePending;
   const save = () => {
     const names = $('.name', q.favs).toArray().map((x) => x.innerText);
-    const dups = names.filter((a, i) => names.indexOf(a) !== i);
+    const dups = core.duplicates(names);
     if (dups.length) {
       $.alert(
-        `The following name${dups.length ? 's are' : ' is'} duplicated:\n${dups.join('\n')}`,
+        core.duplicatesMessage(dups),
         'Duplicate connection names',
         () => {
           $(q.favs).list('select', names.indexOf(dups[0]));
@@ -225,7 +211,7 @@
       const b = [...q.favs.children]
         .map((x) => x.cnData);
       try {
-        fs.writeFileSync(cnFile, JSON.stringify(b));
+        fs.writeFileSync(cnFile, core.serializeConns(b));
         D.conns_modified = +fs.statSync(cnFile).mtime;
       } catch (e) {
         toastr.error(`${e.name}: ${e.message}`, 'Save failed');
@@ -239,7 +225,6 @@
     }
     return write();
   };
-  const favText = (x) => x.name || 'unnamed';
   const favDOM = (x) => {
     const e = document.createElement('div');
     e.cnData = x;
@@ -331,47 +316,28 @@
   const initInterpreterConn = () => {
     hideDlgs();
     D.wm.saveLaunchState(false);
-    let b = Buffer.alloc(0x100000);
-    let ib = 0; // ib:offset in b
-    let nb = 0; // nb:length in b
+    const decoder = core.createDecoder({ log });
     let old; // old:have we warned about an old interpreter?
     let handshakeDone = false;
-    clt.on('data', (x) => {
-      if (nb + x.length > b.length) {
-        const r = Buffer.alloc(2 ** Math.ceil(Math.log(nb + x.length) / Math.log(2)));
-        b.copy(r, 0, ib, ib + nb);
-        ib = 0;
-        b = r;
-        log(`resized recv buffer to ${b.length}`);
-      } else if (ib + nb + x.length > b.length) {
-        b.copy(b, 0, ib, ib + nb);
-        ib = 0;
-      }
-      x.copy(b, ib + nb, 0, x.length);
-      nb += x.length;
-      let n; // message length
-      while (nb >= 4 && (n = b.readInt32BE(ib)) <= nb) {
-        if (n <= 8) { err('Bad protocol message'); break; }
-        const m = `${b.slice(ib + 8, ib + n)}`;
-        ib += n;
-        nb -= n;
-        log(`recv ${trunc(m)}`);
-        if (m[0] === '[') {
-          const u = JSON.parse(m);
-          D.recv && D.recv(u[0], u[1]);
-        } else if (m[0] === '<' && !old) {
-          old = 1;
-          err('This version of Ride cannot talk to interpreters older than v15.0');
-        } else if (/^UsingProtocol=/.test(m)) {
-          if (m.slice(m.indexOf('=') + 1) === '2') {
-            handshakeDone = true;
-          } else {
-            err('Unsupported Ride protocol version');
-            break;
-          }
+    const onMessage = (m) => {
+      log(`recv ${trunc(m)}`);
+      if (m[0] === '[') {
+        const u = JSON.parse(m);
+        D.recv && D.recv(u[0], u[1]);
+      } else if (m[0] === '<' && !old) {
+        old = 1;
+        err('This version of Ride cannot talk to interpreters older than v15.0');
+      } else if (/^UsingProtocol=/.test(m)) {
+        if (m.slice(m.indexOf('=') + 1) === '2') {
+          handshakeDone = true;
+        } else {
+          err('Unsupported Ride protocol version');
+          return false;
         }
       }
-    });
+      return true;
+    };
+    clt.on('data', (x) => decoder.push(x, onMessage, () => err('Bad protocol message')));
     clt.on('error', (x) => {
       clt && err(x);
       clt = 0;
@@ -458,8 +424,9 @@
             .map((y) => fs.readFileSync(path.join(x.rootcertsdir, y)));
         }
         o.checkServerIdentity = (servername, cert) => {
-          if (!x.subj || x.host === cert.subject.CN) return;
-          err(`Wrong server certificate name. Expected:${JSON.stringify(x.host)}, actual:${JSON.stringify(cert.subject.CN)}`);
+          const mismatch = core.subjectMismatch(x, cert);
+          if (!mismatch) return;
+          err(mismatch);
           try { clt.end(); } catch (e) { console.error(e); }
           throw new Error();
         };
@@ -788,7 +755,7 @@
     setTimeout(setUpMenu, 100);
     D.conns = [];
     if (fs.existsSync(cnFile)) {
-      D.conns.push(...JSON.parse(fs.readFileSync(cnFile).toString()));
+      D.conns.push(...core.parseConns(fs.readFileSync(cnFile)));
       D.conns_modified = +fs.statSync(cnFile).mtime;
     }
     getLocalInterpreters();
