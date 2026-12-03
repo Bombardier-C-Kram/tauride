@@ -195,7 +195,9 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     let check = s(a, "checkboxLabel").map(|label| {
         let c = gtk::CheckButton::with_label(label);
         c.set_active(a.get("checkboxChecked").and_then(Value::as_bool).unwrap_or(false));
-        d.message_area().downcast::<gtk::Box>().ok().map(|area| area.add(&c));
+        if let Ok(area) = d.message_area().downcast::<gtk::Box>() {
+            area.add(&c);
+        }
         c.show();
         c
     });
