@@ -123,6 +123,8 @@ function stubApp(pidLists) {
 
 test('refreshOwned skips a listed PID that already exited', async (t) => {
   t.after(() => processes.deps.reset());
+  // The stub answers the POSIX ps lookup, whose arguments carry the PID on its own.
+  processes.deps.platform = () => 'linux';
   processes.deps.run = async (command, args) => {
     if (args.includes('4001')) throw Object.assign(new Error('gone'), { code: 1, stdout: '' });
     return { stdout: 'started\n' };
@@ -134,6 +136,7 @@ test('refreshOwned skips a listed PID that already exited', async (t) => {
 
 test('refreshOwned keeps tracked PIDs and adds new ones', async (t) => {
   t.after(() => processes.deps.reset());
+  processes.deps.platform = () => 'linux';
   processes.deps.run = async (command, args) => ({ stdout: `start ${args.join(' ')}\n` });
   const { app } = stubApp([[4001], [4002]]);
   await app.refreshOwned();

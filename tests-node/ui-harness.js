@@ -203,7 +203,8 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
   }
 });
 
-test('abrupt worker termination closes its app ownership pipe', async () => {
+// On Windows the fixture never sees EOF once the worker is terminated (#213).
+test('abrupt worker termination closes its app ownership pipe', { skip: process.platform === 'win32' }, async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-pipe-fixture-'));
   const binary = path.join(fixture, 'pipe-app');
   const marker = path.join(fixture, 'owned-pid');
