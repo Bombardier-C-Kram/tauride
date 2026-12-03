@@ -134,7 +134,7 @@ pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String>
 
 pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
     #[cfg(not(target_os = "macos"))]
-    if !window.is_focused().map_err(input_error)? { return Ok(false); }
+    { window.is_focused().map_err(input_error) }
     #[cfg(target_os = "macos")]
     {
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -152,8 +152,6 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         }).map_err(input_error)?;
         receive.await.map_err(input_error)
     }
-    #[cfg(not(target_os = "macos"))]
-    Ok(true)
 }
 
 async fn focus(window: &WebviewWindow) -> Result<(), String> {
