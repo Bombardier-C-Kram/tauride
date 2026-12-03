@@ -173,4 +173,105 @@ mod tests {
         assert_eq!(paths(Some(vec![])).unwrap(), Value::Null);
         assert_eq!(paths(Some(vec![std::path::PathBuf::from("/tmp/APL files/a.dws").into()])).unwrap(), json!(["/tmp/APL files/a.dws"]));
     }
+
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    fn window(app: &tauri::App<MockRuntime>, label: &str) {
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).build().unwrap();
+    }
+
+    #[test]
+    fn text_reads_a_string_option_or_nothing() {
+        let options = json!({ "message": "Hello", "n": 3 });
+        assert_eq!(text(&options, "message"), "Hello");
+        assert_eq!(text(&options, "n"), "");
+        assert_eq!(text(&options, "absent"), "");
+    }
+
+    #[test]
+    fn a_plain_ok_box_keeps_the_simple_dialog() {
+        assert_eq!(simple_buttons(&json!({})), Some(vec!["OK".into()]));
+        assert_eq!(simple_buttons(&json!({ "buttons": ["Fine"], "cancelId": 0 })), Some(vec!["Fine".into()]));
+        assert_eq!(simple_buttons(&json!({ "buttons": ["Fine"], "defaultId": 0 })), Some(vec!["Fine".into()]));
+        // Entries that are not strings are not buttons.
+        assert_eq!(simple_buttons(&json!({ "buttons": ["Fine", 3, null] })), Some(vec!["Fine".into()]));
+    }
+
+    #[test]
+    fn options_the_simple_dialog_cannot_show_select_the_platform_dialog() {
+        for options in [
+            json!({ "buttons": [] }),
+            json!({ "buttons": [3] }),
+            json!({ "buttons": ["OK"], "defaultId": 1 }),
+            json!({ "buttons": ["OK"], "checkboxChecked": true }),
+            json!({ "buttons": ["OK"], "checkboxChecked": false }),
+            json!({ "buttons": ["Yes", "No"], "cancelId": 0 }),
+            json!({ "buttons": ["Yes", "No"] }),
+            json!({ "buttons": ["Yes", "No"], "cancelId": 1, "defaultId": 1 }),
+            json!({ "buttons": ["Yes", "No"], "cancelId": 1, "checkboxLabel": "Never ask" }),
+        ] {
+            assert!(simple_buttons(&options).is_none(), "{options}");
+        }
+    }
+
+    #[test]
+    fn a_default_button_of_zero_does_not_force_the_platform_dialog() {
+        let options = json!({ "buttons": ["Continue", "Cancel"], "cancelId": 1, "defaultId": 0 });
+        assert_eq!(simple_buttons(&options), Some(vec!["Continue".into(), "Cancel".into()]));
+    }
+
+    #[test]
+    fn the_owner_is_the_window_the_options_name() {
+        let app = mock_app();
+        window(&app, "main");
+        window(&app, "w1000001");
+        let owner = |options: Value| parent(app.handle(), &options).map(|w| w.map(|w| w.label().to_owned()));
+        assert_eq!(owner(json!({ "window": 1000001 })), Ok(Some("w1000001".into())));
+        assert_eq!(owner(json!({ "window": 1 })), Ok(Some("main".into())));
+        // Without an id the dialog belongs to the first session's window.
+        assert_eq!(owner(json!({})), Ok(Some("main".into())));
+        assert_eq!(owner(json!({ "window": "1000001" })), Ok(Some("main".into())), "an id that is not a number is none");
+    }
+
+    #[test]
+    fn a_window_that_has_closed_cannot_own_a_dialog() {
+        let app = mock_app();
+        window(&app, "main");
+        assert_eq!(
+            parent(app.handle(), &json!({ "window": 2000001 })).map(|_| ()).unwrap_err(),
+            "Native dialog owner is no longer available"
+        );
+    }
+
+    #[test]
+    fn without_any_window_a_dialog_has_no_owner() {
+        let app = mock_app();
+        assert!(parent(app.handle(), &json!({})).unwrap().is_none());
+    }
+
+    #[test]
+    fn file_picker_results_that_are_not_local_files_are_errors() {
+        let url = "https://example.com/a.dws".parse().unwrap();
+        assert!(paths(Some(vec![tauri_plugin_dialog::FilePath::Url(url)])).is_err());
+        // One bad entry spoils the result.
+        let good = std::path::PathBuf::from("/tmp/ok.dws").into();
+        let bad = tauri_plugin_dialog::FilePath::Url("https://example.com/b".parse().unwrap());
+        assert!(paths(Some(vec![good, bad])).is_err());
+    }
+
+    #[test]
+    fn file_picker_results_keep_their_order() {
+        let list = vec![std::path::PathBuf::from("/b").into(), std::path::PathBuf::from("/a").into()];
+        assert_eq!(paths(Some(list)).unwrap(), json!(["/b", "/a"]));
+    }
+
+    #[test]
+    fn an_unknown_opener_kind_is_refused() {
+        let app = mock_app();
+        assert_eq!(
+            native_open(app.handle().clone(), "x".into(), "launch".into()).unwrap_err(),
+            "Unknown native opener operation"
+        );
+    }
 }

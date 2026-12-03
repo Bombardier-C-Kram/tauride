@@ -166,6 +166,17 @@ produces, so the walk still fails on anything else. Every entry has a matching
 known failure. When a bug is fixed, AVA fails its reproducer because it now
 passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.
 
+### Rust unit tests
+
+`cargo test --lib` (in `src-tauri/`, with and without `--features ui-tests`) runs the
+Rust unit tests. Commands that take an `AppHandle` run against Tauri's `MockRuntime`.
+The mock has no monitors, never reports a window as focused and cannot deliver window
+events, and native menu items can only be created on the main thread, so
+`winstate::restore`, `win::watch`, the focused-window branches of `menu::on_event` and
+menu construction are covered through their pure helpers (`fit_geometry`,
+`is_helper_of`, `exits_with_last_session`, `cascaded`) or not at all. Tests that need a
+directory use `testutil::TempDir`. Tests under `cfg(windows)` do not run elsewhere.
+
 ### Lint
 
 `npm run lint:rust` runs `cargo clippy --all-targets -- -D warnings` with and without

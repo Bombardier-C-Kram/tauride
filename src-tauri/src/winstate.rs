@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 pub struct WinState {
+    /// Where the state is stored.
+    path: PathBuf,
     db: Mutex<Value>,
     /// Per session window: whether it shows the launch page (the default).
     on_launch_page: Mutex<HashMap<String, bool>>,
@@ -47,14 +49,20 @@ pub fn devtools_requested(value: Option<&str>) -> bool {
 
 impl WinState {
     pub fn load() -> Self {
+        Self::load_from(file())
+    }
+
+    /// The state stored at `path`; a missing, unreadable or non-object file
+    /// gives the defaults.
+    pub(crate) fn load_from(path: PathBuf) -> Self {
         let db = normalise(
-            std::fs::read_to_string(file())
+            std::fs::read_to_string(&path)
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({})),
         );
-        WinState { db: Mutex::new(db), on_launch_page: Mutex::default(), save_pending: Mutex::default() }
+        WinState { path, db: Mutex::new(db), on_launch_page: Mutex::default(), save_pending: Mutex::default() }
     }
 
     pub fn get(&self) -> Value {
@@ -68,8 +76,8 @@ impl WinState {
 
     fn write(&self) {
         let db = self.db.lock().unwrap();
-        if let Err(e) = std::fs::write(file(), serde_json::to_vec(&*db).unwrap()) {
-            eprintln!("ride: cannot save {}: {e}", file().display());
+        if let Err(e) = std::fs::write(&self.path, serde_json::to_vec(&*db).unwrap()) {
+            eprintln!("ride: cannot save {}: {e}", self.path.display());
         }
     }
 }
@@ -78,6 +86,16 @@ impl WinState {
 /// now mostly off screen is dropped and the size clamped to the screen.
 pub fn restore<R: Runtime>(app: &AppHandle<R>, page: &str) -> (Option<(f64, f64)>, f64, f64) {
     let db = app.state::<WinState>().get();
+    let screen = app.primary_monitor().ok().flatten().map(|m| {
+        let s = m.scale_factor();
+        let a = m.work_area();
+        (a.position.x as f64 / s, a.position.y as f64 / s, a.size.width as f64 / s, a.size.height as f64 / s)
+    });
+    fit_geometry(&db, page, screen)
+}
+
+/// `restore` for a known work area, as (x, y, width, height) in logical pixels.
+fn fit_geometry(db: &Value, page: &str, screen: Option<(f64, f64, f64, f64)>) -> (Option<(f64, f64)>, f64, f64) {
     let p = &db[page];
     let num = |k: &str| p.get(k).and_then(Value::as_f64);
     let mut width = num("width").unwrap_or(800.0);
@@ -86,11 +104,6 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>, page: &str) -> (Option<(f64, f64)
         width = num("expandedWidth").unwrap_or(width);
     }
     let pos = num("x").zip(num("y"));
-    let screen = app.primary_monitor().ok().flatten().map(|m| {
-        let s = m.scale_factor();
-        let a = m.work_area();
-        (a.position.x as f64 / s, a.position.y as f64 / s, a.size.width as f64 / s, a.size.height as f64 / s)
-    });
     match (pos, screen) {
         (Some((x, y)), Some((bx, by, bw, bh))) => {
             let vw = ((x + width).min(bx + bw) - x.max(bx)).max(0.0);
@@ -198,5 +211,226 @@ mod tests {
         assert!(!devtools_requested(Some("0")));
         assert!(!devtools_requested(Some("")));
         assert!(!devtools_requested(None));
+    }
+
+    use crate::testutil::TempDir;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::WebviewWindowBuilder;
+
+    const SCREEN: Option<(f64, f64, f64, f64)> = Some((0.0, 0.0, 1000.0, 800.0));
+
+    #[test]
+    fn geometry_defaults_without_saved_state() {
+        assert_eq!(fit_geometry(&json!({}), "mainWin", None), (None, 800.0, 600.0));
+        assert_eq!(fit_geometry(&normalise(json!({})), "launchWin", None), (None, 400.0, 400.0));
+        assert_eq!(fit_geometry(&normalise(json!({})), "mainWin", SCREEN), (None, 800.0, 600.0));
+    }
+
+    #[test]
+    fn the_launch_window_uses_its_expanded_width_only_while_expanded() {
+        let db = |expanded| json!({ "launchWin": { "width": 400, "expandedWidth": 900, "height": 300, "expanded": expanded } });
+        assert_eq!(fit_geometry(&db(true), "launchWin", None), (None, 900.0, 300.0));
+        assert_eq!(fit_geometry(&db(false), "launchWin", None), (None, 400.0, 300.0));
+        // Expansion is the launch page's; the main page ignores it.
+        let main = json!({ "mainWin": { "width": 700, "height": 500, "expanded": true, "expandedWidth": 900 } });
+        assert_eq!(fit_geometry(&main, "mainWin", None), (None, 700.0, 500.0));
+        // Expanded without a stored expanded width keeps the plain one.
+        let partial = json!({ "launchWin": { "width": 400, "height": 300, "expanded": true } });
+        assert_eq!(fit_geometry(&partial, "launchWin", None), (None, 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_position_on_screen_is_kept() {
+        let db = json!({ "mainWin": { "x": 100, "y": 50, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (Some((100.0, 50.0)), 400.0, 300.0));
+        // Without a screen to check against the saved position stands.
+        assert_eq!(fit_geometry(&db, "mainWin", None), (Some((100.0, 50.0)), 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_window_half_on_screen_is_kept() {
+        // Exactly half visible is not "mostly off screen".
+        let db = json!({ "mainWin": { "x": 800, "y": 0, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (Some((800.0, 0.0)), 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_window_mostly_off_screen_loses_its_position() {
+        let db = json!({ "mainWin": { "x": 900, "y": 0, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (None, 400.0, 300.0));
+        let above = json!({ "mainWin": { "x": 0, "y": -250, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&above, "mainWin", SCREEN), (None, 400.0, 300.0));
+        let gone = json!({ "mainWin": { "x": 5000, "y": 5000, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&gone, "mainWin", SCREEN), (None, 400.0, 300.0));
+    }
+
+    #[test]
+    fn an_unseen_window_is_clamped_to_the_screen() {
+        let db = json!({ "mainWin": { "x": 5000, "y": 0, "width": 3000, "height": 2000 } });
+        assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (None, 1000.0, 800.0));
+    }
+
+    #[test]
+    fn a_secondary_screen_with_a_negative_origin_counts() {
+        let left = Some((-1000.0, 0.0, 1000.0, 800.0));
+        let db = json!({ "mainWin": { "x": -900, "y": 10, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", left), (Some((-900.0, 10.0)), 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_position_needs_both_coordinates() {
+        let db = json!({ "mainWin": { "x": 100, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (None, 400.0, 300.0));
+    }
+
+    fn state_at(d: &TempDir) -> WinState {
+        WinState::load_from(d.path().join("winstate.json"))
+    }
+
+    #[test]
+    fn missing_or_unusable_state_files_give_the_defaults() {
+        let d = TempDir::new("winstate");
+        let missing = state_at(&d).get();
+        assert_eq!(missing, normalise(json!({})));
+        for content in ["", "not json", "[1,2]", "\"text\"", "null"] {
+            std::fs::write(d.path().join("winstate.json"), content).unwrap();
+            assert_eq!(state_at(&d).get(), missing, "{content:?}");
+        }
+    }
+
+    #[test]
+    fn saved_state_is_loaded_and_normalised() {
+        let d = TempDir::new("winstate");
+        std::fs::write(
+            d.path().join("winstate.json"),
+            r#"{"theme":"dark","devTools":true,"mainWin":{"width":1,"height":2}}"#,
+        ).unwrap();
+        let db = state_at(&d).get();
+        assert_eq!(db["theme"], json!("dark"));
+        assert_eq!(db["mainWin"], json!({ "width": 1, "height": 2 }));
+        assert!(db.get("devTools").is_none());
+        assert!(db["launchWin"].is_object());
+    }
+
+    #[test]
+    fn set_stores_the_value_and_rewrites_the_file() {
+        let d = TempDir::new("winstate");
+        let ws = state_at(&d);
+        ws.set("theme", json!("dark"));
+        ws.set("custom", json!({ "a": [1, 2] }));
+        assert_eq!(ws.get()["custom"], json!({ "a": [1, 2] }));
+        // A new process reading the file sees both.
+        let reloaded = state_at(&d).get();
+        assert_eq!(reloaded["theme"], json!("dark"));
+        assert_eq!(reloaded["custom"], json!({ "a": [1, 2] }));
+    }
+
+    #[test]
+    fn an_unwritable_state_file_does_not_lose_the_state_in_memory() {
+        let d = TempDir::new("winstate");
+        let ws = WinState::load_from(d.path().join("no/such/dir/winstate.json"));
+        ws.set("theme", json!("dark"));
+        assert_eq!(ws.get()["theme"], json!("dark"));
+        assert!(!d.path().join("no").exists());
+    }
+
+    fn app_with_window(d: &TempDir, label: &str) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
+        let app = mock_app();
+        app.manage(state_at(d));
+        let w = WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App("index.html".into())).build().unwrap();
+        (app, w)
+    }
+
+    fn saved(d: &TempDir) -> Value {
+        serde_json::from_slice(&std::fs::read(d.path().join("winstate.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn save_now_stores_a_launch_window_under_launch_win() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        save_now(app.handle(), "main");
+        let db = saved(&d);
+        // The mock window is 0x0 at the origin.
+        let launch = &db["launchWin"];
+        assert_eq!((launch["x"].clone(), launch["y"].clone()), (json!(0.0), json!(0.0)));
+        assert_eq!((launch["width"].clone(), launch["height"].clone()), (json!(0.0), json!(0.0)));
+        assert_eq!(launch["maximized"], json!(false));
+        assert_eq!(db["mainWin"], json!({ "width": 800, "height": 600 }), "the main page's state is untouched");
+    }
+
+    #[test]
+    fn save_now_stores_an_expanded_launch_window_as_expanded_width() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        app.state::<WinState>().set("launchWin", json!({ "width": 400, "expandedWidth": 900, "height": 400, "expanded": true }));
+        save_now(app.handle(), "main");
+        let launch = &saved(&d)["launchWin"];
+        assert_eq!(launch["width"], json!(400), "the plain width is kept while expanded");
+        assert_eq!(launch["expandedWidth"], json!(0.0));
+    }
+
+    #[test]
+    fn save_now_stores_a_session_page_under_main_win() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        app.state::<WinState>().on_launch_page.lock().unwrap().insert("main".into(), false);
+        save_now(app.handle(), "main");
+        let db = saved(&d);
+        assert_eq!(db["mainWin"]["width"], json!(0.0));
+        assert_eq!(db["launchWin"]["width"], json!(400));
+    }
+
+    #[test]
+    fn save_now_for_an_unknown_window_does_nothing() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        save_now(app.handle(), "w9");
+        assert!(!d.path().join("winstate.json").exists());
+    }
+
+    #[test]
+    fn save_now_recreates_a_page_entry_that_is_not_an_object() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        app.state::<WinState>().set("launchWin", json!(null));
+        save_now(app.handle(), "main");
+        assert_eq!(saved(&d)["launchWin"]["height"], json!(0.0));
+    }
+
+    #[test]
+    fn schedule_save_queues_one_save_per_window() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        schedule_save(app.handle(), "main");
+        schedule_save(app.handle(), "main");
+        schedule_save(app.handle(), "w1000001");
+        let pending = app.state::<WinState>().save_pending.lock().unwrap().clone();
+        assert_eq!(pending, HashSet::from(["main".to_string(), "w1000001".to_string()]));
+        wait_for_saves(&app, &d);
+        assert_eq!(saved(&d)["launchWin"]["height"], json!(0.0), "the window saved once");
+    }
+
+    /// Returns once every scheduled save has run, so that none outlives the
+    /// test's directory.
+    fn wait_for_saves(app: &tauri::App<MockRuntime>, d: &TempDir) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let ws = app.state::<WinState>();
+        while !ws.save_pending.lock().unwrap().is_empty() || !d.path().join("winstate.json").exists() {
+            assert!(std::time::Instant::now() < deadline, "the scheduled save never ran");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn save_win_for_the_page_already_shown_only_schedules_a_save() {
+        let d = TempDir::new("winstate");
+        let (app, w) = app_with_window(&d, "main");
+        // The launch page is the default; no switch, so no geometry restore.
+        save_win(app.handle().clone(), w, true);
+        let ws = app.state::<WinState>();
+        assert_eq!(ws.on_launch_page.lock().unwrap().get("main"), Some(&true));
+        assert!(ws.save_pending.lock().unwrap().contains("main"));
+        wait_for_saves(&app, &d);
     }
 }

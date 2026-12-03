@@ -7,6 +7,8 @@ mod net;
 mod proc;
 mod ssh;
 mod sync;
+#[cfg(test)]
+mod testutil;
 mod transcript;
 mod win;
 mod winstate;
@@ -74,12 +76,17 @@ async fn ui_test_window_state(app: AppHandle, label: String) -> Result<Value, St
 /// Electron's app.getPath('userData') for this product, so the Tauri build
 /// shares prefs.json, connections.json and winstate.json with Electron RIDE.
 pub fn user_data_dir() -> PathBuf {
+    data_dir_in(|name| std::env::var_os(name))
+}
+
+/// `user_data_dir` for the environment `var` describes.
+fn data_dir_in(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
     #[cfg(windows)]
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = var("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     #[cfg(not(windows))]
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    let base = var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".config")))
         .unwrap_or_else(std::env::temp_dir);
     base.join("Ride-4.8")
 }
@@ -143,17 +150,18 @@ fn ride_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// ridefile://localhost/<path>: local files for windows RIDE points at a
-/// file:// URL outside the app (3500⌶ writes its HTML to a temp file).
-fn local_file(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let path = percent_encoding::percent_decode_str(req.uri().path()).decode_utf8_lossy().into_owned();
-    // /C:/dir/file.html on Windows.
-    #[cfg(windows)]
-    let path = match path.as_bytes() {
-        [b'/', _, b':', ..] => path[1..].to_string(),
+/// The file a `ridefile://localhost/<path>` URI path names: percent-decoded,
+/// and on Windows without the slash before a drive letter (`/C:/dir/f.html`).
+fn ridefile_path(uri_path: &str, windows: bool) -> String {
+    let path = percent_encoding::percent_decode_str(uri_path).decode_utf8_lossy().into_owned();
+    match path.as_bytes() {
+        [b'/', drive, b':', ..] if windows && drive.is_ascii_alphabetic() => path[1..].to_string(),
         _ => path,
-    };
-    let mime = match std::path::Path::new(&path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+    }
+}
+
+fn mime_of(path: &str) -> &'static str {
+    match std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("html" | "htm") => "text/html; charset=utf-8",
         Some("css") => "text/css",
         Some("js" | "mjs") => "text/javascript",
@@ -167,9 +175,15 @@ fn local_file(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Some("ttf") => "font/ttf",
         Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
-    };
+    }
+}
+
+/// ridefile://localhost/<path>: local files for windows RIDE points at a
+/// file:// URL outside the app (3500⌶ writes its HTML to a temp file).
+fn local_file(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let path = ridefile_path(req.uri().path(), cfg!(windows));
     match std::fs::read(&path) {
-        Ok(bytes) => Response::builder().header("Content-Type", mime).body(bytes).unwrap(),
+        Ok(bytes) => Response::builder().header("Content-Type", mime_of(&path)).body(bytes).unwrap(),
         Err(e) => Response::builder()
             .status(404)
             .header("Content-Type", "text/plain")
@@ -208,6 +222,29 @@ fn sync_dispatch<R: Runtime>(app: &AppHandle<R>, path: &str, args: &Value) -> sy
     }
 }
 
+/// The `ridesync://` scheme handler: one synchronous operation per request.
+fn ridesync<R: Runtime>(app: &AppHandle<R>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    // On Windows the scheme is http://ridesync.localhost, cross-origin
+    // to the page, so a JSON POST is preflighted.
+    if req.method() == tauri::http::Method::OPTIONS {
+        return Response::builder()
+            .header("Access-Control-Allow-Origin", "*")
+            .header("Access-Control-Allow-Methods", "GET, POST")
+            .header("Access-Control-Allow-Headers", "Content-Type")
+            .body(Vec::new())
+            .unwrap();
+    }
+    let body = match sync_dispatch(app, req.uri().path(), &sync_args(req)) {
+        Ok(v) => json!({ "ok": v }),
+        Err(e) => json!({ "err": e }),
+    };
+    Response::builder()
+        .header("Content-Type", "application/json")
+        .header("Access-Control-Allow-Origin", "*")
+        .body(serde_json::to_vec(&body).unwrap())
+        .unwrap()
+}
+
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(feature = "ui-tests")]
@@ -229,27 +266,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(ride_plugin())
         .register_uri_scheme_protocol("ridefile", |_ctx, req| local_file(&req))
-        .register_uri_scheme_protocol("ridesync", |ctx, req| {
-            // On Windows the scheme is http://ridesync.localhost, cross-origin
-            // to the page, so a JSON POST is preflighted.
-            if req.method() == tauri::http::Method::OPTIONS {
-                return Response::builder()
-                    .header("Access-Control-Allow-Origin", "*")
-                    .header("Access-Control-Allow-Methods", "GET, POST")
-                    .header("Access-Control-Allow-Headers", "Content-Type")
-                    .body(Vec::new())
-                    .unwrap();
-            }
-            let body = match sync_dispatch(ctx.app_handle(), req.uri().path(), &sync_args(&req)) {
-                Ok(v) => json!({ "ok": v }),
-                Err(e) => json!({ "err": e }),
-            };
-            Response::builder()
-                .header("Content-Type", "application/json")
-                .header("Access-Control-Allow-Origin", "*")
-                .body(serde_json::to_vec(&body).unwrap())
-                .unwrap()
-        })
+        .register_uri_scheme_protocol("ridesync", |ctx, req| ridesync(ctx.app_handle(), &req))
         .manage(winstate::WinState::load())
         .manage(net::Net::default())
         .manage(proc::Procs::default())
@@ -364,4 +381,260 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use std::ffi::OsString;
+    use tauri::test::{mock_app, MockRuntime};
+
+    fn get(uri: &str) -> Request<Vec<u8>> {
+        Request::builder().uri(uri).body(Vec::new()).unwrap()
+    }
+
+    fn header<'a>(r: &'a Response<Vec<u8>>, name: &str) -> &'a str {
+        r.headers().get(name).unwrap().to_str().unwrap()
+    }
+
+    fn json_body(r: &Response<Vec<u8>>) -> Value {
+        serde_json::from_slice(r.body()).unwrap()
+    }
+
+    #[test]
+    fn ridefile_paths_are_percent_decoded() {
+        assert_eq!(ridefile_path("/tmp/a%20b/%E2%8D%B3.html", false), "/tmp/a b/⍳.html");
+        assert_eq!(ridefile_path("/tmp/100%25.txt", false), "/tmp/100%.txt");
+        // Bytes that are not UTF-8 are replaced rather than rejected.
+        assert_eq!(ridefile_path("/tmp/%FF", false), "/tmp/\u{FFFD}");
+    }
+
+    #[test]
+    fn windows_ridefile_paths_lose_the_slash_before_a_drive() {
+        assert_eq!(ridefile_path("/C:/Users/me/t.html", true), "C:/Users/me/t.html");
+        assert_eq!(ridefile_path("/c%3A/dir/t.html", true), "c:/dir/t.html");
+        assert_eq!(ridefile_path("/d:", true), "d:");
+        // Only a drive letter and a colon: other paths are left alone.
+        assert_eq!(ridefile_path("/Users/me/t.html", true), "/Users/me/t.html");
+        assert_eq!(ridefile_path("/1:/x", true), "/1:/x");
+        assert_eq!(ridefile_path("/C", true), "/C");
+        assert_eq!(ridefile_path("", true), "");
+        // Elsewhere `/C:/x` is an ordinary absolute path.
+        assert_eq!(ridefile_path("/C:/x", false), "/C:/x");
+    }
+
+    #[test]
+    fn mime_types_follow_the_extension_case_insensitively() {
+        for (path, mime) in [
+            ("a.html", "text/html; charset=utf-8"),
+            ("a.HTM", "text/html; charset=utf-8"),
+            ("a.css", "text/css"),
+            ("a.js", "text/javascript"),
+            ("a.mjs", "text/javascript"),
+            ("a.json", "application/json"),
+            ("a.svg", "image/svg+xml"),
+            ("a.png", "image/png"),
+            ("a.JPG", "image/jpeg"),
+            ("a.jpeg", "image/jpeg"),
+            ("a.gif", "image/gif"),
+            ("a.woff2", "font/woff2"),
+            ("a.woff", "font/woff"),
+            ("a.ttf", "font/ttf"),
+            ("a.txt", "text/plain; charset=utf-8"),
+            ("a.dyalog", "application/octet-stream"),
+            ("noextension", "application/octet-stream"),
+            ("dir.html/file", "application/octet-stream"),
+            (".html", "application/octet-stream"),
+        ] {
+            assert_eq!(mime_of(path), mime, "{path}");
+        }
+    }
+
+    /// The ridefile URI for a local path, as the shim builds it.
+    fn ridefile_uri(path: &str) -> String {
+        let path = path.replace('\\', "/").replace(' ', "%20");
+        if cfg!(windows) { format!("ridefile://localhost/{path}") } else { format!("ridefile://localhost{path}") }
+    }
+
+    #[test]
+    fn local_file_serves_a_file_with_its_mime_type() {
+        let d = TempDir::new("ridefile");
+        std::fs::write(d.path().join("a b.html"), "<p>⍳</p>").unwrap();
+        let r = local_file(&get(&ridefile_uri(&d.join("a b.html"))));
+        assert_eq!(r.status(), 200);
+        assert_eq!(header(&r, "Content-Type"), "text/html; charset=utf-8");
+        assert_eq!(r.body().as_slice(), "<p>⍳</p>".as_bytes());
+    }
+
+    #[test]
+    fn local_file_answers_404_naming_the_path() {
+        let d = TempDir::new("ridefile");
+        let r = local_file(&get(&ridefile_uri(&d.join("missing.html"))));
+        assert_eq!(r.status(), 404);
+        assert_eq!(header(&r, "Content-Type"), "text/plain");
+        let body = String::from_utf8(r.body().clone()).unwrap();
+        assert!(body.contains("missing.html"), "{body}");
+    }
+
+    #[test]
+    fn sync_args_prefer_the_body() {
+        let r = Request::builder().uri("ridesync://localhost/fs/stat?a=%7B%22x%22%3A1%7D").body(br#"{"x":2}"#.to_vec()).unwrap();
+        assert_eq!(sync_args(&r), json!({ "x": 2 }));
+    }
+
+    #[test]
+    fn sync_args_read_the_query_without_a_body() {
+        let r = get("ridesync://localhost/fs/stat?a=%7B%22path%22%3A%22%2Ftmp%2Fa%20b%22%7D");
+        assert_eq!(sync_args(&r), json!({ "path": "/tmp/a b" }));
+        // Other parameters may come first.
+        let r = get("ridesync://localhost/x?t=1&a=%7B%22k%22%3A%22%E2%8D%B3%22%7D");
+        assert_eq!(sync_args(&r), json!({ "k": "⍳" }));
+    }
+
+    #[test]
+    fn sync_args_are_null_when_absent_or_malformed() {
+        assert_eq!(sync_args(&get("ridesync://localhost/x")), Value::Null);
+        assert_eq!(sync_args(&get("ridesync://localhost/x?b=1")), Value::Null);
+        assert_eq!(sync_args(&get("ridesync://localhost/x?a=%7Bnot-json")), Value::Null);
+        let r = Request::builder().uri("ridesync://localhost/x").body(b"not json".to_vec()).unwrap();
+        assert_eq!(sync_args(&r), Value::Null);
+    }
+
+    fn app_with_state(d: &TempDir) -> tauri::App<MockRuntime> {
+        let app = mock_app();
+        app.manage(winstate::WinState::load_from(d.path().join("winstate.json")));
+        app
+    }
+
+    fn dispatch(app: &tauri::App<MockRuntime>, path: &str, args: Value) -> sync::Result {
+        sync_dispatch(app.handle(), path, &args)
+    }
+
+    #[test]
+    fn dispatch_routes_fs_operations() {
+        let d = TempDir::new("dispatch");
+        let app = app_with_state(&d);
+        let f = d.join("f");
+        dispatch(&app, "/fs/writeFile", json!({ "path": f, "data": "hi" })).unwrap();
+        assert_eq!(dispatch(&app, "/fs/readFile", json!({ "path": f })).unwrap(), json!("hi"));
+        let e = dispatch(&app, "/fs/readFile", json!({ "path": d.join("none") })).unwrap_err();
+        assert_eq!(e["code"], json!("ENOENT"));
+        // The operation is everything after the first segment.
+        assert_eq!(dispatch(&app, "/fs/a/b", json!({ "path": f })).unwrap_err()["code"], json!("ENOSYS"));
+    }
+
+    #[test]
+    fn dispatch_routes_exec_sync() {
+        let d = TempDir::new("dispatch");
+        let app = app_with_state(&d);
+        assert_eq!(dispatch(&app, "/proc/execSync", json!({ "cmd": "echo routed" })).unwrap().as_str().unwrap().trim(), "routed");
+    }
+
+    #[test]
+    fn dispatch_rejects_unknown_operations() {
+        let d = TempDir::new("dispatch");
+        let app = app_with_state(&d);
+        for path in ["/nope", "/", "", "/fs", "/proc/spawn", "/dialog/other", "/session", "/winstate/delete"] {
+            let e = dispatch(&app, path, json!({})).unwrap_err();
+            assert_eq!(e["code"], json!("ENOSYS"), "{path}");
+            assert!(e["message"].as_str().unwrap().contains(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn dispatch_serves_session_environment_by_label() {
+        let d = TempDir::new("dispatch");
+        let app = app_with_state(&d);
+        assert_eq!(dispatch(&app, "/session/env", json!({ "label": "w-no-such-label" })).unwrap(), Value::Null);
+        assert_eq!(dispatch(&app, "/session/env", json!({})).unwrap(), Value::Null);
+    }
+
+    #[test]
+    fn dispatch_reads_and_writes_window_state() {
+        let d = TempDir::new("dispatch");
+        let app = app_with_state(&d);
+        assert_eq!(dispatch(&app, "/winstate/get", json!({})).unwrap()["theme"], json!("light"));
+        dispatch(&app, "/winstate/set", json!({ "key": "theme", "value": "dark" })).unwrap();
+        assert_eq!(dispatch(&app, "/winstate/get", json!({})).unwrap()["theme"], json!("dark"));
+        // A missing value stores null; a missing key is an error.
+        dispatch(&app, "/winstate/set", json!({ "key": "extra" })).unwrap();
+        assert_eq!(dispatch(&app, "/winstate/get", json!({})).unwrap()["extra"], Value::Null);
+        let e = dispatch(&app, "/winstate/set", json!({ "value": 1 })).unwrap_err();
+        assert_eq!(e["code"], json!("EINVAL"));
+        let saved: Value = serde_json::from_slice(&std::fs::read(d.path().join("winstate.json")).unwrap()).unwrap();
+        assert_eq!(saved["theme"], json!("dark"));
+    }
+
+    #[test]
+    fn ridesync_answers_ok_and_err_envelopes() {
+        let d = TempDir::new("ridesync");
+        let app = app_with_state(&d);
+        std::fs::write(d.path().join("f"), "contents").unwrap();
+        let args = serde_json::to_string(&json!({ "path": d.join("f") })).unwrap();
+        let query = percent_encoding::utf8_percent_encode(&args, percent_encoding::NON_ALPHANUMERIC);
+        let r = ridesync(app.handle(), &get(&format!("ridesync://localhost/fs/readFile?a={query}")));
+        assert_eq!(r.status(), 200);
+        assert_eq!(header(&r, "Content-Type"), "application/json");
+        assert_eq!(header(&r, "Access-Control-Allow-Origin"), "*");
+        assert_eq!(json_body(&r), json!({ "ok": "contents" }));
+
+        let r = ridesync(app.handle(), &get("ridesync://localhost/fs/readFile"));
+        assert_eq!(json_body(&r)["err"]["code"], json!("EINVAL"));
+        let r = ridesync(app.handle(), &get("ridesync://localhost/unknown"));
+        assert_eq!(json_body(&r)["err"]["code"], json!("ENOSYS"));
+    }
+
+    #[test]
+    fn ridesync_takes_post_bodies() {
+        let d = TempDir::new("ridesync");
+        let app = app_with_state(&d);
+        let body = serde_json::to_vec(&json!({ "path": d.join("f"), "data": "posted" })).unwrap();
+        let req = Request::builder().method("POST").uri("ridesync://localhost/fs/writeFile").body(body).unwrap();
+        assert_eq!(json_body(&ridesync(app.handle(), &req)), json!({ "ok": null }));
+        assert_eq!(std::fs::read_to_string(d.path().join("f")).unwrap(), "posted");
+    }
+
+    #[test]
+    fn ridesync_answers_cors_preflights_without_running_anything() {
+        let d = TempDir::new("ridesync");
+        let app = app_with_state(&d);
+        let req = Request::builder().method("OPTIONS").uri("ridesync://localhost/fs/writeFile").body(Vec::new()).unwrap();
+        let r = ridesync(app.handle(), &req);
+        assert_eq!(header(&r, "Access-Control-Allow-Origin"), "*");
+        assert_eq!(header(&r, "Access-Control-Allow-Methods"), "GET, POST");
+        assert_eq!(header(&r, "Access-Control-Allow-Headers"), "Content-Type");
+        assert!(r.body().is_empty());
+    }
+
+    #[test]
+    fn data_dir_follows_the_platform_convention() {
+        let env = |pairs: Vec<(&'static str, &'static str)>| {
+            move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(v))
+        };
+        #[cfg(windows)]
+        {
+            assert_eq!(data_dir_in(env(vec![("APPDATA", r"C:\Users\me\AppData\Roaming")])), PathBuf::from(r"C:\Users\me\AppData\Roaming").join("Ride-4.8"));
+            assert_eq!(data_dir_in(env(vec![])), std::env::temp_dir().join("Ride-4.8"));
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(data_dir_in(env(vec![("XDG_CONFIG_HOME", "/xdg"), ("HOME", "/home/me")])), PathBuf::from("/xdg/Ride-4.8"));
+            assert_eq!(data_dir_in(env(vec![("HOME", "/home/me")])), PathBuf::from("/home/me/.config/Ride-4.8"));
+            assert_eq!(data_dir_in(env(vec![])), std::env::temp_dir().join("Ride-4.8"));
+        }
+    }
+
+    #[test]
+    fn network_interfaces_group_addresses_by_name() {
+        let interfaces = network_interfaces();
+        let all: Vec<&Value> = interfaces.as_object().unwrap().values().flat_map(|v| v.as_array().unwrap()).collect();
+        for entry in &all {
+            let address: std::net::IpAddr = entry["address"].as_str().unwrap().parse().unwrap();
+            assert_eq!(entry["family"], json!(if address.is_ipv4() { "IPv4" } else { "IPv6" }));
+            assert_eq!(entry["internal"], json!(address.is_loopback()));
+        }
+        // Every host with networking has a loopback interface.
+        assert!(all.iter().any(|e| e["internal"] == json!(true)));
+    }
 }
