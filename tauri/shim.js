@@ -382,7 +382,7 @@
       }
       if (p.event === 'data') this.emit('data', Buffer.from(p.data, 'base64'));
       else if (p.event === 'end') this.emit('end');
-      else if (p.event === 'error') this.emit('error', nodeErr(p.error));
+      else if (p.event === 'error') this._fail(nodeErr(p.error));
       else if (p.event === 'close') {
         this.destroyed = true;
         sockets.delete(this._id);
@@ -391,12 +391,29 @@
         else this.emit('close', false);
       }
     }
+
+    // As in Node, a socket emits at most one 'error', and none once destroyed.
+    _fail(e) {
+      if (this.destroyed || this._errored) return;
+      this._errored = true;
+      this.emit('error', e);
+    }
+
     write(d, enc, cb) {
       const done = typeof enc === 'function' ? enc : cb;
+      if (this.destroyed) {
+        const e = nodeErr({ code: 'ERR_STREAM_DESTROYED', message: 'Cannot call write after a stream was destroyed' });
+        if (done) queueMicrotask(() => done(e));
+        return false;
+      }
       const buf = typeof d === 'string' ? Buffer.from(d, typeof enc === 'string' ? enc : 'utf8') : Buffer.from(d);
       invoke('net_write', { id: this._id, data: buf.toString('base64') }).then(
         () => done && done(),
-        (e) => this.emit('error', nodeErr({ code: 'EPIPE', message: String(e) })),
+        (x) => {
+          const e = nodeErr({ code: 'EPIPE', message: String(x) });
+          if (done) done(e);
+          this._fail(e);
+        },
       );
       return true;
     }

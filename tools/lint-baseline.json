@@ -2382,8 +2382,7 @@
    "static updateOutputCommandState(enabled) {": 1,
    "stop() { if (this._un) this._un.then((f) => f()); }": 1,
    "unref() { return this; }": 2,
-   "unref() {}": 1,
-   "write(d, enc, cb) {": 1
+   "unref() {}": 1
   },
   "max-classes-per-file": {
    "(function () {": 1
