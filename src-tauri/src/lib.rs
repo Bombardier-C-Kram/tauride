@@ -67,7 +67,7 @@ async fn ui_test_window_state(app: AppHandle, label: String) -> Result<Value, St
         "visible": w.is_visible().map_err(|e| e.to_string())?,
         "minimized": w.is_minimized().map_err(|e| e.to_string())?,
         "focused": focused,
-        "devtoolsOpen": w.is_devtools_open(),
+        "devtoolsOpen": win::devtools_open(&w),
         "sheetFocused": sheet_focused,
         "width": size.width,
         "height": size.height,

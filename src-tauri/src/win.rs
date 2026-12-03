@@ -168,6 +168,136 @@ pub fn watch<R: Runtime>(w: &Window<R>) {
         }
     });
 }
+/// Whether the window's DevTools are open. WebView2 cannot report this (wry's
+/// `is_devtools_open` is always false there), so on Windows the DevTools window
+/// itself is looked up.
+pub fn devtools_open<R: Runtime>(w: &tauri::WebviewWindow<R>) -> bool {
+    #[cfg(windows)]
+    {
+        w.url().is_ok_and(|url| devtools::find(&devtools::title(&url)).is_some())
+    }
+    #[cfg(not(windows))]
+    {
+        w.is_devtools_open()
+    }
+}
+
+/// Closes the window's DevTools. WebView2 has no call for it (wry's
+/// `close_devtools` does nothing there), so on Windows the DevTools window is
+/// asked to close.
+fn close_devtools<R: Runtime>(w: &tauri::WebviewWindow<R>) {
+    #[cfg(windows)]
+    if let Some(window) = w.url().ok().and_then(|url| devtools::find(&devtools::title(&url))) {
+        devtools::close(window);
+    }
+    #[cfg(not(windows))]
+    w.close_devtools();
+}
+
+/// WebView2 shows a page's DevTools in a top-level window of its browser
+/// process, titled after the page's URL. Each WebView2 browser process is a
+/// child of the process that created it, so only windows of this process's
+/// children can be its DevTools.
+#[cfg(windows)]
+mod devtools {
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, LPARAM};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+    };
+
+    /// The title of the DevTools window of the page at `url`.
+    pub(super) fn title(url: &tauri::Url) -> String {
+        let text = url.as_str();
+        format!("DevTools - {}", text.split_once("://").map_or(text, |(_, rest)| rest))
+    }
+
+    /// The processes this process started.
+    fn children() -> Vec<u32> {
+        let mut found = Vec::new();
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return found;
+            }
+            let me = std::process::id();
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+            while more {
+                if entry.th32ParentProcessID == me {
+                    found.push(entry.th32ProcessID);
+                }
+                more = Process32NextW(snapshot, &mut entry) != 0;
+            }
+            CloseHandle(snapshot);
+        }
+        found
+    }
+
+    struct Search {
+        title: Vec<u16>,
+        owners: Vec<u32>,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn visit(window: HWND, data: LPARAM) -> BOOL {
+        let search = &mut *(data as *mut Search);
+        if IsWindowVisible(window) == 0 {
+            return 1;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        if !search.owners.contains(&pid) {
+            return 1;
+        }
+        let mut text = [0u16; 1024];
+        let length = GetWindowTextW(window, text.as_mut_ptr(), text.len() as i32);
+        if length > 0 && text[..length as usize] == search.title[..] {
+            search.found = window;
+            return 0;
+        }
+        1
+    }
+
+    /// The visible top-level window titled `title` that belongs to a child of this process.
+    pub(super) fn find(title: &str) -> Option<HWND> {
+        let mut search = Search { title: title.encode_utf16().collect(), owners: children(), found: std::ptr::null_mut() };
+        if search.owners.is_empty() {
+            return None;
+        }
+        unsafe {
+            EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+        }
+        (!search.found.is_null()).then_some(search.found)
+    }
+
+    pub(super) fn close(window: HWND) {
+        unsafe {
+            PostMessageW(window, WM_CLOSE, 0, 0);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn the_title_is_the_url_without_its_scheme() {
+            let url = tauri::Url::parse("http://tauri.localhost/index.html?type=prf&appid=ride_1").unwrap();
+            assert_eq!(super::title(&url), "DevTools - tauri.localhost/index.html?type=prf&appid=ride_1");
+            let root = tauri::Url::parse("http://tauri.localhost/").unwrap();
+            assert_eq!(super::title(&root), "DevTools - tauri.localhost/");
+        }
+
+        #[test]
+        fn a_title_no_window_of_a_child_has_is_not_found() {
+            assert!(super::find("DevTools - no such page").is_none());
+        }
+    }
+}
+
 
 /// What Tauri's JS window API cannot do to another window: run a script in
 /// it, print it, toggle its devtools, or point it at another URL (relative
@@ -180,8 +310,8 @@ pub fn win_op<R: Runtime>(app: AppHandle<R>, label: String, op: String, arg: Opt
         "eval" => w.eval(&arg),
         "print" => w.print(),
         "toggleDevTools" => {
-            if w.is_devtools_open() {
-                w.close_devtools();
+            if devtools_open(&w) {
+                close_devtools(&w);
                 // Closing the inspector leaves the webview without native keyboard focus.
                 w.as_ref().set_focus()
             } else {
