@@ -142,7 +142,9 @@ test('readiness timeout terminates the owned startup process', async () => {
 });
 
 
-test('AVA timeout runs process cleanup before its test worker exits', () => {
+// Windows terminates a timed-out AVA worker with TerminateProcess, which runs no signal
+// handlers; there the ownership pipe in the next test is what ends the app.
+test('AVA timeout runs process cleanup before its test worker exits', { skip: process.platform === 'win32' }, () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-ava-fixture-'));
   const binary = path.join(fixture, 'waiting-app');
   const marker = path.join(fixture, 'owned-pid');

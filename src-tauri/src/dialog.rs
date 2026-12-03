@@ -40,8 +40,10 @@ struct FileRequest<'a> {
     save: bool,
     multi: bool,
     directory: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     hidden: bool,
     title: Option<&'a str>,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     button_label: Option<&'a str>,
     default_path: Option<&'a str>,
     filters: Vec<FileFilter<'a>>,
