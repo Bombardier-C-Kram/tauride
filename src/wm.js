@@ -5,7 +5,7 @@
 // from the new window's id to its URL; a window handle has
 // show, hide, focus, close, destroy, setTitle, setContentBounds, setContentSize,
 // setMinSize, navigate, print, toggleDevTools, onClosed(f), and the promises
-// contentBounds(), isFocused(), exists() and eval(js). handle.native identifies
+// contentBounds(), isFocused(), exists(), settled() and eval(js). handle.native identifies
 // the parent window for desktop dialogs.
 // D.wm.main() is this session's window. D.wm.newSession(env) opens another
 // session window in this process with the supplied environment overrides.
@@ -49,12 +49,16 @@
     // = the new size) and then freeing it again. This works only while the
     // window is shown, so a size set while it is hidden waits for the next
     // show; hiding frees the window first, so that it is never shown pinned.
-    // Per label: { min, pending, queue }; the queue keeps one window's size
-    // changes and visibility in order.
+    // GTK ignores a move of a hidden window and shows it where it was, so on
+    // Linux a position set while it is hidden also waits for the next show.
+    // Per label: { min, pending, pendingPosition, queue }; the queue keeps
+    // one window's position and size changes and visibility in order.
     const sizing = new Map();
     const sizingOf = (label) => {
       if (!sizing.has(label)) {
-        sizing.set(label, { min: null, pending: null, queue: Promise.resolve() });
+        sizing.set(label, {
+          min: null, pending: null, pendingPosition: null, queue: Promise.resolve(),
+        });
       }
       return sizing.get(label);
     };
@@ -90,6 +94,10 @@
       show() {
         this.queued('show', async (sz) => {
           await this.ww.show();
+          if (sz.pendingPosition) {
+            await this.ww.setPosition(sz.pendingPosition);
+            sz.pendingPosition = null;
+          }
           await this.ww.setFocus();
           if (!sz.pending) return;
           const size = sz.pending;
@@ -107,6 +115,10 @@
         });
       }
 
+      // Resolves once the queued position, size and visibility changes are
+      // done; until then a shown window may still be pinned to one size.
+      settled() { return sizingOf(this.label).queue; }
+
       focus() { this.do('focus', () => this.ww.setFocus()); }
 
       // The page handles beforeunload before native close (src-tauri/src/win.rs).
@@ -121,7 +133,13 @@
       setContentBounds({
         x, y, width, height,
       }) {
-        if (x != null && y != null) this.do('setPosition', () => this.ww.setPosition(new LogicalPosition(x, y)));
+        if (x != null && y != null) {
+          const position = new LogicalPosition(x, y);
+          this.queued('setPosition', async (sz) => {
+            if (D.mac || D.win || await this.ww.isVisible()) await this.ww.setPosition(position);
+            else sz.pendingPosition = position;
+          });
+        }
         if (width && height) this.setContentSize(width, height);
       }
 

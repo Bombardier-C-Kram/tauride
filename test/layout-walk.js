@@ -226,10 +226,14 @@ test('remembered position', async (t) => {
   const near = (r, want) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(r[k] - want[k]) <= 5);
   const rectIs = async (want, message) => {
     let last;
-    await c.waitUntil(
-      async () => { last = await rect(); return near(last, want); },
-      { timeout: 10000, interval: 100, timeoutMsg: `${message}; got ${JSON.stringify(last)}` },
-    );
+    try {
+      await c.waitUntil(
+        async () => { last = await rect(); return near(last, want); },
+        { timeout: 10000, interval: 100 },
+      );
+    } catch (err) {
+      throw new Error(`${message}; got ${JSON.stringify(last)}`, { cause: err });
+    }
   };
   // The preference off first: with it on the saved position replaces the defaults for good.
   for (const on of [0, 1]) {
@@ -239,6 +243,9 @@ test('remembered position', async (t) => {
     await perform(app, m, open);
     m = apply(m, open);
     await rectIs(defaults, 'first window did not open at the default rect');
+    // Showing the window pins its size for a moment (src/wm.js), and a pinned
+    // window keeps its size whatever the test sets.
+    await c.execute(() => D.wm.get(D.pwins[0].bwId).settled());
     const first = await rect();
     await c.switchToWindow(first.label);
     try { await c.setWindowRect(300, 250, 700, 500); } finally { await c.switchToWindow('main'); }
