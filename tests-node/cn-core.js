@@ -189,3 +189,26 @@ test('newPresets offers supported interpreters that have no favourite and were n
   ]);
   assert.deepEqual(core.newPresets(ints, conns, ['/a', '/d']), []);
 });
+
+test('usesTls follows the form subtype, and legacy ssl:true favourites keep TLS', () => {
+  assert.equal(core.usesTls({ type: 'connect', subtype: 'ssl' }), true);
+  assert.equal(core.usesTls({ subtype: 'ssl' }), true);
+  assert.equal(core.usesTls({ type: 'connect', subtype: 'raw' }), false);
+  assert.equal(core.usesTls({ type: 'connect', subtype: 'ssh' }), false);
+  assert.equal(core.usesTls({ type: 'connect' }), false);
+  assert.equal(core.usesTls({ ssl: true }), true, 'legacy favourite without subtype');
+  assert.equal(core.usesTls({ type: 'connect', ssl: true }), true);
+  assert.equal(core.usesTls({ type: 'connect', subtype: 'raw', ssl: true }), false, 'explicit subtype wins');
+  assert.equal(core.usesTls({ type: 'listen', subtype: 'ssl', ssl: true }), false);
+  assert.equal(core.usesTls({ type: 'start', ssl: true }), false);
+});
+
+test('upgradeLegacy gives ssl:true favourites without a subtype the ssl subtype', () => {
+  assert.deepEqual(core.upgradeLegacy({ name: 'a', ssl: true }), { name: 'a', ssl: true, subtype: 'ssl' });
+  const raw = { name: 'b', subtype: 'raw', ssl: true };
+  assert.equal(core.upgradeLegacy(raw), raw);
+  const plain = { name: 'c' };
+  assert.equal(core.upgradeLegacy(plain), plain);
+  const listen = { type: 'listen', ssl: true };
+  assert.equal(core.upgradeLegacy(listen), listen);
+});

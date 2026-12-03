@@ -313,13 +313,7 @@ nativeTest('TLS presents the user certificate to a server that requires one', as
   t.is(fake.clientCertificates[0].subject.CN, 'ride-user');
 });
 
-// The connection screen's "via TLS/SSL" choice stores subtype 'ssl', but
-// src/cn.js connects with TLS only when the saved connection has `ssl` set, which
-// nothing in the screen does. This test describes the intended behaviour and is
-// expected to fail until that is fixed; ava then reports it, and `failing` is
-// removed.
-const failingNative = ['darwin', 'linux'].includes(process.platform) ? test.failing : test.skip;
-failingNative('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
+test('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const files = tlsFiles(r, { server, trusted: [server] });

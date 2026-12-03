@@ -73,6 +73,18 @@ const parseConns = (text) => {
   return a;
 };
 
+// Whether a favourite's Connect mode speaks TLS. The form records the choice as
+// subtype 'ssl'. Favourites saved before the form had a subtype carry only
+// `ssl: true`; with no subtype they keep connecting with TLS. An explicit
+// subtype ('raw', 'ssh') always wins over a stale `ssl` flag, and Listen and
+// Start never use TLS.
+const usesTls = (x) => (x.type || 'connect') === 'connect'
+  && (x.subtype === 'ssl' || (x.subtype === undefined && !!x.ssl));
+
+// Gives a legacy favourite (`ssl: true`, no subtype) the subtype the form
+// would show for it, so selecting it in the form does not replace TLS by 'raw'.
+const upgradeLegacy = (x) => (x.subtype === undefined && usesTls(x) ? { ...x, subtype: 'ssl' } : x);
+
 // Favourites for local interpreters that are supported, have no favourite yet
 // (matched by exe among presets) and were never created before (created is the
 // list of exes already offered).
@@ -96,5 +108,7 @@ module.exports = {
   serializeConns,
   parseConns,
   newPresets,
+  usesTls,
+  upgradeLegacy,
   HEADER,
 };
