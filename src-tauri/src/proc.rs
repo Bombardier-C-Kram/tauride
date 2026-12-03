@@ -567,6 +567,7 @@ mod command_tests {
     }
 
     /// The contents of `path` once it exists and is not empty.
+    #[cfg(unix)]
     async fn wait_for_file(path: &str) -> String {
         tokio::time::timeout(WAIT, async {
             loop {
