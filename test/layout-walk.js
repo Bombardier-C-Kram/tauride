@@ -212,10 +212,7 @@ test('remembered position', async (t) => {
   const app = await startApp(t);
   const c = app.client;
   await setPrefs(app, { floating: 1, floatSingle: 1 });
-  // Copied before any save: saving with the preference on rewrites the object that getDefault
-  // returns
-  // (see test/layout-regressions.js).
-  const defaults = await c.execute(() => JSON.parse(JSON.stringify(D.prf.editWins.getDefault())));
+  const defaults = await c.execute(() => D.prf.editWins.getDefault());
   const rect = async () => {
     const label = await c.execute(() => D.wm.get(D.pwins[0].bwId).label);
     await c.switchToWindow(label);
@@ -236,9 +233,11 @@ test('remembered position', async (t) => {
       throw error;
     }
   };
-  // The preference off first: with it on the saved position replaces the defaults for good.
-  for (const on of [0, 1]) {
-    await c.execute((v) => D.prf.editWinsRememberPos(v), on);
+  for (const on of [1, 0]) {
+    await c.execute((v) => {
+      D.prf.editWins(D.prf.editWins.getDefault());
+      D.prf.editWinsRememberPos(v);
+    }, on);
     let m = initialModel({ floating: 1, floatSingle: 1, editWinsRememberPos: on });
     const open = { type: 'openEditor', name: `Pos${on}` };
     await perform(app, m, open);
@@ -254,7 +253,10 @@ test('remembered position', async (t) => {
     const close = { type: 'close', id: m.panes[0].id, via: 'EP' };
     await perform(app, m, close);
     m = apply(m, close);
-    if (on) {
+    if (!on) {
+      // Closing a window does not update the stored rect while the preference is off.
+      t.deepEqual(await c.execute(() => D.prf.editWins()), defaults);
+    } else {
       await until(
         app,
         (w) => {
@@ -266,7 +268,10 @@ test('remembered position', async (t) => {
       );
     }
     await perform(app, m, { type: 'openEditor', name: `Again${on}` });
-    await rectIs(on ? want : defaults, on ? 'window did not return to its saved rect' : 'window did not return to the default rect');
+    await rectIs(
+      on ? want : defaults,
+      on ? 'window did not return to its saved rect' : 'window did not open at the stored rect',
+    );
     t.pass();
     const again = apply(m, { type: 'openEditor', name: `Again${on}` });
     await perform(app, again, { type: 'close', id: again.panes[0].id, via: 'EP' });

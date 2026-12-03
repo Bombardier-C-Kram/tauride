@@ -51,23 +51,19 @@ const sessionFills = async (app) => {
   return { session: session.rect, width: main.width };
 };
 
-test.failing('#206 saving a remembered window position overwrites editWins.getDefault()', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
-    ctx.before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
-    await act(ctx, { type: 'openEditor', name: 'Rem1' });
-    const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
-    await ctx.c.switchToWindow(label);
-    try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
-    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
-    await ctx.c.waitUntil(
-      () => ctx.c.execute(() => D.prf.editWins().width === 700),
-      { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' },
-    );
-    return ctx;
-  }, async ({ c, before }) => {
-    t.is(await c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
-  });
+test('#206 saving a remembered window position leaves editWins.getDefault() intact', async (t) => {
+  const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
+  const before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
+  await act(ctx, { type: 'openEditor', name: 'Rem1' });
+  const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
+  await ctx.c.switchToWindow(label);
+  try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
+  await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
+  await ctx.c.waitUntil(
+    () => ctx.c.execute(() => D.prf.editWins().width === 700),
+    { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' },
+  );
+  t.is(await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
 });
 
 test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
