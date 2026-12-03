@@ -74,8 +74,10 @@ problems. `tests-node/lint-baseline.js` tests the comparison.
 interpreter. `test:unit` runs frontend and harness regressions without a display
 or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
-under Xvfb on Linux, and compiles the test app on all three platforms. The full
-interpreter suite must run where Dyalog is installed.
+under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
+job installs a pinned Dyalog package and runs the full interpreter suite and
+`test:layout` under Xvfb. macOS and Windows run the interpreter suite only where
+Dyalog is installed.
 
 The UI runner stages the frontend and builds with Cargo's `ui-tests` feature into
 `src-tauri/target/ui-tests`. This enables a loopback WebDriver server and test-only
