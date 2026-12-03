@@ -51,18 +51,22 @@
     // show; hiding frees the window first, so that it is never shown pinned.
     // GTK ignores a move of a hidden window and shows it where it was, so on
     // Linux a position set while it is hidden also waits for the next show.
-    // Per label: { min, pending, pendingPosition, queue }; the queue keeps
-    // one window's position and size changes and visibility in order.
+    // Per label: { min, pending, pendingPosition, queue, restore }; the queue
+    // keeps one window's position and size changes and visibility in order.
     const sizing = new Map();
     const sizingOf = (label) => {
       if (!sizing.has(label)) {
         sizing.set(label, {
-          min: null, pending: null, pendingPosition: null, queue: Promise.resolve(),
+          min: null, pending: null, pendingPosition: null, queue: Promise.resolve(), restore: null,
         });
       }
       return sizing.get(label);
     };
     const settle = () => new Promise((r) => { setTimeout(r, 300); });
+    // On Windows, setting a window's minimum or maximum size also sets its size
+    // again, which restores a maximised window. There size limits set while the
+    // window is maximised or fullscreen wait until the window is restored.
+    const limitsRestore = window.__RIDE__.platform === 'windows';
 
     class Win {
       constructor(id, ww) {
@@ -81,14 +85,43 @@
         sz.queue = sz.queue.then(() => this.do(what, () => f(sz)));
       }
 
+      async spread() {
+        return await this.ww.isFullscreen() || this.ww.isMaximized();
+      }
+
+      // Applies the recorded minimum size and, with `unpin`, removes the maximum.
+      // On Windows, while the window is maximised or fullscreen, both wait until
+      // it is restored. `sz.restore` is the unlisten function of the resize
+      // listener that applies them; a deferral always includes removing the maximum.
+      async limit(sz, unpin) {
+        if (limitsRestore && await this.spread()) {
+          if (!sz.restore) {
+            sz.restore = await this.ww.onResized(() => this.queued('restore size limits', async (s) => {
+              if (!s.restore || await this.spread()) return;
+              s.restore();
+              s.restore = null;
+              await this.ww.setMaxSize(null);
+              await this.ww.setMinSize(s.min);
+            }));
+          }
+          return;
+        }
+        const deferred = sz.restore;
+        if (deferred) {
+          sz.restore = null;
+          deferred();
+        }
+        if (unpin || deferred) await this.ww.setMaxSize(null);
+        await this.ww.setMinSize(sz.min);
+      }
+
       async resizeShown(sz, size) {
-        if (await this.ww.isFullscreen() || await this.ww.isMaximized()) return;
+        if (await this.spread()) return;
         await this.ww.setMinSize(size);
         await this.ww.setMaxSize(size);
         await this.ww.setSize(size);
         await settle();
-        await this.ww.setMaxSize(null);
-        await this.ww.setMinSize(sz.min);
+        await this.limit(sz, true);
       }
 
       show() {
@@ -109,8 +142,7 @@
 
       hide() {
         this.queued('hide', async (sz) => {
-          await this.ww.setMaxSize(null);
-          await this.ww.setMinSize(sz.min);
+          await this.limit(sz, true);
           await this.ww.hide();
         });
       }
@@ -154,7 +186,7 @@
       setMinSize(w, h) {
         this.queued('setMinSize', (sz) => {
           sz.min = new LogicalSize(w, h);
-          return this.ww.setMinSize(sz.min);
+          return this.limit(sz, false);
         });
       }
 
