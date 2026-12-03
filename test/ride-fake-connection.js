@@ -189,7 +189,7 @@ nativeTest('Listen mode with respawn keeps listening on the port for the next in
   await sessionReady(app.client);
   const second = await r.fake({ transcript: listenSession });
   await second.dial('127.0.0.1', port);
-  await second.waitForMessage('Identify');
+  await second.waitForMessage('GetWindowLayout');
   t.deepEqual(second.received.slice(0, 5).map(commandName), HANDSHAKE);
 });
 
@@ -338,5 +338,8 @@ failingNative('#210: the connection screen choice "via TLS/SSL" connects with TL
     () => fake.connections > 0 || fake.tlsErrors.length > 0,
     { timeout: 10000 },
   );
+  // Without TLS the peer's close raises a modal dialog; accounting for it lets
+  // teardown quit through stdin instead of waiting out the blocked webview.
+  if (fake.tlsErrors.length) await app.waitForDialog(/./, 5000).catch(() => {});
   t.is(fake.tlsErrors.length, 0, 'the client spoke TLS');
 });

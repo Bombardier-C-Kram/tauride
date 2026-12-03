@@ -88,6 +88,8 @@ test('every chunking policy delivers exactly the bytes of the frames', () => {
   assert.equal(chunking.whole(frames).length, frames.length);
   assert.equal(chunking.every(1)(frames).length, all.length);
   assert.deepEqual(chunking.at(2)(frames).map((c) => c.length), [2, all.length - 2]);
+  assert.deepEqual(chunking.at(20, 5, 5)(frames).map((c) => c.length), [5, 15, all.length - 20]);
+  assert.deepEqual(chunking.at(3)([]), []);
 });
 
 test('bytewise splits only the first frames of a connection', () => {

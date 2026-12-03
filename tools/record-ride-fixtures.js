@@ -149,14 +149,23 @@ async function record(mode) {
   const listenPort = await freePort();
   const proxy = net.createServer();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-record-'));
+  // Holds the accepted socket until the upstream connection exists, so that
+  // bytes sent in the meantime are read after the tap is attached.
+  const relay = (accepted, upstreamPort, acceptedIsServer = false) => {
+    accepted.pause();
+    connectWhenServing(upstreamPort).then((upstream) => {
+      if (acceptedIsServer) tap(upstream, accepted, events);
+      else tap(accepted, upstream, events);
+    }, () => accepted.destroy());
+  };
   let wrapper;
   let app;
   try {
     if (mode === 'connect') {
       wrapper = startInterpreter(dyalog, `SERVE:127.0.0.1:${interpreterPort}`, scratch);
-      proxy.on('connection', async (client) => tap(client, await connectWhenServing(interpreterPort), events));
+      proxy.on('connection', (client) => relay(client, interpreterPort));
     } else {
-      proxy.on('connection', async (interpreter) => tap(await connectWhenServing(listenPort), interpreter, events));
+      proxy.on('connection', (interpreter) => relay(interpreter, listenPort, true));
     }
     await new Promise((resolve) => { proxy.listen(proxyPort, '127.0.0.1', resolve); });
     const options = mode === 'connect'

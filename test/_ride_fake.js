@@ -79,7 +79,9 @@ const chunking = {
   // The batch's bytes cut once at each of `offsets`.
   at: (...offsets) => (frames) => {
     const all = Buffer.concat(frames);
-    const cuts = [0, ...offsets.filter((o) => o > 0 && o < all.length), all.length];
+    if (!all.length) return [];
+    const inside = offsets.filter((o) => o > 0 && o < all.length).sort((a, b) => a - b);
+    const cuts = [0, ...new Set(inside), all.length];
     return cuts.slice(1).map((end, i) => all.subarray(cuts[i], end));
   },
 };
@@ -227,6 +229,7 @@ class FakeInterpreter {
   }
 
   async write(socket, texts, state) {
+    if (!texts.length) return;
     const frames = texts.map(frame);
     const chunks = this.options.chunking(frames, {
       sent: state.sent,
