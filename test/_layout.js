@@ -207,6 +207,11 @@ const apply = (model, action) => {
   m.focus = null;
   switch (action.type) {
     case 'openEditor':
+      // Ride bug #222: the first docked editor beside a docked tracer, with both panels open,
+      // wraps the layout in a root row that squeezes the session.
+      if (!m.prefs.floating && m.prefs.wse && m.prefs.dbg
+        && m.panes.some((p) => p.kind === 'tracer' && !p.floating)
+        && !m.panes.some((p) => p.kind === 'editor' && !p.floating)) m.bugLatch[222] = true;
       m.panes.push({
         id, kind: 'editor', name: action.name, floating: !!m.prefs.floating,
       });
@@ -222,8 +227,6 @@ const apply = (model, action) => {
           id, kind: 'tracer', name: action.name || 'trc', floating: !!m.prefs.floating,
         };
         m.panes.push(t);
-        // Ride bug #204: a docked tracer opening over a maximised session mis-sizes the session.
-        if (!t.floating && m.maximised === 'session' && m.prefs.wse && m.prefs.dbg) m.bugLatch[204] = true;
       }
       // A stop raises HadError, which returns focus to the session once the tracer has mounted.
       // Only the session is focused: a tracer window does not call focus() as it opens.
@@ -235,8 +238,6 @@ const apply = (model, action) => {
       const closing = action.via === 'CAW' ? m.panes : m.panes.filter((p) => p.id === action.id);
       const wasFloating = closing.some((p) => p.floating);
       const ids = new Set(closing.map((p) => p.id));
-      // Ride bug #205: closing a docked tracer under a maximised session mis-sizes the session.
-      if (m.maximised === 'session' && closing.some((p) => p.kind === 'tracer' && !p.floating)) m.bugLatch[205] = true;
       m.panes = m.panes.filter((p) => !ids.has(p.id));
       if (ids.has(m.maximised)) m.maximised = null;
       if (wasFloating && !m.panes.some((p) => p.floating)) m.focus = 'session';
@@ -492,18 +493,14 @@ const check = (snapshot, model, previous) => {
 
 // Messages caused by Ride bugs that have an issue and a reproducer in test/layout-regressions.js.
 // Each predicate matches only that bug's symptom, once the model has recorded its trigger
-// (`bugLatch`), because the mis-sized session stays that way after later actions.
-// Symptoms on the session pane only: its size, the viewport it should fill, and overlaps with it.
+// (`bugLatch`) where the symptom outlasts the action that caused it.
+// The session pane's size, the viewport it should fill, and overlaps with it.
 const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.test(message)
   || /does not fill the viewport/.test(message)
   || /panes (session and \S+|\S+ and session) overlap/.test(message);
 const KNOWN_BUGS = [
-  // Reproducer: '#204 a docked tracer opening while the session is maximised resizes the session
-  // pane'.
-  { issue: 204, matches: (message, model) => !!model.bugLatch[204] && sessionSizeSymptom(message) },
-  // Reproducer: '#205 closing the docked tracer while the session is maximised leaves the session
-  // at its old size'.
-  { issue: 205, matches: (message, model) => !!model.bugLatch[205] && sessionSizeSymptom(message) },
+  // Reproducer: '#222 a docked editor opening beside the docked tracer squeezes the session'.
+  { issue: 222, matches: (message, model) => !!model.bugLatch[222] && sessionSizeSymptom(message) },
   // Reproducer: '#207 a floating tracer window keeps the OS focus after a stop'.
   {
     issue: 207,

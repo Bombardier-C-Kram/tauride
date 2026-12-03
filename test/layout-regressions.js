@@ -66,42 +66,47 @@ test('#206 saving a remembered window position leaves editWins.getDefault() inta
   t.is(await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
 });
 
-test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { wse: 1, dbg: 1 });
-    for (const action of [
-      { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
-      {
-        type: 'resize', target: 'main', width: 811, height: 616,
-      },
-    ]) await act(ctx, action);
-    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the stop');
-    const before = await sessionFills(ctx.app);
-    must(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
-    await act(ctx, { type: 'openTracer' });
-    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
-    return ctx;
-  }, async (ctx) => {
-    const mx = await maximised(ctx.c);
-    t.deepEqual(mx, { item: true, marked: 1 }, 'still maximised');
-    const { session, width } = await sessionFills(ctx.app);
-    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
-  });
+test('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
+  const ctx = await start(t, { wse: 1, dbg: 1 });
+  for (const action of [
+    { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
+    {
+      type: 'resize', target: 'main', width: 811, height: 616,
+    },
+  ]) await act(ctx, action);
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'session is maximised before the stop');
+  const before = await sessionFills(ctx.app);
+  t.true(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
+  await act(ctx, { type: 'openTracer' });
+  t.true(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+  const { session, width } = await sessionFills(ctx.app);
+  t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
-test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
+test('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
+  const ctx = await start(t, { wse: 1 });
+  await act(ctx, { type: 'openTracer' });
+  await act(ctx, { type: 'maximise', id: 'session' });
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'session is maximised before the close');
+  await act(ctx, { type: 'close', via: 'CAW' });
+  t.is(ctx.model.panes.length, 0, 'the tracer is closed');
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+  const { session, width } = await sessionFills(ctx.app);
+  t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+});
+
+test.failing('#222 a docked editor opening beside the docked tracer squeezes the session', async (t) => {
   await reproduce(t, async () => {
-    const ctx = await start(t, { wse: 1 });
+    const ctx = await start(t, { wse: 1, dbg: 1 });
     await act(ctx, { type: 'openTracer' });
-    await act(ctx, { type: 'maximise', id: 'session' });
-    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the close');
-    await act(ctx, { type: 'close', via: 'CAW' });
-    must(ctx.model.panes.length === 0, 'the tracer is closed');
+    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+    await act(ctx, { type: 'openEditor', name: 'Sq1' });
     return ctx;
   }, async (ctx) => {
-    t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
-    const { session, width } = await sessionFills(ctx.app);
-    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
+    const main = (await settle(ctx.app)).windows[0];
+    const session = main.ide.panes.find((p) => p.id === 'session');
+    t.true(session.rect.width >= 100, `session is ${session.rect.width} wide in a ${main.width} px window`);
   });
 });
 

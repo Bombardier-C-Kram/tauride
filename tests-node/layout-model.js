@@ -439,22 +439,8 @@ test('check fails one pane missing its toolbar while another pane has one', () =
   assert.deepEqual(messages(s, m).filter((x) => x.includes('toolbar')), [`window main: toolbar missing in ${tr}`]);
 });
 
-test('known bug filter drops only the latched symptom', () => {
+test('known bug filter drops only the symptom of a floating tracer', () => {
   const none = L.initialModel({});
-  const latch = (n) => ({ ...none, bugLatch: { [n]: true } });
-  const small = 'window main: pane session too small (12x289)';
-  const other = 'window main: pane ed0 too small (12x289)';
-  const fill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
-  const overlap = 'window main: panes wse and session overlap';
-  const unrelatedOverlap = 'window main: panes wse and ed0 overlap';
-  assert.deepEqual(L.withoutKnownBugs([small, fill], none), [small, fill]);
-  for (const n of [204, 205]) {
-    assert.deepEqual(L.withoutKnownBugs([small, fill, overlap], latch(n)), []);
-    assert.deepEqual(
-      L.withoutKnownBugs([other, unrelatedOverlap, 'editor ed0: text changed'], latch(n)),
-      [other, unrelatedOverlap, 'editor ed0: text changed'],
-    );
-  }
   const floating = L.apply(L.initialModel({ floating: true }), { type: 'openTracer' });
   const focus = 'focus: window main is not focused for session';
   assert.deepEqual(L.withoutKnownBugs([focus], floating), []);
@@ -462,17 +448,26 @@ test('known bug filter drops only the latched symptom', () => {
   assert.deepEqual(L.withoutKnownBugs(['focus: window main is not focused for ed0'], floating), ['focus: window main is not focused for ed0']);
 });
 
-test('the model latches the triggers of bugs 204 and 205', () => {
-  let m = L.initialModel({ wse: true, dbg: true });
-  m = L.apply(m, { type: 'maximise', id: 'session' });
-  const opened = L.apply(m, { type: 'openTracer' });
-  assert.deepEqual(opened.bugLatch, { 204: true });
-  assert.deepEqual(L.apply(L.initialModel({ wse: true }), { type: 'maximise', id: 'session' }).bugLatch, {});
-  assert.deepEqual(L.apply(L.apply(L.initialModel({ wse: true }), { type: 'maximise', id: 'session' }), { type: 'openTracer' }).bugLatch, {});
-  let c = L.apply(L.initialModel({}), { type: 'openTracer' });
-  c = L.apply(c, { type: 'maximise', id: 'session' });
-  assert.deepEqual(L.apply(c, { type: 'close', via: 'CAW' }).bugLatch, { 205: true });
+test('the model latches the trigger of bug 222 and the filter drops only session size symptoms', () => {
+  const prefs = { wse: true, dbg: true };
+  const tracer = L.apply(L.initialModel(prefs), { type: 'openTracer' });
+  const opened = L.apply(tracer, { type: 'openEditor', name: 'e' });
+  assert.deepEqual(opened.bugLatch, { 222: true });
+  assert.deepEqual(L.apply(opened, { type: 'openEditor', name: 'f' }).bugLatch, { 222: true });
   assert.deepEqual(L.apply(opened, { type: 'reconnect' }).bugLatch, {});
+  const no = (m) => L.apply(m, { type: 'openEditor', name: 'e' }).bugLatch;
+  assert.deepEqual(no(L.initialModel(prefs)), {}, 'no tracer');
+  assert.deepEqual(no(L.apply(L.initialModel({ wse: true }), { type: 'openTracer' })), {}, 'no debug panel');
+  assert.deepEqual(no(L.apply(L.initialModel({ dbg: true }), { type: 'openTracer' })), {}, 'no explorer');
+  const second = L.apply(L.apply(L.initialModel(prefs), { type: 'openEditor', name: 'a' }), { type: 'openTracer' });
+  assert.deepEqual(no(second), {}, 'an editor is already docked');
+  const small = 'window main: pane session too small (12x289)';
+  const fill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
+  const overlap = 'window main: panes wse and session overlap';
+  const other = 'window main: pane ed0 too small (12x289)';
+  assert.deepEqual(L.withoutKnownBugs([small, fill, overlap], opened), []);
+  assert.deepEqual(L.withoutKnownBugs([other, 'window main: panes wse and ed0 overlap'], opened), [other, 'window main: panes wse and ed0 overlap']);
+  assert.deepEqual(L.withoutKnownBugs([small], tracer), [small]);
 });
 
 test('check tells a lost OS focus from focus in another window', () => {
