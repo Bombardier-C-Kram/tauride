@@ -66,43 +66,34 @@ test('#206 saving a remembered window position leaves editWins.getDefault() inta
   t.is(await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
 });
 
-test.failing('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { wse: 1, dbg: 1 });
-    for (const action of [
-      { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
-      {
-        type: 'resize', target: 'main', width: 811, height: 616,
-      },
-    ]) await act(ctx, action);
-    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the stop');
-    const before = await sessionFills(ctx.app);
-    must(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
-    await act(ctx, { type: 'openTracer' });
-    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
-    return ctx;
-  }, async (ctx) => {
-    const mx = await maximised(ctx.c);
-    t.deepEqual(mx, { item: true, marked: 1 }, 'still maximised');
-    const { session, width } = await sessionFills(ctx.app);
-    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
-  });
+test('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
+  const ctx = await start(t, { wse: 1, dbg: 1 });
+  for (const action of [
+    { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
+    {
+      type: 'resize', target: 'main', width: 811, height: 616,
+    },
+  ]) await act(ctx, action);
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'session is maximised before the stop');
+  const before = await sessionFills(ctx.app);
+  t.true(Math.abs(before.session.width - before.width) <= 5, 'session fills the viewport before the stop');
+  await act(ctx, { type: 'openTracer' });
+  t.true(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+  const { session, width } = await sessionFills(ctx.app);
+  t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
-test.failing('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { wse: 1 });
-    await act(ctx, { type: 'openTracer' });
-    await act(ctx, { type: 'maximise', id: 'session' });
-    must(JSON.stringify(await maximised(ctx.c)) === '{"item":true,"marked":1}', 'session is maximised before the close');
-    await act(ctx, { type: 'close', via: 'CAW' });
-    must(ctx.model.panes.length === 0, 'the tracer is closed');
-    return ctx;
-  }, async (ctx) => {
-    t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
-    const { session, width } = await sessionFills(ctx.app);
-    t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
-  });
+test('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
+  const ctx = await start(t, { wse: 1 });
+  await act(ctx, { type: 'openTracer' });
+  await act(ctx, { type: 'maximise', id: 'session' });
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'session is maximised before the close');
+  await act(ctx, { type: 'close', via: 'CAW' });
+  t.is(ctx.model.panes.length, 0, 'the tracer is closed');
+  t.deepEqual(await maximised(ctx.c), { item: true, marked: 1 }, 'still maximised');
+  const { session, width } = await sessionFills(ctx.app);
+  t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
 test.failing('#207 a floating tracer window keeps the OS focus after a stop', async (t) => {

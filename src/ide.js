@@ -444,6 +444,16 @@ D.IDE = function IDE(opts = {}) {
     ide.WSEwidth = ide.wsew;
     return u;
   }
+  // A maximised item is detached from its parent's layout, but adding or removing a sibling makes
+  // the parent resize it to its unmaximised slot. Refit it to the viewport, as GoldenLayout does
+  // on a window resize.
+  ide.fitMaximised = () => {
+    const m = gl._maximisedItem;
+    if (!m) return;
+    m.element.width(gl.container.width());
+    m.element.height(gl.container.height());
+    m.callDownwards('setSize');
+  };
   gl.registerComponent('win', Win);
   gl.registerComponent('wse', WSE);
   gl.registerComponent('dbg', DBG);
@@ -884,6 +894,7 @@ D.IDE = function IDE(opts = {}) {
       delete ide.wins[x.win]; ide.focusMRUWin();
       ide.refreshInlineInspectionState();
       ide.WSEwidth = ide.wsew; ide.DBGwidth = ide.dbgw;
+      ide.fitMaximised();
       w.tc && ide.getStats();
     },
     OpenWindow(ee) {
@@ -968,6 +979,7 @@ D.IDE = function IDE(opts = {}) {
         title: ee.name,
       }, ind);
       ide.WSEwidth = ide.wsew; ide.DBGwidth = ide.dbgw;
+      ide.fitMaximised();
       if (tc) {
         ide.getStats();
         ide.wins[0].scrollCursorIntoView();
