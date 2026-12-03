@@ -101,8 +101,14 @@ function load(mac = true, overrides = {}, tauri = false) {
     context.document = { getElementById: id => fields[id] ||= {} };
     context.J = { shc: q };
     const tab = {}; D.prf_tabs.shc.init(tab); D.prf_tabs.shc.load();
-    const text = source('src/prf_shc.js');
-    const dup = vm.runInNewContext(`(() => {${text.slice(text.indexOf('  const updDups ='), text.indexOf('  const getKeystroke ='))}; return updDups;})()`, { q, D });
+    // Removing a keystroke re-checks for duplicates; the click's removal is a no-op here.
+    const deleteClick = {
+      target: {
+        closest: (selector) => (selector === '.shc_del'
+          ? { parentNode: { parentNode: { removeChild() {} } } } : null),
+      },
+    };
+    const dup = () => tab.onclick(deleteClick);
     return { get: command => cells.find(cell => cell.id === `shc_itm_${command}`).keys.map(key => key.title),
       set(command, keys) { cells.find(cell => cell.id === `shc_itm_${command}`).keys = spans(keys); },
       save: () => { D.prf_tabs.shc.save(); return prefs.keys; }, dup,
@@ -312,6 +318,17 @@ test('Preferences displays effective shortcuts and preserves unchanged original 
   assert.deepEqual(plain(ui.save()), original, 'unchanged Apply does not materialize suppressed default unbindings');
   ui.set('QCP', ['Cmd+Shift+G']);
   assert.deepEqual(plain(ui.save()), { ...original, QCP: ['Cmd+Shift+G'] });
+});
+
+test('duplicate shortcuts are found through the real canonical form on macOS', () => {
+  const { D } = load();
+  const taken = Object.entries(D.effectiveKeys()).filter(([command]) => command !== 'AC')
+    .flatMap(([, keys]) => keys);
+  ['Shift+Meta+P', 'Alt+Cmd+F'].forEach((alias) => {
+    const flags = D.prfShcCore.duplicateFlags([...taken, alias], D.canonicalShortcut);
+    assert.equal(flags.at(-1), true, alias);
+  });
+  assert.equal(D.prfShcCore.duplicateFlags([...taken, 'Ctrl+Option+Cmd+F9'], D.canonicalShortcut).at(-1), false);
 });
 
 test('Preferences duplicate detection recognizes aliases and modifier ordering', () => {
