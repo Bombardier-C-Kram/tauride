@@ -15,12 +15,15 @@
     const l = []; // listeners
     const str = t === 'object' ? JSON.stringify : (x) => `${x}`; // stringifier
     const sd = str(d);
+    // An object-valued default is handed out as a fresh copy: callers modify
+    // the value they read, and that must never reach the default.
+    const dflt = () => (t === 'object' ? JSON.parse(sd) : d);
     const p = (x, s) => {
       const db = env.db();
       if (typeof x === 'function') { l.push(x); return null; } // add listener
       if (x === undefined) { // get
         const r = db.getItem(k);
-        if (r == null) return d;
+        if (r == null) return dflt();
         if (t === 'number') return +r;
         if (t === 'object') return JSON.parse(r);
         return r;
@@ -46,7 +49,7 @@
       }
       return nx;
     };
-    p.getDefault = () => d;
+    p.getDefault = dflt;
     p.toggle = () => p(!p());
     return p;
   };

@@ -28,6 +28,36 @@ test('a preference reads as its default until set', () => {
   assert.equal(prf.n.getDefault(), 5);
 });
 
+test('modifying a value read at its default leaves the default intact', () => {
+  const { prf } = make([['o', { a: 1, n: { b: 2 } }], ['l', [1, 2]]]);
+  const o = prf.o();
+  o.a = 9; o.n.b = 9;
+  prf.l().push(3);
+  assert.deepEqual(prf.o(), { a: 1, n: { b: 2 } });
+  assert.deepEqual(prf.o.getDefault(), { a: 1, n: { b: 2 } });
+  assert.deepEqual(prf.l(), [1, 2]);
+  const g = prf.o.getDefault();
+  g.a = 5;
+  assert.deepEqual(prf.o.getDefault(), { a: 1, n: { b: 2 } });
+});
+
+test('saving a modified copy of the default stores it and keeps the default', () => {
+  const { prf, db } = make([['o', { w: 800, x: 200 }]]);
+  prf.o(Object.assign(prf.o(), { w: 700, x: 300 }));
+  assert.deepEqual(prf.o(), { w: 700, x: 300 });
+  assert.deepEqual(prf.o.getDefault(), { w: 800, x: 200 });
+  prf.o(prf.o.getDefault());
+  assert.equal(db.raw.has('o'), false);
+  assert.deepEqual(prf.o(), { w: 800, x: 200 });
+});
+
+test('a stored object is returned as a fresh copy', () => {
+  const { prf } = make([['o', { a: 1 }]]);
+  prf.o({ a: 2 });
+  prf.o().a = 3;
+  assert.deepEqual(prf.o(), { a: 2 });
+});
+
 test('numbers are coerced from strings and booleans', () => {
   const { prf, db } = make([['n', 5]]);
   assert.equal(prf.n('7'), 7);
