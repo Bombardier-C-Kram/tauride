@@ -9,34 +9,41 @@ const { loadFrontend, root } = require('./support/frontend');
 const { createJQuery } = require('./support/dom');
 
 // Arrays created inside the vm context have another Array prototype.
-const plain = x => JSON.parse(JSON.stringify(x));
+const plain = (x) => JSON.parse(JSON.stringify(x));
 const modules = ['src/cmds.js', 'src/prf.js', 'src/prf_menu.js'];
 
-function setup({ platform = 'win', electron = true, tauri = true, local = true } = {}) {
+function setup({
+  platform = 'win', electron = true, tauri = true, local = true,
+} = {}) {
   const dom = createJQuery();
   const errors = [];
-  const $ = Object.assign(dom.$, { extend: Object.assign, err: message => errors.push(message) });
-  const frontend = loadFrontend({ platform, electron, tauri, local, files: modules, extra: { $, document: dom.document } });
+  const $ = Object.assign(dom.$, { extend: Object.assign, err: (message) => errors.push(message) });
+  const frontend = loadFrontend({
+    platform, electron, tauri, local, files: modules, extra: { $, document: dom.document },
+  });
   const { D, context } = frontend;
   D.commands = D.commands || {};
   vm.runInContext(fs.readFileSync(path.join(root, 'src/menu.js'), 'utf8'), context, { filename: 'src/menu.js' });
   const api = {
-    ...frontend, dom, errors, D,
+    ...frontend,
+    dom,
+    errors,
+    D,
     defaultMenu: () => D.parseMenuDSL(D.prf.menu()),
     install(definition = api.defaultMenu()) { D.installMenu(definition); },
-    top: () => dom.doc('.menu > .m-sub').toArray().map(el => dom.doc(el).find('> .m-opener').text()),
-    labels: scope => dom.doc(scope).find('> .m-box > a, > .m-box > .m-sub > a').toArray()
-      .map(el => dom.doc(el).children('span').first().text()),
-    menu: title => dom.doc('.menu > .m-sub').toArray().find(el => dom.doc(el).find('> .m-opener').text() === title),
+    top: () => dom.doc('.menu > .m-sub').toArray().map((el) => dom.doc(el).find('> .m-opener').text()),
+    labels: (scope) => dom.doc(scope).find('> .m-box > a, > .m-box > .m-sub > a').toArray()
+      .map((el) => dom.doc(el).children('span').first().text()),
+    menu: (title) => dom.doc('.menu > .m-sub').toArray().find((el) => dom.doc(el).find('> .m-opener').text() === title),
     item: (title, label) => dom.doc(api.menu(title)).find('a').toArray()
-      .find(el => dom.doc(el).children('span').first().text() === label),
+      .find((el) => dom.doc(el).children('span').first().text() === label),
     shortcut: (cmd) => dom.doc(`.m-shc[data-cmd=${cmd}]`).first().text(),
     focusedLabel: () => dom.doc(dom.focused()).children('span').first().text(),
-    openMenu: title => dom.click(dom.doc(api.menu(title)).find('> .m-opener')[0]),
+    openMenu: (title) => dom.click(dom.doc(api.menu(title)).find('> .m-opener')[0]),
     // Items are hidden until their menu is open, so a user opens it first.
     choose(title, label) { api.openMenu(title); dom.click(api.item(title, label)); },
     // Titles of the open top-level menus.
-    opened: () => dom.doc('.menu > .m-open').toArray().map(el => dom.doc(el).find('> .m-opener').text()),
+    opened: () => dom.doc('.menu > .m-open').toArray().map((el) => dom.doc(el).find('> .m-opener').text()),
   };
   return api;
 }
@@ -48,29 +55,39 @@ test('the default menu has the platform-appropriate top-level menus', () => {
   const titles = (options, tweak) => {
     const api = setup(options);
     if (tweak) tweak(api.D);
-    return plain(api.defaultMenu().map(x => x['']));
+    return plain(api.defaultMenu().map((x) => x['']));
   };
   const common = ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Agent', '&Help'];
   assert.deepEqual(titles({ platform: 'win' }), ['&File', ...common]);
   assert.deepEqual(titles({ platform: 'linux' }), ['&File', ...common]);
   assert.deepEqual(titles({ platform: 'mac' }), ['Dyalog', '&File', ...common]);
-  assert.deepEqual(titles({ platform: 'linux', electron: false, tauri: false }),
-    ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Help'], 'browser-only Ride has no File or Agent menu');
-  assert.ok(!titles({ platform: 'win' }, (D) => { D.get_configuration_na = true; }).includes('&Threads'),
-    'Threads needs an interpreter that supports it');
+  assert.deepEqual(
+    titles({ platform: 'linux', electron: false, tauri: false }),
+    ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Help'],
+    'browser-only Ride has no File or Agent menu',
+  );
+  assert.ok(
+    !titles({ platform: 'win' }, (D) => { D.get_configuration_na = true; }).includes('&Threads'),
+    'Threads needs an interpreter that supports it',
+  );
 });
 
 test('File menu items follow the platform and whether the interpreter is local', () => {
-  const file = options => plain(setup(options).defaultMenu().find(x => x[''] === '&File').items.map(x => x['']));
-  assert.deepEqual(file({ platform: 'win' }),
-    ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...', '-', '&Quit']);
+  const file = (options) => plain(setup(options).defaultMenu().find((x) => x[''] === '&File').items.map((x) => x['']));
+  assert.deepEqual(
+    file({ platform: 'win' }),
+    ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...', '-', '&Quit'],
+  );
   assert.deepEqual(file({ platform: 'win', local: false }), ['&New Session...', 'New &Item...', '-', '&Quit']);
-  assert.deepEqual(file({ platform: 'mac' }), ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...'],
-    'macOS Quit lives in the application menu');
-  assert.ok(setup({ platform: 'win' }).defaultMenu().find(x => x[''] === '&Help').items
-    .some(x => x[''] === '&About'), 'non-macOS Help carries About');
-  assert.ok(!setup({ platform: 'mac' }).defaultMenu().find(x => x[''] === '&Help').items
-    .some(x => x[''] === '&About'));
+  assert.deepEqual(
+    file({ platform: 'mac' }),
+    ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...'],
+    'macOS Quit lives in the application menu',
+  );
+  assert.ok(setup({ platform: 'win' }).defaultMenu().find((x) => x[''] === '&Help').items
+    .some((x) => x[''] === '&About'), 'non-macOS Help carries About');
+  assert.ok(!setup({ platform: 'mac' }).defaultMenu().find((x) => x[''] === '&Help').items
+    .some((x) => x[''] === '&About'));
 });
 
 test('menu conditions combine platform variables with !, && and ||', () => {
@@ -89,7 +106,9 @@ test('menu conditions combine platform variables with !, && and ||', () => {
   api.D.mac = true; api.D.win = false;
   assert.equal(shown('mac'), true);
   assert.equal(shown('win'), false);
-  const browser = setup({ platform: 'linux', electron: false, tauri: false, local: false });
+  const browser = setup({
+    platform: 'linux', electron: false, tauri: false, local: false,
+  });
   assert.equal(browser.D.parseMenuDSL('&M\n  Item {browser}')[0].items.length, 1);
   assert.equal(browser.D.parseMenuDSL('&M\n  Item {!browser}')[0].items.length, 0);
   assert.equal(browser.D.parseMenuDSL('&M\n  Item {tauri}')[0].items.length, 0);
@@ -97,22 +116,24 @@ test('menu conditions combine platform variables with !, && and ||', () => {
 });
 
 test('Windows and Linux build the HTML bar, with access keys, separators and submenus', () => {
-  for (const platform of ['win', 'linux']) {
+  ['win', 'linux'].forEach((platform) => {
     const api = setup({ platform });
     api.install();
     assert.deepEqual(api.top(), ['File', 'Edit', 'View', 'Window', 'Action', 'Threads', 'Agent', 'Help']);
     assert.equal(api.dom.doc('.menu > .m-sub > .m-opener').toArray()
-      .every(el => api.dom.doc(el).hasClass('m-top')), true);
+      .every((el) => api.dom.doc(el).hasClass('m-top')), true);
     assert.equal(api.dom.doc(api.menu('File')).find('.m-opener u').first().text(), 'F', 'access key underlined');
-    assert.deepEqual(api.labels(api.menu('File')),
-      ['Open...', 'New Session...', 'New Item...', 'Link Folder...', 'Quit']);
+    assert.deepEqual(
+      api.labels(api.menu('File')),
+      ['Open...', 'New Session...', 'New Item...', 'Link Folder...', 'Quit'],
+    );
     assert.equal(api.dom.doc(api.menu('File')).find('> .m-box > hr').length, 1);
     const action = api.menu('Action');
     const inline = api.dom.doc(action).find('.m-sub').first();
     assert.equal(inline.find('> .m-opener').text(), 'Inline Tracing');
     assert.equal(inline.find('> .m-box > a').length, 9 + 1, 'nested submenu holds its own items');
     assert.equal(api.dom.doc('.menu').length, 1);
-  }
+  });
 });
 
 test('an ampersand escapes the access key marker', () => {
@@ -132,7 +153,7 @@ test('installing again replaces the bar instead of duplicating it', () => {
 });
 
 test('accelerator labels are the unrewritten non-macOS defaults', () => {
-  for (const platform of ['win', 'linux']) {
+  ['win', 'linux'].forEach((platform) => {
     const api = setup({ platform });
     api.install();
     assert.equal(api.shortcut('OWS'), 'Ctrl+O');
@@ -147,7 +168,7 @@ test('accelerator labels are the unrewritten non-macOS defaults', () => {
     assert.equal(api.shortcut('FX'), '', 'commands that are macOS-only have no label');
     assert.equal(api.shortcut('CNC'), '');
     assert.ok(!/Cmd|Option|\+\+|⌘|⌥/.test(api.dom.doc('.m-shc').text()));
-  }
+  });
 });
 
 test('shortcut labels follow changes to the Shortcuts preference', () => {
@@ -186,7 +207,7 @@ test('output command items are disabled until the session can run them', () => {
   let ready = false;
   api.D.ide = { canRunOutputCommand: () => ready, focusedWin: {} };
   api.install();
-  const first = api.dom.doc(api.menu('View')).find('a').toArray().find(el => /Current Settings/.test(api.dom.doc(el).text()));
+  const first = api.dom.doc(api.menu('View')).find('a').toArray().find((el) => /Current Settings/.test(api.dom.doc(el).text()));
   assert.ok(first, 'output settings live in the View menu');
   assert.equal(api.dom.doc(first).attr('aria-disabled'), 'true');
   ready = true;
@@ -214,12 +235,19 @@ test('checkbox items mirror their preference in both directions', () => {
 test('radio groups keep exactly one checked item', () => {
   const api = setup();
   const picked = [];
-  api.install([{ '': 'Mode', items: [
-    { '': 'One', group: 'g', checked: true, action: () => picked.push('one') },
-    { '': 'Two', group: 'g', action: () => picked.push('two') },
-    { '': 'Other', group: 'h', checked: true, action: () => picked.push('other') },
-  ] }]);
-  const checked = () => api.dom.doc('.m-checked').toArray().map(el => api.dom.doc(el).text());
+  api.install([{
+    '': 'Mode',
+    items: [
+      {
+        '': 'One', group: 'g', checked: true, action: () => picked.push('one'),
+      },
+      { '': 'Two', group: 'g', action: () => picked.push('two') },
+      {
+        '': 'Other', group: 'h', checked: true, action: () => picked.push('other'),
+      },
+    ],
+  }]);
+  const checked = () => api.dom.doc('.m-checked').toArray().map((el) => api.dom.doc(el).text());
   assert.deepEqual(checked(), ['One', 'Other']);
   api.choose('Mode', 'Two');
   assert.deepEqual(checked(), ['Two', 'Other'], 'only the group changes');
@@ -314,7 +342,7 @@ test('Right opens a submenu and Left returns to its opener', () => {
 });
 
 test('Escape and F10 close the menu and give focus back', () => {
-  for (const key of ['Escape', 'F10']) {
+  ['Escape', 'F10'].forEach((key) => {
     const api = setup({ platform: 'win' });
     api.install();
     api.dom.doc('body').append('<input id=editor>');
@@ -324,7 +352,7 @@ test('Escape and F10 close the menu and give focus back', () => {
     assert.equal(api.dom.press(key), false, `${key} is consumed by the menu`);
     assert.equal(api.dom.doc('.m-open').length, 0);
     assert.equal(api.dom.focused().attribs.id, 'editor');
-  }
+  });
 });
 
 test('pressing the mouse outside the menu closes it', () => {
@@ -349,7 +377,10 @@ test('keys other than the navigation keys are left to the page', () => {
 test('browser-only Ride uses the HTML bar even on macOS', () => {
   const api = setup({ platform: 'mac', electron: false, tauri: false });
   api.install();
-  assert.deepEqual(api.top(), ['Dyalog', 'Edit', 'View', 'Window', 'Action', 'Threads', 'Help'],
-    'the {mac} application menu is not tied to the native shell');
+  assert.deepEqual(
+    api.top(),
+    ['Dyalog', 'Edit', 'View', 'Window', 'Action', 'Threads', 'Help'],
+    'the {mac} application menu is not tied to the native shell',
+  );
   assert.ok(api.dom.doc('.menu').length === 1);
 });

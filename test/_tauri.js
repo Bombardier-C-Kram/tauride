@@ -36,7 +36,7 @@ function binaryPath(env = process.env) {
 function binaryArgs(env = process.env) {
   if (!env.RIDE_TEST_BINARY_ARGS) return [];
   const args = JSON.parse(env.RIDE_TEST_BINARY_ARGS);
-  if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string')) {
+  if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string')) {
     throw new Error('RIDE_TEST_BINARY_ARGS must be a JSON array of strings');
   }
   return args;

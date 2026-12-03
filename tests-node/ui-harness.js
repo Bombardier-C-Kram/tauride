@@ -15,10 +15,11 @@ function fixtureEnv(script) {
 
 function installFixtureApp(script) {
   const keys = ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'];
-  const previous = keys.map(key => process.env[key]);
+  const previous = keys.map((key) => process.env[key]);
   Object.assign(process.env, fixtureEnv(script));
   return () => keys.forEach((key, i) => {
-    if (previous[i] === undefined) delete process.env[key]; else process.env[key] = previous[i];
+    if (previous[i] === undefined) delete process.env[key];
+    else process.env[key] = previous[i];
   });
 }
 
@@ -76,7 +77,7 @@ test('readiness timeout distinguishes an initializing webview from an unreachabl
 test('startup failure stops its child and removes its temporary profile', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-fixture-'));
   const binary = path.join(fixture, 'exit-app');
-  fs.writeFileSync(binary, `process.stderr.write('fixture startup failure'); process.exit(7);\n`);
+  fs.writeFileSync(binary, "process.stderr.write('fixture startup failure'); process.exit(7);\n");
   const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: 'cn', timeout: 2000 });
   try {
@@ -115,7 +116,7 @@ test('missing app binary also removes the profile', async () => {
 test('readiness timeout terminates the owned startup process', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-fixture-'));
   const binary = path.join(fixture, 'waiting-app');
-  fs.writeFileSync(binary, `setInterval(() => {}, 1000);\n`);
+  fs.writeFileSync(binary, 'setInterval(() => {}, 1000);\n');
   const restore = installFixtureApp(binary);
   const app = new TauriApplication({ src: 'cn', timeout: 150 });
   const ordering = [];

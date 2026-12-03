@@ -1,72 +1,97 @@
+/* eslint-disable no-bitwise -- Monaco key bindings are modifier bit flags. */
 // Keyboard shortcut tables and key mapping on Windows and Linux. The real cmds.js, km.js,
 // kbds.js and prf_shc.js run against a recording Monaco; nothing here needs a display.
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { loadFrontend } = require('./support/frontend');
 
-const plain = x => JSON.parse(JSON.stringify(x));
+const plain = (x) => JSON.parse(JSON.stringify(x));
 const files = ['src/cmds.js', 'src/prf.js', 'src/kbds.js', 'src/prf_shc.js', 'src/km.js'];
 const nonMac = ['win', 'linux'];
 
 function load({ platform = 'win', language = 'en-US' } = {}) {
   const timers = [];
-  const frontend = loadFrontend({ platform, electron: false, language, files,
-    extra: { setTimeout: fn => timers.push(fn), J: {}, document: {} } });
-  timers.forEach(fn => fn()); // prf_shc.js builds the active key map on a timer
+  const frontend = loadFrontend({
+    platform,
+    electron: false,
+    language,
+    files,
+    extra: { setTimeout: (fn) => timers.push(fn), J: {}, document: {} },
+  });
+  timers.forEach((fn) => fn()); // prf_shc.js builds the active key map on a timer
   return frontend;
 }
 
 function keyFor(D, command) { return plain(D.effectiveKeys()[command]); }
 
 test('Windows and Linux default shortcuts use Ctrl, and macOS-only bindings stay unbound', () => {
-  for (const platform of nonMac) {
+  nonMac.forEach((platform) => {
     const { D } = load({ platform });
     const keys = {
-      QIT: ['Ctrl+Q'], NEW: ['Ctrl+N'], OWS: ['Ctrl+O'], SA: ['Ctrl+A'], SC: ['Ctrl+F'],
-      UND: ['Ctrl+Z'], RDO: ['Ctrl+Y'], ZMI: ['Ctrl+=', 'Ctrl+Shift+='], ZMO: ['Ctrl+-'], ZMR: ['Ctrl+0'],
-      WI: ['Ctrl+PauseBreak'], EXP: ['Shift+Alt+Up'], RD: ['NumPad_Divide'],
-      TB: ['Ctrl+Tab'], BT: ['Ctrl+Shift+Tab'], ED: ['Shift+Enter'], TC: ['Ctrl+Enter'],
+      QIT: ['Ctrl+Q'],
+      NEW: ['Ctrl+N'],
+      OWS: ['Ctrl+O'],
+      SA: ['Ctrl+A'],
+      SC: ['Ctrl+F'],
+      UND: ['Ctrl+Z'],
+      RDO: ['Ctrl+Y'],
+      ZMI: ['Ctrl+=', 'Ctrl+Shift+='],
+      ZMO: ['Ctrl+-'],
+      ZMR: ['Ctrl+0'],
+      WI: ['Ctrl+PauseBreak'],
+      EXP: ['Shift+Alt+Up'],
+      RD: ['NumPad_Divide'],
+      TB: ['Ctrl+Tab'],
+      BT: ['Ctrl+Shift+Tab'],
+      ED: ['Shift+Enter'],
+      TC: ['Ctrl+Enter'],
       // Bound only on macOS, where they replace Ride's Ctrl-based and unbound behaviour.
-      CLS: [], FX: [], PRF: [], QCP: [], RP: [], SI: [], TGC: [],
+      CLS: [],
+      FX: [],
+      PRF: [],
+      QCP: [],
+      RP: [],
+      SI: [],
+      TGC: [],
     };
     Object.entries(keys).forEach(([command, expected]) => assert.deepEqual(keyFor(D, command), expected, `${platform} ${command}`));
     const all = Object.values(D.effectiveKeys()).flat();
     assert.ok(all.length > 60);
-    assert.ok(!all.some(stroke => /\b(Cmd|Option|Meta|Win)\b/.test(stroke)), 'no macOS modifier names in the defaults');
-  }
+    assert.ok(!all.some((stroke) => /\b(Cmd|Option|Meta|Win)\b/.test(stroke)), 'no macOS modifier names in the defaults');
+  });
 });
 
 test('no two default shortcuts share a keystroke', () => {
-  for (const platform of nonMac) {
+  nonMac.forEach((platform) => {
     const { D } = load({ platform });
     const owners = {};
     Object.entries(D.effectiveKeys()).forEach(([command, strokes]) => strokes.forEach((stroke) => {
       (owners[stroke] ||= []).push(command);
     }));
     assert.deepEqual(Object.entries(owners).filter(([, commands]) => commands.length > 1), []);
-  }
+  });
 });
 
 test('every default key resolves to a label Monaco can bind', () => {
   const { D } = load();
   const labelled = new Set(Object.keys(D.keyMap.labels));
   const modifiers = new Set(['Ctrl', 'Shift', 'Alt']);
-  for (const [command, , defaults] of D.cmds) {
-    for (const stroke of defaults) {
-      for (const part of stroke.replace(/\+(.)/g, '\n$1').split('\n')) {
+  D.cmds.forEach(([command, , defaults]) => {
+    defaults.forEach((stroke) => {
+      stroke.replace(/\+(.)/g, '\n$1').split('\n').forEach((part) => {
         assert.ok(labelled.has(part) || modifiers.has(part), `${command}: ${stroke} (${part})`);
-      }
-    }
-  }
+      });
+    });
+  });
 });
 
 test('non-macOS keystrokes are used as written, not normalised', () => {
-  for (const platform of nonMac) {
+  nonMac.forEach((platform) => {
     const { D } = load({ platform });
-    for (const stroke of ['Ctrl+Shift+Z', 'Shift+Ctrl+Z', 'Win+X', 'Meta+X', 'Alt+X']) {
+    ['Ctrl+Shift+Z', 'Shift+Ctrl+Z', 'Win+X', 'Meta+X', 'Alt+X'].forEach((stroke) => {
       assert.equal(D.canonicalShortcut(stroke), stroke);
-    }
-  }
+    });
+  });
   const mac = load({ platform: 'mac' }).D;
   assert.equal(mac.canonicalShortcut('Shift+Ctrl+Z'), 'Ctrl+Shift+Z', 'macOS normalises, so the two platforms differ');
 });
@@ -92,27 +117,27 @@ test('a saved shortcut does not displace the default of another command on non-m
 
 test('the default keyboard layout follows the OS language and avoids the macOS variants', () => {
   const cases = [['en-GB', 'en_GB'], ['da-DK', 'da_DK'], ['de-DE', 'de_DE'], ['fr-FR', 'fr_FR'], ['xx-ZZ', 'en_US']];
-  for (const platform of nonMac) {
-    for (const [language, layout] of cases) {
+  nonMac.forEach((platform) => {
+    cases.forEach(([language, layout]) => {
       assert.equal(load({ platform, language }).D.prf.kbdLocale(), layout, `${platform} ${language}`);
-    }
-  }
+    });
+  });
   assert.equal(load({ platform: 'mac', language: 'en-GB' }).D.prf.kbdLocale(), 'en_GB_Mac');
 });
 
 test('every layout is selectable on Windows and Linux and well formed', () => {
   const { D } = load();
   const names = Object.keys(D.kbds.layouts);
-  for (const name of names) {
+  names.forEach((name) => {
     const rows = D.kbds.layouts[name];
     assert.equal(rows.length, 4, name);
-    assert.equal(new Set(rows.map(row => row.length)).size, 1, `${name}: rows have equal length`);
+    assert.equal(new Set(rows.map((row) => row.length)).size, 1, `${name}: rows have equal length`);
     if (name.endsWith('_Mac')) assert.ok(names.includes(name.slice(0, -4)), `${name} has a non-Mac layout`);
     else {
       const [language, country] = name.split('_');
       assert.equal(load({ language: `${language}-${country}` }).D.prf.kbdLocale(), name);
     }
-  }
+  });
 });
 
 test('the prefix key defaults to backquote, and to < for Danish and German layouts', () => {
@@ -152,12 +177,27 @@ test('prefix maps override one locale and changing the prefix key moves its key 
   assert.equal(D.bq.i, 'Q', 'maps are per locale');
 });
 
-// Monaco stand-in that records bindings; key codes are small integers that cannot collide with modifiers.
+// Monaco stand-in that records bindings; key codes are small integers that cannot
+// collide with the modifier bits.
 function monacoStub(known) {
   let next = 0;
   // Like Monaco, an unknown key name has no code.
-  const codes = new Proxy({}, { get: (target, key) => (known.has(key) ? (target[key] ||= ++next) : undefined) });
-  return { KeyCode: codes, KeyMod: { CtrlCmd: 2048, WinCtrl: 256, Shift: 1024, Alt: 512 } };
+  const codes = new Proxy({}, {
+    get(target, key) {
+      if (!known.has(key)) return undefined;
+      if (!target[key]) {
+        next += 1;
+        target[key] = next;
+      }
+      return target[key];
+    },
+  });
+  return {
+    KeyCode: codes,
+    KeyMod: {
+      CtrlCmd: 2048, WinCtrl: 256, Shift: 1024, Alt: 512,
+    },
+  };
 }
 
 function mapEditor(platform, keys) {
@@ -170,21 +210,28 @@ function mapEditor(platform, keys) {
   const ran = [];
   if (keys) D.prf.keys(keys);
   const me = {
-    id: 'editor-1', getId: () => '1',
+    id: 'editor-1',
+    getId: () => '1',
     addCommand: (key, run, condition) => { bound.push({ key, run, condition }); },
     addAction: (action) => { actions.push(action); return { dispose() {} }; },
     trigger: (...args) => { ran.push(['trigger', ...args]); },
   };
-  const ed = { me, FX: () => ran.push(['ed.FX']), indentOrComplete() {}, DC() {}, UC() {}, RC() {}, STL() {} };
+  const ed = {
+    me, FX: () => ran.push(['ed.FX']), indentOrComplete() {}, DC() {}, UC() {}, RC() {}, STL() {},
+  };
   D.mapKeys(ed);
   const kc = monaco.KeyCode; const km = monaco.KeyMod;
-  const find = key => bound.find(entry => entry.key === key);
-  return { D, kc, km, bound, actions, ran, find, ed, me };
+  const find = (key) => bound.find((entry) => entry.key === key);
+  return {
+    D, kc, km, bound, actions, ran, find, ed, me,
+  };
 }
 
 test('Windows and Linux bind Ctrl to Monaco CtrlCmd and the Win key to WinCtrl', () => {
-  for (const platform of nonMac) {
-    const { D, kc, km, find, ran } = mapEditor(platform);
+  nonMac.forEach((platform) => {
+    const {
+      D, kc, km, find, ran,
+    } = mapEditor(platform);
     const undo = find(km.CtrlCmd | kc.KeyZ);
     assert.ok(undo, 'Ctrl+Z is bound with the control modifier');
     undo.run();
@@ -197,7 +244,7 @@ test('Windows and Linux bind Ctrl to Monaco CtrlCmd and the Win key to WinCtrl',
     const rebound = mapEditor(platform, { UND: ['Win+Z', 'Meta+Z', 'Cmd+Z'] });
     assert.ok(rebound.find(rebound.km.WinCtrl | rebound.kc.KeyZ), 'Win and Cmd both mean the Windows/Super key');
     assert.ok(rebound.find(rebound.km.CtrlCmd | rebound.kc.KeyZ), 'Meta means the control modifier');
-  }
+  });
 });
 
 test('conditions keep Enter, Escape and the limit keys out of the way of widgets', () => {
@@ -209,16 +256,18 @@ test('conditions keep Enter, Escape and the limit keys out of the way of widgets
 });
 
 test('Fix is handled by the editor on non-macOS rather than the focused-window dispatcher', () => {
-  for (const platform of nonMac) {
-    const { actions, find, kc, km, ran } = mapEditor(platform, { FX: ['Ctrl+S'] });
-    const fix = actions.find(action => action.id === 'dyalog-fix');
+  nonMac.forEach((platform) => {
+    const {
+      actions, find, kc, km, ran,
+    } = mapEditor(platform, { FX: ['Ctrl+S'] });
+    const fix = actions.find((action) => action.id === 'dyalog-fix');
     assert.equal(fix.precondition, '!tracer && !session');
     assert.equal(fix.keybindings.length, 1);
     assert.equal(fix.keybindings[0], km.CtrlCmd | kc.KeyS);
     assert.equal(find(km.CtrlCmd | kc.KeyS), undefined, 'Fix is an action, not a plain command');
     fix.run('event');
     assert.deepEqual(ran, [['ed.FX']]);
-  }
+  });
 });
 
 test('non-macOS key mapping keeps no per-editor disposables and can be re-applied', () => {
