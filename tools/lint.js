@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console, no-restricted-syntax -- command-line tool; for...of is clearer here */
+/* eslint-disable no-console, no-continue, no-restricted-syntax */
 
 // ESLint ratchet. `npm run lint` fails on problems that are not in
 // tools/lint-baseline.json; `npm run lint:baseline` rewrites the baseline from
@@ -24,22 +24,29 @@ const scope = ['src', 'tauri', 'tools', 'tests-node', 'test'];
 const parseErrorRule = 'parse-error';
 
 // problems: [{ file, rule, text }] -> { file: { rule: { text: count } } }
+// Line text is arbitrary source, so every level is a prototype-less map: a
+// line such as `constructor` or `__proto__` is an ordinary key.
+const dict = () => Object.create(null);
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
 function summarise(problems) {
-  const out = {};
+  const out = dict();
   for (const { file, rule, text } of problems) {
-    const rules = out[file] || (out[file] = {});
-    const texts = rules[rule] || (rules[rule] = {});
+    const rules = out[file] || (out[file] = dict());
+    const texts = rules[rule] || (rules[rule] = dict());
     texts[text] = (texts[text] || 0) + 1;
   }
   return out;
 }
 
+// Re-keys a summary (or the parsed baseline) into prototype-less maps in
+// sorted order.
 function sorted(summary) {
-  const out = {};
+  const out = dict();
   for (const file of Object.keys(summary).sort()) {
-    out[file] = {};
+    out[file] = dict();
     for (const rule of Object.keys(summary[file]).sort()) {
-      out[file][rule] = {};
+      out[file][rule] = dict();
       for (const text of Object.keys(summary[file][rule]).sort()) {
         out[file][rule][text] = summary[file][rule][text];
       }
@@ -50,7 +57,9 @@ function sorted(summary) {
 
 // Returns { added, removable }: lists of { file, rule, text, count } where the
 // current tree has more (added) or fewer (removable) occurrences than baseline.
-function compare(baseline, current) {
+function compare(baselineJson, currentJson) {
+  const baseline = sorted(baselineJson);
+  const current = sorted(currentJson);
   const added = [];
   const removable = [];
   const walk = (a, b, onDiff) => {
@@ -58,7 +67,8 @@ function compare(baseline, current) {
       for (const rule of Object.keys(a[file])) {
         for (const text of Object.keys(a[file][rule])) {
           const have = a[file][rule][text];
-          const was = (((b[file] || {})[rule] || {})[text]) || 0;
+          const was = has(b, file) && has(b[file], rule) && has(b[file][rule], text)
+            ? b[file][rule][text] : 0;
           if (have > was) {
             onDiff({
               file, rule, text, count: have - was,
@@ -88,6 +98,7 @@ async function collect() {
   const results = await eslint.lintFiles(scope);
   const problems = [];
   for (const r of results) {
+    if (!r.messages.length) continue;
     const lines = fs.readFileSync(r.filePath, 'utf8').split(/\r?\n/);
     const file = path.relative(root, r.filePath).split(path.sep).join('/');
     for (const m of r.messages) {
@@ -117,7 +128,8 @@ async function main(argv) {
   const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
   const { added, removable } = compare(baseline, current);
   if (added.length) {
-    console.error(`${added.length} new lint problem(s) not in the baseline:`);
+    const total = added.reduce((n, d) => n + d.count, 0);
+    console.error(`${total} new lint problem(s) not in the baseline:`);
     show(added, 50);
     console.error('Fix them (npx eslint --fix <file> clears most). Do not add them to the baseline.');
     return 1;
@@ -129,7 +141,9 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { summarise, compare, count };
+module.exports = {
+  summarise, compare, count, sorted,
+};
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => {

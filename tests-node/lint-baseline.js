@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { summarise, compare, count } = require('../tools/lint');
 
+// summarise returns prototype-less maps; compare plain data.
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
 const p = (file, rule, text) => ({ file, rule, text });
 const base = summarise([
   p('src/a.js', 'semi', 'var x = 1'),
@@ -10,7 +13,7 @@ const base = summarise([
 ]);
 
 test('summarise counts identical lines per file and rule', () => {
-  assert.deepEqual(base, { 'src/a.js': { semi: { 'var x = 1': 2 }, 'no-var': { 'var x = 1': 1 } } });
+  assert.deepEqual(plain(base), { 'src/a.js': { semi: { 'var x = 1': 2 }, 'no-var': { 'var x = 1': 1 } } });
   assert.equal(count(base), 3);
 });
 
@@ -50,4 +53,17 @@ test('a fixed problem passes and is reported as removable', () => {
     file: 'src/a.js', rule: 'semi', text: 'var x = 1', count: 1,
   }]);
   assert.deepEqual(compare(base, {}).removable.length, 2);
+});
+
+test('lines named like Object.prototype members are ordinary keys', () => {
+  const names = ['constructor', 'toString', 'hasOwnProperty', '__proto__'];
+  const cur = summarise(names.map((n) => p('src/a.js', 'semi', n)));
+  assert.equal(count(cur), 4);
+  assert.deepEqual(compare(plain(cur), cur), { added: [], removable: [] });
+  // Parsed baseline JSON, where `__proto__` is an own property.
+  const parsed = JSON.parse(JSON.stringify(cur));
+  assert.deepEqual(compare(parsed, cur), { added: [], removable: [] });
+  const { added } = compare({}, cur);
+  assert.deepEqual(added.map((d) => d.text).sort(), [...names].sort());
+  assert.deepEqual(compare(summarise([]), cur).added.length, 4);
 });
