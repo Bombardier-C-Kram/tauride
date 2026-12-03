@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '../..');
 
@@ -47,7 +48,7 @@ function loadFrontend({
   context.window.D = D; // a page's D is a property of window; the pure modules publish on it
   files.forEach((file) => {
     const source = fs.readFileSync(path.join(root, file), 'utf8');
-    vm.runInContext(source, context, { filename: file });
+    vm.runInContext(source, context, { filename: pathToFileURL(path.join(root, file)).href });
   });
   return {
     D, context, store, externalUrls,
